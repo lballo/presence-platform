@@ -1,5 +1,5 @@
 import { Outlet } from "react-router";
-import { GraduationCap, Layers, MessageSquareHeart, Sparkles } from "lucide-react";
+import { GraduationCap, Layers, MessageSquareHeart, Mic, Sparkles } from "lucide-react";
 import { trpc } from "@/providers/trpc";
 import { SubNav, type SubPage } from "@/components/SubNav";
 
@@ -8,6 +8,7 @@ const PAGES: SubPage[] = [
   { to: "/parcours/ressources", label: "Mes ressources", icon: <Layers size={16} className="flex-none" /> },
   // « Mon journal personnel » (/parcours/journal) retiré pour le moment à la demande de Laura (28 nov. 2026)
   { to: "/parcours/presence-ia", label: "Présence IA", icon: <Sparkles size={16} className="flex-none" /> },
+  { to: "/parcours/entrainement", label: "Entraînement en direct", icon: <Mic size={16} className="flex-none" /> },
 ];
 
 // Réservée aux clients du coaching individuel (voir server/lib/coachingClient.ts)

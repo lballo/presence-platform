@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Link, useNavigate } from "react-router";
+import { Link, useNavigate, useSearchParams } from "react-router";
 import { useDropzone, type FileRejection } from "react-dropzone";
 import { Send, RotateCcw, UploadCloud, Loader2, AlertCircle, Video, Clock, ArrowRight } from "lucide-react";
 import { toast } from "sonner";
@@ -11,7 +11,8 @@ import { ago } from "@/lib/format";
 import { sendVideoInChunks, videoDuration } from "@/lib/videoUpload";
 
 export default function PresenceIA() {
-  const [tab, setTab] = useState<"coach" | "video">("coach");
+  const [params] = useSearchParams();
+  const [tab, setTab] = useState<"coach" | "video">(params.get("onglet") === "video" ? "video" : "coach");
   return (
     <>
       <PageHeader eyebrow="Mon parcours" title="Présence IA" intro="Votre coach, à toute heure, pour préparer vos moments importants, et l’analyse de vos vidéos de prise de parole, reprise de PresenceAI." />

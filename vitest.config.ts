@@ -14,6 +14,6 @@ export default defineConfig({
   },
   test: {
     environment: "node",
-    include: ["api/**/*.test.ts", "api/**/*.spec.ts", "server/**/*.test.ts"],
+    include: ["api/**/*.test.ts", "api/**/*.spec.ts", "server/**/*.test.ts", "src/lib/**/*.test.ts"],
   },
 });

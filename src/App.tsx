@@ -25,6 +25,7 @@ import Documents from "@/pages/parametres/Documents";
 import DocumentPage from "@/pages/documents/DocumentPage";
 import CompteSupprime from "@/pages/auth/CompteSupprime";
 import PresenceIA from "@/pages/PresenceIA";
+import Entrainement from "@/pages/parcours/Entrainement";
 import Analysis from "@/pages/Analysis";
 import TalkShow from "@/pages/TalkShow";
 import Forum from "@/pages/Forum";
@@ -120,6 +121,7 @@ export default function App() {
           <Route index element={<Parcours />} />
           <Route path="ressources" element={<Ressources />} />
           <Route path="presence-ia" element={<PresenceIA />} />
+          <Route path="entrainement" element={<Entrainement />} />
           <Route path="accompagnement" element={<AccompagnementPage />} />
         </Route>
         <Route path="/parcours/presence-ia/analyse/:id" element={<Analysis />} />
