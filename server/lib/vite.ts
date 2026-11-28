@@ -15,7 +15,17 @@ export function indexWith(head: string): string {
 }
 
 export function serveStaticFiles(app: App) {
-  app.use("*", serveStatic({ root: "./dist/public" }));
+  app.use("*", serveStatic({
+    root: "./dist/public",
+    // Copies brotli préparées au build (scripts/compress-assets.mjs), servies quand le navigateur les accepte.
+    precompressed: true,
+    // Les fichiers de /assets portent une empreinte dans leur nom : gardés un an. Les modèles de
+    // l'analyse vidéo (/mediapipe, 17 Mo) un mois. index.html, lui, n'est jamais mis en cache.
+    onFound: (filePath, c) => {
+      if (filePath.includes("/assets/")) c.header("Cache-Control", "public, max-age=31536000, immutable");
+      else if (filePath.includes("/mediapipe/")) c.header("Cache-Control", "public, max-age=2592000");
+    },
+  }));
 
   app.notFound((c) => {
     const accept = c.req.header("accept") ?? "";

@@ -1,12 +1,15 @@
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router";
-import { AlertCircle, ArrowRight, Download, Gauge, Loader2, Mic, RotateCcw, Sparkles, Square, Timer, Volume2, Waves } from "lucide-react";
+import { AlertCircle, ArrowRight, Download, Eye, Flag, Gauge, Hand, Loader2, Mic, RotateCcw, ScanFace, Smile, Sparkles, Timer, User, Volume2, Waves } from "lucide-react";
 import { trpc } from "@/providers/trpc";
 import { PageHeader } from "@/components/Layout";
 import { sendVideoInChunks } from "@/lib/videoUpload";
+import { TipScheduler, VisionCoach, calibrate, measureFace, measurePose, summarizeVision, type Correction, type FaceMeasure, type Label, type PoseMeasure, type Shown, type VisionState, type VisionSummary } from "@/lib/liveVision";
+import { loadVision, releaseVision, visionUnsupported, type RawVision, type VisionEngine } from "@/lib/visionEngine";
+import { clearOverlay, drawOverlay } from "@/components/entrainement/overlay";
 import {
   RATE, countFillers, countWords, estimatePitch, formatClock, levelPercent, newTracker, pickTip, rateBand, rms, semitoneSpread,
-  spreadLabel, summarize, toDb, totalFillers, track, wordsPerMinute, type Summary, type Tip, type TrackerState,
+  spreadLabel, summarize, toDb, totalFillers, track, wordsPerMinute, type Summary, type TrackerState,
 } from "@/lib/liveSpeech";
 
 /* Entraînement en direct : la personne parle face à sa caméra, la page mesure sa voix et son débit
@@ -23,6 +26,11 @@ const TOPICS = [
 const DURATIONS = [1, 2, 3, 5];
 const FREE_MAX = 15 * 60;
 const TICK_MS = 100;
+/** Calibrage avant le minuteur : regard sur l'objectif, position naturelle. */
+const CALIB_MS = 4000;
+
+/* Priorité des conseils de la voix face à ceux de la caméra (plus haut = plus urgent). */
+const VOICE_PRIORITY: Record<string, number> = { start: 90, fast: 58, quiet: 52, breathe: 42, fillers: 38, flat: 22, slow: 18 };
 
 type Phase = "setup" | "starting" | "live" | "done" | "error";
 
@@ -88,10 +96,22 @@ type Session = {
   tracker: TrackerState;
   running: boolean;
   audioOnly: boolean;
+  calibrating: boolean;
+  calibTimer: number;
+  calib: { faces: FaceMeasure[]; poses: PoseMeasure[] };
+  coach: VisionCoach | null;
+  vision: VisionState | null;
+  visionAt: number;
+  scheduler: TipScheduler;
 };
 
-type View = { elapsed: number; db: number; speaking: boolean; wpm: number | null; spread: number | null; fillers: number; pauses: number; transcript: string; tip: Tip | null; listening: boolean };
-const EMPTY_VIEW: View = { elapsed: 0, db: -100, speaking: false, wpm: null, spread: null, fillers: 0, pauses: 0, transcript: "", tip: null, listening: false };
+type View = {
+  elapsed: number; db: number; speaking: boolean; wpm: number | null; spread: number | null; fillers: number; pauses: number; transcript: string;
+  tip: Shown | null; listening: boolean; fps: number; body: VisionState["states"] | null;
+};
+const EMPTY_VIEW: View = { elapsed: 0, db: -100, speaking: false, wpm: null, spread: null, fillers: 0, pauses: 0, transcript: "", tip: null, listening: false, fps: 0, body: null };
+
+type VisionStatus = { state: "idle" | "loading" | "ready" | "off"; note: string; retry?: boolean };
 
 type Recording = { blob: Blob; url: string };
 
@@ -106,9 +126,19 @@ export default function Entrainement() {
   const [recording, setRecording] = useState<Recording | null>(null);
   const [audioOnly, setAudioOnly] = useState(false);
   const [gap] = useState(recognitionGap);
+  const [calibrating, setCalibrating] = useState(false);
+  const [visionSummary, setVisionSummary] = useState<VisionSummary | null>(null);
+  const [vision, setVision] = useState<VisionStatus>(() => {
+    const why = typeof window === "undefined" ? null : visionUnsupported();
+    return why ? { state: "off", note: why } : { state: "idle", note: "" };
+  });
+  const [showBoxes, setShowBoxes] = useState(true);
+  const visionOff = vision.state === "off";
+  const showBoxesRef = useRef(true);
   const session = useRef<Session | null>(null);
-  const tipRef = useRef<{ tip: Tip | null; since: number }>({ tip: null, since: 0 });
   const videoEl = useRef<HTMLVideoElement>(null);
+  const canvasEl = useRef<HTMLCanvasElement>(null);
+  const engineRef = useRef<VisionEngine | null>(null);
   const alive = useRef(false);
   const urlRef = useRef<string | null>(null);
 
@@ -119,8 +149,32 @@ export default function Entrainement() {
       alive.current = false;
       stopEverything();
       dropRecording();
+      engineRef.current = null;
+      releaseVision();
     };
   }, []);
+
+  // L'analyse vidéo (environ 20 Mo la première fois, ensuite en cache) se prépare dès l'arrivée sur la page.
+  function prepareVision(isGone: () => boolean = () => !alive.current) {
+    // L'état « chargement » est posé par une promesse résolue, pas directement dans un effet.
+    Promise.resolve().then(() => { if (!isGone()) setVision({ state: "loading", note: "" }); });
+    loadVision()
+      .then((engine) => { if (!isGone()) { engineRef.current = engine; setVision({ state: "ready", note: engine.delegate === "CPU" ? "cpu" : "" }); } })
+      .catch((e) => {
+        console.error("[entraînement] analyse vidéo :", e);
+        // Les raisons propres au navigateur sont déjà en français ; les autres erreurs restent techniques.
+        const why = visionUnsupported();
+        if (!isGone()) setVision({ state: "off", note: why ?? "L’analyse vidéo n’a pas pu se charger.", retry: !why });
+      });
+  }
+  useEffect(() => {
+    if (visionUnsupported()) return;
+    let gone = false;
+    prepareVision(() => gone);
+    return () => { gone = true; };
+  }, []);
+
+  useEffect(() => { showBoxesRef.current = showBoxes; if (!showBoxes && canvasEl.current) clearOverlay(canvasEl.current); }, [showBoxes]);
 
   // Fermer ou recharger l'onglet pendant la séance la perdrait : le navigateur le rappelle.
   useEffect(() => {
@@ -139,7 +193,11 @@ export default function Entrainement() {
     const s = session.current;
     if (!s) return;
     s.running = false;
+    s.calibrating = false;
     window.clearInterval(s.timer);
+    window.clearTimeout(s.calibTimer);
+    engineRef.current?.stop();
+    if (canvasEl.current) clearOverlay(canvasEl.current);
     const rec = s.recognition;
     s.recognition = null;
     try { rec?.abort(); } catch { /* déjà arrêtée */ }
@@ -186,7 +244,6 @@ export default function Entrainement() {
   async function begin() {
     setError(""); setPhase("starting"); setSummary(null); setTranscript(""); setView(EMPTY_VIEW);
     setRecording(null); dropRecording();
-    tipRef.current = { tip: null, since: 0 };
 
     const opened = await openDevices();
     if (!opened) return;
@@ -213,15 +270,43 @@ export default function Entrainement() {
       const s: Session = {
         stream, audio, analyser, buf: new Float32Array(analyser.fftSize), recorder, chunks: [], recognition: null, recognitionLost: false,
         restarts: [], lastFinal: "", heardSince: false, timer: 0, t0: performance.now(), limit: minutes ? minutes * 60 : FREE_MAX, finalText: "", interim: "",
-        counted: 0, wordTimes: [], fillerTimes: [], pitches: [], voiced: [], tracker: newTracker(), running: true, audioOnly: opened.audioOnly,
+        counted: 0, wordTimes: [], fillerTimes: [], pitches: [], voiced: [], tracker: newTracker(), running: false, audioOnly: opened.audioOnly,
+        calibrating: true, calibTimer: 0, calib: { faces: [], poses: [] }, coach: null, vision: null, visionAt: 0, scheduler: new TipScheduler(),
       };
       session.current = s;
       setAudioOnly(opened.audioOnly);
+      setVisionSummary(null);
+      // D'abord quelques secondes de calibrage, face à l'objectif ; le minuteur part ensuite.
+      setCalibrating(true);
+      s.calibTimer = window.setTimeout(() => startSession(s), opened.audioOnly ? 1500 : CALIB_MS);
+      setPhase("live");
+    } catch (e) {
+      console.error("[entraînement] démarrage :", e);
+      // Une étape a échoué (son, enregistreur) : on ne laisse ni caméra ni micro allumés.
+      if (session.current?.stream === stream) stopEverything();
+      else { stream.getTracks().forEach((t) => t.stop()); audio?.close().catch(() => {}); }
+      fail("Impossible de démarrer l’entraînement sur ce navigateur. Essayez avec une version à jour de Chrome, Edge ou Safari.");
+    }
+  }
+
+  function startSession(s: Session) {
+    if (session.current !== s || !alive.current || !s.calibrating) return;
+    try {
+      // Le calibrage donne la position « naturelle » de la tête, du regard, du sourire et des épaules.
+      if (s.calib.faces.length >= 5) {
+        const base = calibrate(s.calib.faces, s.calib.poses);
+        if (import.meta.env.DEV) console.info("[entraînement] calibrage", JSON.stringify(base));
+        s.coach = new VisionCoach(base);
+      } else if (!s.audioOnly) s.coach = new VisionCoach();
+      s.calibrating = false;
+      s.running = true;
+      s.t0 = performance.now();
+      setCalibrating(false);
       const now = () => (performance.now() - s.t0) / 1000;
 
-      if (recorder) {
-        recorder.ondataavailable = (e) => { if (e.data.size) s.chunks.push(e.data); };
-        try { recorder.start(1000); } catch { s.recorder = null; }
+      if (s.recorder) {
+        s.recorder.ondataavailable = (e) => { if (e.data.size) s.chunks.push(e.data); };
+        try { s.recorder.start(1000); } catch { s.recorder = null; }
       }
 
       startRecognition(s, now);
@@ -249,28 +334,77 @@ export default function Entrainement() {
         // Le débit se mesure depuis le premier mot : le silence d'avant ne compte pas.
         const first = s.wordTimes[0];
         const wpm = s.recognition && first != null ? wordsPerMinute(s.wordTimes, t, t - first) : null;
-        const candidate = pickTip({
+        const voiceTip = pickTip({
           elapsed: t, wpm, speechDb, run, silence, spread, heard: s.tracker.heardOnce,
           recentFillers: s.recognition ? s.fillerTimes.filter((x) => x > t - 20).length : 0,
         });
-        // Un conseil reste affiché au moins quatre secondes, pour avoir le temps de le lire.
-        const held = tipRef.current;
-        if (candidate?.key !== held.tip?.key && (t - held.since >= 4 || !held.tip)) tipRef.current = { tip: candidate, since: t };
+        // L'état de la caméra n'est pris que s'il est récent (analyse arrêtée, caméra figée).
+        const vis = s.vision && performance.now() - s.visionAt < 1500 ? s.vision : null;
+        // Une seule correction à la fois, la plus utile, qu'elle vienne de la caméra ou du micro.
+        const candidates: Correction[] = [...(vis?.corrections ?? [])];
+        let positive: { key: string; text: string } | null = null;
+        if (voiceTip?.tone === "warn") candidates.push({ key: voiceTip.key, text: voiceTip.text, priority: VOICE_PRIORITY[voiceTip.key] ?? 30, technical: voiceTip.key === "start" });
+        else if (voiceTip) positive = voiceTip;
+        candidates.sort((a, b) => b.priority - a.priority);
+        const tip = s.scheduler.next(t, candidates, positive);
 
         setView({
           elapsed: t, db: speechDb ?? db, speaking, wpm, spread, fillers: totalFillers(countFillers(`${s.finalText} ${s.interim}`)), pauses: s.tracker.pauses,
-          transcript: `${s.finalText} ${s.interim}`.trim(), tip: tipRef.current.tip, listening: !!s.recognition,
+          transcript: `${s.finalText} ${s.interim}`.trim(), tip, listening: !!s.recognition, fps: vis ? engineRef.current?.fps ?? 0 : 0, body: vis?.states ?? null,
         });
       }, TICK_MS);
-
-      setPhase("live");
-    } catch {
-      // Une étape a échoué (son, enregistreur) : on ne laisse ni caméra ni micro allumés.
-      if (session.current?.stream === stream) stopEverything();
-      else { stream.getTracks().forEach((t) => t.stop()); audio?.close().catch(() => {}); }
+    } catch (e) {
+      console.error("[entraînement] séance :", e);
+      stopEverything();
       fail("Impossible de démarrer l’entraînement sur ce navigateur. Essayez avec une version à jour de Chrome, Edge ou Safari.");
     }
   }
+
+  /** Chaque image analysée : calibrage, ou coach, puis les cadres sur la vidéo. */
+  function onVision(s: Session, raw: RawVision) {
+    if (session.current !== s || (!s.calibrating && !s.running)) return;
+    const w = raw.width, h = raw.height;
+    let labels: Label[] = [];
+    if (s.calibrating) {
+      const fm = raw.face ? measureFace(raw.face, w, h) : null;
+      const pm = raw.pose ? measurePose(raw.pose, w, h) : null;
+      if (fm) { s.calib.faces.push(fm); labels = [{ box: fm.box, text: "Calibrage…", tone: "info", group: "head" }]; }
+      if (pm) s.calib.poses.push(pm);
+    } else if (s.coach) {
+      const state = s.coach.update({
+        t: (raw.ts - s.t0) / 1000, width: w, height: h, face: raw.face, hands: raw.hands,
+        handsT: raw.handsTs == null ? undefined : (raw.handsTs - s.t0) / 1000, pose: raw.pose,
+      }, s.tracker.speaking);
+      s.vision = state;
+      s.visionAt = performance.now();
+      labels = state.labels;
+    }
+    const canvas = canvasEl.current;
+    if (canvas) { if (showBoxesRef.current) drawOverlay(canvas, w, h, labels); else clearOverlay(canvas); }
+  }
+
+  // Pendant la séance, la caméra est analysée image par image, sur l'appareil.
+  useEffect(() => {
+    if (phase !== "live" || audioOnly || visionOff) return;
+    const s = session.current, video = videoEl.current;
+    if (!s || !video) return;
+    let gone = false;
+    loadVision()
+      .then((engine) => {
+        if (gone || session.current !== s || !alive.current) return;
+        engineRef.current = engine;
+        engine.run(video, (raw) => onVision(s, raw), (msg) => {
+          console.error("[entraînement] analyse vidéo arrêtée :", msg);
+          s.vision = null;
+          if (canvasEl.current) clearOverlay(canvasEl.current);
+          setVision({ state: "off", note: "L’analyse vidéo s’est arrêtée : l’entraînement continue sans les cadres.", retry: true });
+        });
+      })
+      .catch(() => {});
+    return () => { gone = true; engineRef.current?.stop(); };
+    // onVision ne lit que des refs : la boucle n'a pas à redémarrer à chaque rendu, ni au passage
+    // du chargement à « prêt » (seul l'arrêt de l'analyse compte).
+  }, [phase, audioOnly, visionOff]);
 
   /** Ajoute une phrase entendue ; les mots parasites sont datés sur le texte entier, comme au bilan. */
   function appendFinal(s: Session, text: string, t: number) {
@@ -337,6 +471,7 @@ export default function Entrainement() {
 
   function finish() {
     const s = session.current;
+    if (s?.calibrating) { stopEverything(); setCalibrating(false); setPhase("setup"); return; }
     if (!s || !s.running) return;
     const duration = (performance.now() - s.t0) / 1000;
     const transcribed = !!s.recognition || s.recognitionLost;
@@ -347,6 +482,7 @@ export default function Entrainement() {
       if (!alive.current) return;
       setSummary(summarize({ duration, spoken, transcriptCut: s.recognitionLost && !!text, transcript: text, tracker: s.tracker, pitches: s.pitches.map((p) => p.f) }));
       setTranscript(text);
+      setVisionSummary(s.coach ? summarizeVision(s.coach.stats) : null);
       if (s.chunks.length) {
         const blob = new Blob(s.chunks, { type: s.recorder?.mimeType || "video/webm" });
         dropRecording();
@@ -357,6 +493,7 @@ export default function Entrainement() {
     };
     s.running = false;
     window.clearInterval(s.timer);
+    engineRef.current?.stop();
     if (s.recorder && s.recorder.state !== "inactive") {
       s.recorder.onstop = () => { stopEverything(); done(); };
       try { s.recorder.stop(); } catch { stopEverything(); done(); }
@@ -367,8 +504,8 @@ export default function Entrainement() {
 
   return (
     <>
-      <PageHeader eyebrow="Mon parcours" title="Entraînement en direct" intro="Parlez face à votre caméra : la page écoute votre débit, votre voix et vos pauses pendant que vous parlez, et vous glisse un conseil à la fois. À la fin, un bilan, et si vous le souhaitez l’analyse détaillée de Présence IA." />
-      {phase === "setup" && <Setup topic={topic} setTopic={setTopic} minutes={minutes} setMinutes={setMinutes} gap={gap} onStart={begin} />}
+      <PageHeader eyebrow="Mon parcours" title="Entraînement en direct" intro="Parlez face à votre caméra : elle repère en direct votre regard, votre tête, votre sourire, vos mains et votre posture, le micro écoute votre débit et votre voix, et une correction s’affiche au moment où il faut. À la fin, un bilan." />
+      {phase === "setup" && <Setup topic={topic} setTopic={setTopic} minutes={minutes} setMinutes={setMinutes} gap={gap} vision={vision} onRetryVision={() => prepareVision()} onStart={begin} />}
       {phase === "starting" && <div className="p-card p-8 text-center flex flex-col items-center gap-3"><Loader2 size={30} className="animate-spin" style={{ color: "var(--p-accent-text)" }} /><p className="m-0 p-muted">Ouverture de la caméra et du micro…</p></div>}
       {phase === "error" && (
         <div className="p-card p-8 text-center flex flex-col items-center gap-3">
@@ -377,15 +514,18 @@ export default function Entrainement() {
           <button type="button" className="p-btn-outline p-btn-sm" onClick={() => setPhase("setup")}>Réessayer</button>
         </div>
       )}
-      {phase === "live" && <LiveView view={view} limit={minutes ? minutes * 60 : null} audioOnly={audioOnly} topic={chosen.text} videoEl={videoEl} onStop={finish} />}
-      {phase === "done" && summary && <Result summary={summary} transcript={transcript} recording={recording} audioOnly={audioOnly} title={chosen.label} onAgain={() => setPhase("setup")} />}
+      {phase === "live" && (
+        <LiveView view={view} limit={minutes ? minutes * 60 : null} audioOnly={audioOnly} calibrating={calibrating} topic={chosen.text} videoEl={videoEl} canvasEl={canvasEl}
+          vision={vision} showBoxes={showBoxes} setShowBoxes={setShowBoxes} onStop={finish} />
+      )}
+      {phase === "done" && summary && <Result summary={summary} vision={visionSummary} transcript={transcript} recording={recording} audioOnly={audioOnly} title={chosen.label} onAgain={() => setPhase("setup")} />}
     </>
   );
 }
 
 /* ── Avant de commencer ─────────────────────────────────────────────────── */
 
-function Setup({ topic, setTopic, minutes, setMinutes, gap, onStart }: { topic: string; setTopic: (k: string) => void; minutes: number | null; setMinutes: (m: number | null) => void; gap: "android" | "missing" | null; onStart: () => void }) {
+function Setup({ topic, setTopic, minutes, setMinutes, gap, vision, onRetryVision, onStart }: { topic: string; setTopic: (k: string) => void; minutes: number | null; setMinutes: (m: number | null) => void; gap: "android" | "missing" | null; vision: VisionStatus; onRetryVision: () => void; onStart: () => void }) {
   const chosen = TOPICS.find((t) => t.key === topic) ?? TOPICS[0];
   return (
     <div className="flex flex-wrap gap-6 items-start">
@@ -409,9 +549,14 @@ function Setup({ topic, setTopic, minutes, setMinutes, gap, onStart }: { topic: 
               : "Ce navigateur ne transcrit pas la parole : le débit et les mots parasites ne seront pas mesurés, mais la voix, le volume et les pauses le seront. Pour tout avoir, utilisez Chrome, Edge ou Safari."}
           </p>
         )}
+        <p className="m-0 p-soft px-4 py-3 text-[14px] leading-relaxed flex items-start gap-2">
+          {vision.state === "loading" || vision.state === "idle" ? <><Loader2 size={16} className="animate-spin flex-none mt-0.5" /> Préparation de l’analyse vidéo (environ 20 Mo la première fois, ensuite gardés par le navigateur)…</>
+            : vision.state === "ready" ? <><ScanFace size={16} className="flex-none mt-0.5" /> Analyse vidéo prête. Au début, 4 secondes de calibrage : regardez l’objectif, visage détendu, épaules relâchées.{vision.note === "cpu" ? " Sur cet appareil, l’analyse tourne sans carte graphique : les cadres seront un peu moins fluides." : ""}</>
+            : <><AlertCircle size={16} className="flex-none mt-0.5" /> <span>{vision.note} Vous pouvez vous entraîner quand même : la voix sera mesurée, sans les cadres sur l’image.{vision.retry && <> <button type="button" className="underline" onClick={onRetryVision}>Réessayer</button></>}</span></>}
+        </p>
         <button type="button" className="p-btn-primary self-start" onClick={onStart}><Mic size={17} /> Commencer</button>
         <p className="m-0 text-[13px] p-muted leading-relaxed">
-          La vidéo reste sur votre appareil : rien n’est enregistré sur Présence.
+          La vidéo reste sur votre appareil, et c’est votre navigateur qui l’analyse : aucune image n’est envoyée pendant l’entraînement, rien n’est enregistré sur Présence.
           {gap ? " " : " Pour transcrire vos mots, le navigateur envoie le son de votre voix à son service de reconnaissance vocale (Google dans Chrome, Microsoft dans Edge, Apple dans Safari). "}
           La vidéo n’est envoyée à Présence IA que si vous demandez le bilan détaillé.
         </p>
@@ -419,6 +564,9 @@ function Setup({ topic, setTopic, minutes, setMinutes, gap, onStart }: { topic: 
       <aside className="flex-[1_1_280px] min-w-0 flex flex-col gap-3">
         <span className="p-eyebrow">Ce qui est mesuré</span>
         {[
+          [<Eye size={16} key="e" />, "Le regard", "Sur l’objectif ou fuyant : la caméra le voit, cadre vert ou rouge sur vos yeux."],
+          [<ScanFace size={16} key="f" />, "La tête et le visage", "Tête droite ou penchée, sourire, visage expressif ou figé."],
+          [<Hand size={16} key="h" />, "Les mains et la posture", "Mains ouvertes, qui se touchent, au visage ; bras croisés, épaules, balancement."],
           [<Gauge size={16} key="g" />, "Le débit", `En mots par minute. Entre ${RATE.low} et ${RATE.high}, on vous suit sans effort.`],
           [<Waves size={16} key="w" />, "La voix", "Sa variation : une voix qui monte et descend tient l’attention."],
           [<Volume2 size={16} key="v" />, "Le volume", "Pour une voix qui porte jusqu’au fond de la salle."],
@@ -437,43 +585,77 @@ function Setup({ topic, setTopic, minutes, setMinutes, gap, onStart }: { topic: 
 
 /* ── Pendant la prise de parole ─────────────────────────────────────────── */
 
-function LiveView({ view, limit, audioOnly, topic, videoEl, onStop }: { view: View; limit: number | null; audioOnly: boolean; topic: string; videoEl: React.RefObject<HTMLVideoElement | null>; onStop: () => void }) {
+function LiveView({ view, limit, audioOnly, calibrating, topic, videoEl, canvasEl, vision, showBoxes, setShowBoxes, onStop }: {
+  view: View; limit: number | null; audioOnly: boolean; calibrating: boolean; topic: string;
+  videoEl: React.RefObject<HTMLVideoElement | null>; canvasEl: React.RefObject<HTMLCanvasElement | null>;
+  vision: VisionStatus; showBoxes: boolean; setShowBoxes: (v: boolean) => void; onStop: () => void;
+}) {
   const [ratio, setRatio] = useState(16 / 9);
   const band = rateBand(view.wpm);
   const ratePct = view.wpm == null ? 0 : Math.min(100, (view.wpm / 220) * 100);
   const end = limit ?? FREE_MAX;
-  // En « Libre », le temps restant n'apparaît que dans la dernière minute.
-  const clock = limit || view.elapsed >= FREE_MAX - 60 ? `${formatClock(Math.max(0, end - view.elapsed))} restantes` : formatClock(view.elapsed);
+  const clock = calibrating ? "Calibrage" : `${formatClock(view.elapsed)} / ${formatClock(end)}`;
   const onSize = (e: React.SyntheticEvent<HTMLVideoElement>) => { const v = e.currentTarget; if (v.videoWidth && v.videoHeight) setRatio(v.videoWidth / v.videoHeight); };
   const volumeWord = !view.speaking ? "silence" : view.db < -45 ? "faible" : view.db > -12 ? "très fort" : "bien";
+  // Les sous-titres : les derniers mots entendus, sur une ou deux lignes.
+  const words = view.transcript.split(/\s+/).filter(Boolean);
+  const subtitle = words.slice(-14).join(" ");
+  const b = view.body;
+  const visionOn = !audioOnly && vision.state !== "off";
+  const tipBox = view.tip && (
+    <div className="px-4 py-2.5 rounded-2xl text-[16px] sm:text-[17px] font-semibold leading-snug shadow-lg" style={{ background: view.tip.tone === "ok" ? "rgba(32,90,60,.93)" : "rgba(168,57,50,.94)", color: "#fff" }}>{view.tip.text}</div>
+  );
   return (
     <div className="flex flex-wrap gap-6 items-start">
-      <section className="flex-[3_1_520px] min-w-0 flex flex-col gap-3">
+      <section className="flex-[3_1_620px] min-w-0 flex flex-col gap-3">
         {audioOnly ? (
-          <div className="relative rounded-3xl flex flex-col items-center justify-center gap-2 p-10 text-center" style={{ background: "var(--p-surface-2)" }}>
+          <div className="relative rounded-3xl flex flex-col items-center justify-center gap-3 p-10 text-center min-h-[300px]" style={{ background: "var(--p-surface-2)" }}>
             <Mic size={34} style={{ color: "var(--p-accent-text)" }} />
             <span className="text-[15px]">Sans caméra : on écoute seulement votre voix.</span>
-            <span className="absolute top-3 left-3 flex items-center gap-2 px-3 py-1.5 rounded-full text-[13px] font-semibold" style={{ background: "rgba(0,0,0,.55)", color: "#fff" }}><span className="w-2.5 h-2.5 rounded-full animate-pulse" style={{ background: "#e5484d" }} />{clock}</span>
+            <TopBar clock={clock} fps={null} onStop={onStop} calibrating={calibrating} />
+            {tipBox && <div className="mt-2">{tipBox}</div>}
           </div>
         ) : (
-          <div className="relative rounded-3xl overflow-hidden mx-auto w-full" style={{ background: "#1d1915", aspectRatio: String(ratio), maxHeight: "65vh", maxWidth: `calc(65vh * ${ratio})` }}>
+          <div className="relative rounded-3xl overflow-hidden mx-auto w-full" style={{ background: "#1d1915", aspectRatio: String(ratio), maxHeight: "72vh", maxWidth: `calc(72vh * ${ratio})` }}>
             <video ref={videoEl} autoPlay muted playsInline onLoadedMetadata={onSize} onResize={onSize} className="w-full h-full object-contain" style={{ transform: "scaleX(-1)" }} />
-            <span className="absolute top-3 left-3 flex items-center gap-2 px-3 py-1.5 rounded-full text-[13px] font-semibold" style={{ background: "rgba(0,0,0,.55)", color: "#fff" }}>
-              <span className="w-2.5 h-2.5 rounded-full animate-pulse" style={{ background: "#e5484d" }} />
-              {clock}
-            </span>
+            <canvas ref={canvasEl} className="absolute inset-0 w-full h-full pointer-events-none" aria-hidden="true" />
+            <TopBar clock={clock} fps={visionOn && showBoxes && !calibrating ? view.fps : null} onStop={onStop} calibrating={calibrating} />
+            {calibrating && (
+              <div className="absolute inset-x-0 top-[92px] flex justify-center px-4">
+                <div className="px-5 py-3 rounded-2xl text-center text-[15px] leading-snug" style={{ background: "rgba(0,0,0,.65)", color: "#fff" }}>
+                  <b>Calibrage</b> : regardez l’objectif, visage détendu, épaules relâchées.<br />Le minuteur démarre juste après.
+                </div>
+              </div>
+            )}
+            {!calibrating && tipBox && <div className="absolute inset-x-0 top-[92px] flex justify-center px-4 pointer-events-none">{tipBox}</div>}
+            {!calibrating && view.listening && subtitle && (
+              <div className="absolute inset-x-0 bottom-3 flex justify-center px-4 pointer-events-none">
+                <span className="max-w-[92%] px-3 py-1.5 rounded-xl text-center text-[17px] sm:text-[20px] leading-snug" style={{ background: "rgba(0,0,0,.6)", color: "#fff" }}>{subtitle}</span>
+              </div>
+            )}
           </div>
         )}
-        {/* La zone d'annonce existe toujours : les lecteurs d'écran annoncent chaque nouveau conseil. */}
-        <div role="status" aria-live="polite" className="min-h-[52px]">
-          {view.tip && (
-            <div className="px-4 py-3 rounded-2xl text-[16px] font-medium leading-snug" style={{ background: view.tip.tone === "ok" ? "#205a3c" : "#a83932", color: "#fff" }}>{view.tip.text}</div>
+        {/* Les lecteurs d'écran annoncent chaque nouvelle correction. */}
+        <div role="status" aria-live="polite" className="sr-only">{view.tip?.text ?? ""}</div>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <p className="m-0 text-[14px] p-muted leading-relaxed flex-1 min-w-[240px]"><b>Votre sujet :</b> {topic}</p>
+          {visionOn && (
+            <label className="flex items-center gap-2 text-[13.5px] cursor-pointer select-none">
+              <input type="checkbox" checked={showBoxes} onChange={(e) => setShowBoxes(e.target.checked)} /> Afficher les cadres
+            </label>
           )}
         </div>
-        <p className="m-0 text-[14px] p-muted leading-relaxed"><b>Votre sujet :</b> {topic}</p>
-        <button type="button" className="p-btn-primary self-start" onClick={onStop}><Square size={15} /> Terminer et voir mon bilan</button>
+        {vision.state === "off" && !audioOnly && <p className="m-0 text-[13px] p-muted">{vision.note}</p>}
       </section>
       <aside className="flex-[2_1_300px] min-w-0 flex flex-col gap-3">
+        {visionOn && (
+          <div className="p-card p-4 grid grid-cols-2 gap-2.5">
+            <BodyChip icon={<Eye size={15} />} label="Regard" ok={b?.gaze ?? null} yes="sur l’objectif" no="fuyant" />
+            <BodyChip icon={<User size={15} />} label="Tête" ok={b?.head ?? null} yes="droite" no="à redresser" />
+            <BodyChip icon={<Smile size={15} />} label="Sourire" ok={b?.smile ?? null} yes="oui" no="pas encore" soft />
+            <BodyChip icon={<Hand size={15} />} label="Mains" ok={b ? (b.hands ? b.open : null) : null} yes="ouvertes" no="fermées" empty={b && !b.hands ? "pas vues" : undefined} />
+          </div>
+        )}
         <Meter icon={<Gauge size={16} />} label="Débit" value={view.listening ? (view.wpm == null ? "…" : `${view.wpm} mots/min`) : "non mesuré"} pct={ratePct} zone={[RATE.low / 2.2, RATE.high / 2.2]} hint={band === "high" ? "rapide" : band === "low" ? "posé" : band === "good" ? "confortable" : ""} />
         <Meter icon={<Volume2 size={16} />} label="Volume" value={volumeWord} pct={levelPercent(view.db)} zone={[40, 85]} />
         <div className="p-card p-4 flex items-center justify-between gap-3">
@@ -484,12 +666,34 @@ function LiveView({ view, limit, audioOnly, topic, videoEl, onStop }: { view: Vi
           <div className="p-card p-4 flex flex-col"><span className="text-[13px] p-muted">Pauses</span><span className="text-[26px] font-semibold">{view.pauses}</span></div>
           <div className="p-card p-4 flex flex-col"><span className="text-[13px] p-muted">Mots parasites</span><span className="text-[26px] font-semibold">{view.listening ? view.fillers : "—"}</span></div>
         </div>
-        {view.listening && (
-          <div className="p-soft p-4 text-[13.5px] leading-relaxed max-h-[150px] overflow-hidden flex flex-col justify-end">
-            <span className="p-muted">{view.transcript ? `…${view.transcript.slice(-260)}` : "Vos mots s’afficheront ici."}</span>
-          </div>
-        )}
       </aside>
+    </div>
+  );
+}
+
+/** Le bandeau de la vidéo : images analysées par seconde, minuteur, « Finir la session ». */
+function TopBar({ clock, fps, onStop, calibrating }: { clock: string; fps: number | null; onStop: () => void; calibrating: boolean }) {
+  return (
+    <>
+      {fps != null && <span className="absolute top-3 left-3 px-2.5 py-1 rounded-lg text-[12.5px] font-semibold tabular-nums" style={{ background: "rgba(0,0,0,.6)", color: "#fff" }}>{fps} img/s</span>}
+      <div className="absolute top-3 right-3 flex flex-col items-end gap-1.5">
+        <button type="button" onClick={onStop} className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[13px] font-bold uppercase tracking-wide" style={{ background: "#d9462e", color: "#fff" }}>
+          {calibrating ? "Annuler" : <>Finir la session <Flag size={14} /></>}
+        </button>
+        <span className="flex items-center gap-2 px-2.5 py-1 rounded-lg text-[13px] font-semibold tabular-nums" style={{ background: "rgba(0,0,0,.6)", color: "#fff" }}>
+          {!calibrating && <span className="w-2 h-2 rounded-full animate-pulse" style={{ background: "#e5484d" }} />}{clock}
+        </span>
+      </div>
+    </>
+  );
+}
+
+function BodyChip({ icon, label, ok, yes, no, soft, empty }: { icon: React.ReactNode; label: string; ok: boolean | null; yes: string; no: string; soft?: boolean; empty?: string }) {
+  const color = ok == null ? "var(--p-line-2)" : ok ? "#34c46a" : soft ? "#6ea8fe" : "#ef4444";
+  return (
+    <div className="flex items-center gap-2 px-3 py-2 rounded-xl text-[13.5px]" style={{ border: `1.5px solid ${color}` }}>
+      <span style={{ color }}>{icon}</span>
+      <span className="flex flex-col leading-tight"><span className="font-semibold">{label}</span><span className="p-muted text-[12.5px]">{ok == null ? (empty ?? "—") : ok ? yes : no}</span></span>
     </div>
   );
 }
@@ -520,7 +724,7 @@ function fixDuration(e: React.SyntheticEvent<HTMLVideoElement>) {
   v.currentTime = 1e101;
 }
 
-function Result({ summary: s, transcript, recording, audioOnly, title, onAgain }: { summary: Summary; transcript: string; recording: Recording | null; audioOnly: boolean; title: string; onAgain: () => void }) {
+function Result({ summary: s, vision: v, transcript, recording, audioOnly, title, onAgain }: { summary: Summary; vision: VisionSummary | null; transcript: string; recording: Recording | null; audioOnly: boolean; title: string; onAgain: () => void }) {
   const utils = trpc.useUtils();
   const start = trpc.speech.startUpload.useMutation();
   const [sending, setSending] = useState<"idle" | "sending" | "sent" | "error">("idle");
@@ -564,10 +768,11 @@ function Result({ summary: s, transcript, recording, audioOnly, title, onAgain }
           <Stat label="Voix" value={spreadLabel(s.spread)} small />
         </div>
         {s.transcriptCut && <p className="m-0 p-soft px-4 py-3 text-[14px] leading-relaxed">La transcription s’est arrêtée en cours de route : le débit et les mots parasites ne portent que sur la partie entendue.</p>}
-        {s.points.length > 0 && (
+        {v?.measured && <BodyReport v={v} />}
+        {(s.points.length > 0 || (v?.points.length ?? 0) > 0) && (
           <article className="p-card p-5 flex flex-col gap-3">
             <span className="p-eyebrow">À retenir</span>
-            <ul className="m-0 pl-5 flex flex-col gap-2 text-[15px] leading-relaxed">{s.points.map((p) => <li key={p}>{p}</li>)}</ul>
+            <ul className="m-0 pl-5 flex flex-col gap-2 text-[15px] leading-relaxed">{[...(v?.points ?? []), ...s.points].map((p) => <li key={p}>{p}</li>)}</ul>
           </article>
         )}
         <article className="p-card p-5 flex flex-col gap-3">
@@ -616,6 +821,43 @@ function Result({ summary: s, transcript, recording, audioOnly, title, onAgain }
         </article>
       </aside>
     </div>
+  );
+}
+
+/** Gestuelle et regard : une note sur 20, des parts de temps et des épisodes comptés. */
+function BodyReport({ v }: { v: VisionSummary }) {
+  const bars: [string, number | null, number][] = [
+    ["Regard sur l’objectif", v.gaze, 70], ["Tête droite", v.headStraight, 70], ["Visage expressif", v.expressive, 40], ["Sourire", v.smile, 15],
+    ["Mains visibles", v.handsVisible, 50], ["Mains ouvertes", v.handOpen, 50], ["Gestes à hauteur de poitrine", v.gestureInZone, 70], ["Épaules droites", v.shouldersStraight, 80],
+  ];
+  const counts: [string, string][] = [
+    ["Main au visage", `${v.faceTouchEpisodes} fois`], ["Mains qui se touchent", `${v.touchEpisodes} fois`],
+    ["Gestes", v.gesturesPerMinute == null ? "—" : `${v.gesturesPerMinute} par minute`],
+    ["Regard décroché", v.awayPerMinute == null ? "—" : `${String(v.awayPerMinute).replace(".", ",")} fois par minute`],
+    ["Bras croisés", `${v.armsCrossed} s`], ["Balancement", `${v.sway} s`],
+    ["Clignements", v.blinksPerMinute == null ? "—" : `${v.blinksPerMinute} par minute`],
+  ];
+  return (
+    <article className="p-card p-5 flex flex-col gap-4">
+      <div className="flex items-center justify-between gap-3">
+        <span className="p-eyebrow">Gestuelle et regard</span>
+        {v.score != null && <span className="text-[15px]"><b className="text-[26px]">{String(v.score).replace(".", ",")}</b><span className="p-muted"> / 20</span></span>}
+      </div>
+      <div className="flex flex-col gap-2.5">
+        {bars.filter(([, val]) => val != null).map(([label, val, target]) => (
+          <div key={label} className="flex flex-col gap-1">
+            <div className="flex justify-between text-[13.5px]"><span>{label}</span><span className="tabular-nums">{val} %</span></div>
+            <div className="relative h-2 rounded-full overflow-hidden" style={{ background: "var(--p-track)" }} role="meter" aria-label={label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={val!}>
+              <div className="absolute top-0 bottom-0 left-0 rounded-full" style={{ width: `${val}%`, background: val! >= target ? "#34c46a" : "var(--p-accent)" }} />
+            </div>
+          </div>
+        ))}
+      </div>
+      <dl className="m-0 grid grid-cols-2 gap-x-4 gap-y-1.5 text-[13.5px]">
+        {counts.map(([k, val]) => <div key={k} className="flex justify-between gap-2"><dt className="p-muted">{k}</dt><dd className="m-0 tabular-nums">{val}</dd></div>)}
+      </dl>
+      <p className="m-0 text-[12.5px] p-muted">Mesures faites par votre navigateur, image par image : des repères pour progresser, pas un jugement.</p>
+    </article>
   );
 }
 
