@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { courseIsVisible, isAssigned, sectionIsDone, sectionIsOpen, sectionOpensAt, testUrlProblem } from "./courseAccess";
+import { coachingCourseKeys, courseIsVisible, notionKey, isAssigned, sectionIsDone, sectionIsOpen, sectionOpensAt, testUrlProblem } from "./courseAccess";
 
 const start = new Date("2026-11-04T15:30:00Z"); // un mercredi après-midi, heure de Paris
 
@@ -87,4 +87,19 @@ describe("adresse d'un test", () => {
   it("refuse http hors essai local", () => expect(testUrlProblem("http://tests.example.com/a.html", app)).toMatch(/https/));
   it("refuse une adresse invalide", () => expect(testUrlProblem("pas une adresse", app)).toMatch(/valide/));
   it("un champ vide n'est pas une erreur", () => expect(testUrlProblem("", app)).toBeNull());
+});
+
+describe("formations ouvertes par l'accompagnement", () => {
+  const oratoire = "426075e1-27d2-8052-8161-d3c2c19f6bf7";
+  it("ouvre les formations de l'offre et celles ajoutées sur l'inscription, avec ou sans tirets", () => {
+    const keys = coachingCourseKeys([{ status: "Terminé", offerCourseNotionIds: [oratoire], extraCourseNotionIds: ["40B075E127D281CE8A26CA3E2E916F83"] }]);
+    expect(keys.has(notionKey(oratoire.replace(/-/g, "")))).toBe(true);
+    expect(keys.has(notionKey("40b075e1-27d2-81ce-8a26-ca3e2e916f83"))).toBe(true);
+  });
+  it("n'ouvre rien avant la signature, ni pour un accompagnement abandonné, ni sans offre reliée", () => {
+    for (const status of ["En attente", "En cours", "Abandonné", ""]) {
+      expect(coachingCourseKeys([{ status, offerCourseNotionIds: [oratoire], extraCourseNotionIds: [oratoire] }]).size).toBe(0);
+    }
+    expect(coachingCourseKeys([{ status: "Terminé", offerCourseNotionIds: null, extraCourseNotionIds: [] }]).size).toBe(0);
+  });
 });

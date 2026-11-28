@@ -1130,6 +1130,7 @@ export const coachingOffers = pgTable("coaching_offers", {
   sessions: integer("sessions"),
   individual: boolean("individual").notNull().default(true),
   presenceAccess: boolean("presence_access").notNull().default(false),
+  courseNotionIds: jsonb("course_notion_ids").$type<string[]>().notNull().default([]), // « Formations Présence » : ouvertes à tout inscrit de l'offre
   archivedAt: timestamp("archived_at", { withTimezone: true }),
   updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
 });
@@ -1149,6 +1150,7 @@ export const coachingEngagements = pgTable(
     startsOn: date("starts_on", { mode: "string" }),
     plannedEndOn: date("planned_end_on", { mode: "string" }),
     sessionsPlanned: integer("sessions_planned"),
+    extraCourseNotionIds: jsonb("extra_course_notion_ids").$type<string[]>().notNull().default([]), // « Formations Présence en plus »
     accessEndsAt: timestamp("access_ends_at", { withTimezone: true }),
     accessAppliedAt: timestamp("access_applied_at", { withTimezone: true }),
     midpointEmailAt: timestamp("midpoint_email_at", { withTimezone: true }),

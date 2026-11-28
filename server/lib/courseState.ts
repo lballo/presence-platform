@@ -2,10 +2,10 @@ import { and, asc, eq, inArray, isNull } from "drizzle-orm";
 import { TRPCError } from "@trpc/server";
 import { getDb } from "../queries/connection";
 import {
-  courseAssignments, courseEnrollments, courseLessonHashtags, courseLessons, courseSections, courses, hashtags, lessonProgress, memberTagLinks, sectionProgress,
+  coachingEngagements, coachingOffers, courseAssignments, courseEnrollments, courseLessonHashtags, courseLessons, courseSections, courses, hashtags, lessonProgress, memberTagLinks, sectionProgress,
   type Course, type CourseLesson, type CourseSection, type Member,
 } from "../../db/schema";
-import { courseIsVisible, isAssigned, sectionIsDone, sectionIsOpen, sectionOpensAt } from "./courseAccess";
+import { coachingCourseKeys, courseIsVisible, isAssigned, notionKey, sectionIsDone, sectionIsOpen, sectionOpensAt } from "./courseAccess";
 import { LESSON_RUBRICS, memberBlocks, type Rubrics } from "./courseBlocks";
 
 const parisDay = (d: Date) => d.toLocaleDateString("fr-FR", { dateStyle: "long", timeZone: "Europe/Paris" });
@@ -21,15 +21,20 @@ export async function memberCourses(member: Pick<Member, "id" | "accessType">, c
     .orderBy(asc(courses.position), asc(courses.title));
   if (!rows.length) return [];
   const ids = rows.map((c) => c.id);
-  const [enrollments, assignments, tags] = await Promise.all([
+  const [enrollments, assignments, tags, coaching] = await Promise.all([
     db.select().from(courseEnrollments).where(and(eq(courseEnrollments.memberId, member.id), inArray(courseEnrollments.courseId, ids))),
     db.select().from(courseAssignments).where(inArray(courseAssignments.courseId, ids)),
     db.select({ tagId: memberTagLinks.tagId }).from(memberTagLinks).where(eq(memberTagLinks.memberId, member.id)),
+    // Les formations ouvertes par ses accompagnements (Notion : offre + inscription)
+    db.select({ status: coachingEngagements.status, offerCourseNotionIds: coachingOffers.courseNotionIds, extraCourseNotionIds: coachingEngagements.extraCourseNotionIds })
+      .from(coachingEngagements).leftJoin(coachingOffers, eq(coachingOffers.id, coachingEngagements.offerId))
+      .where(and(eq(coachingEngagements.memberId, member.id), isNull(coachingEngagements.archivedAt))),
   ]);
+  const fromCoaching = coachingCourseKeys(coaching);
   const tagIds = tags.map((t) => t.tagId);
   const visible = rows.flatMap((course) => {
     const enrollment = enrollments.find((e) => e.courseId === course.id) ?? null;
-    const assigned = isAssigned(member, tagIds, assignments.filter((a) => a.courseId === course.id));
+    const assigned = isAssigned(member, tagIds, assignments.filter((a) => a.courseId === course.id)) || fromCoaching.has(notionKey(course.notionPageId));
     return courseIsVisible(course, assigned, !!enrollment?.fullAccessAt) ? [{ course, enrollment }] : [];
   });
   if (!visible.length) return [];

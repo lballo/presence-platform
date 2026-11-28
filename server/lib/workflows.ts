@@ -58,6 +58,9 @@ export async function runWorkflows(now = new Date()) {
     const limit = new Date(now.getTime() - pause.delayDays * DAY);
     for (const { enrollment: e, course, member } of enrollments) {
       if (e.lastActivityAt > limit) continue;
+      // Accès retiré entre-temps (par exemple dans Notion) : pas de relance vers une formation fermée.
+      const [state] = await memberCourses(member, course.id);
+      if (!state) continue;
       // Une relance par période d'inactivité : reprendre puis s'arrêter à nouveau en redéclenche une
       if (!(await once(pause.key, e.memberId, `pause:${course.id}:${e.lastActivityAt.toISOString().slice(0, 10)}`))) continue;
       const values = { formation: course.title };

@@ -18,6 +18,7 @@ const num = (p?: NotionProperty) => p?.number ?? p?.formula?.number ?? p?.rollup
 const dateOf = (p?: NotionProperty) => p?.date ?? p?.formula?.date ?? p?.rollup?.date ?? null;
 const choice = (p?: NotionProperty) => p?.select?.name ?? p?.status?.name ?? "";
 const firstRel = (p?: NotionProperty) => p?.relation?.[0]?.id ?? null;
+const allRel = (p?: NotionProperty) => (p?.relation ?? []).map((r) => r.id);
 
 /** Les textes d'un accompagnement sont scellés pour lui seul : déplacés, ils deviennent illisibles. */
 export const scope = (engagementId: number) => `coaching:${engagementId}`;
@@ -76,7 +77,7 @@ async function run(): Promise<{ ok: boolean; detail: string }> {
   const offerIds = new Map<string, typeof coachingOffers.$inferSelect>();
   for (const p of offerPages) {
     const formats = (prop(p, "format")?.multi_select ?? []).map((o) => o.name);
-    const values = { title: text(prop(p, "Titre")), sessions: num(prop(p, "Nombre de sessions")), individual: !formats.length || formats.includes("individuel"), presenceAccess: !!prop(p, "Accès Présence inclus")?.checkbox, archivedAt: null, updatedAt: new Date() };
+    const values = { title: text(prop(p, "Titre")), sessions: num(prop(p, "Nombre de sessions")), individual: !formats.length || formats.includes("individuel"), presenceAccess: !!prop(p, "Accès Présence inclus")?.checkbox, courseNotionIds: allRel(prop(p, "Formations Présence")), archivedAt: null, updatedAt: new Date() };
     const [row] = await db.insert(coachingOffers).values({ notionPageId: p.id, ...values }).onConflictDoUpdate({ target: coachingOffers.notionPageId, set: values }).returning();
     offerIds.set(p.id, row);
   }
@@ -105,6 +106,7 @@ async function run(): Promise<{ ok: boolean; detail: string }> {
       offerId: offer?.id ?? null, title: offer?.title || text(prop(p, "Titre")), status: choice(prop(p, "Statut")),
       startsOn: dateOf(prop(p, "Date début"))?.start.slice(0, 10) ?? null, plannedEndOn: dateOf(prop(p, "Date de fin prévue"))?.start.slice(0, 10) ?? null,
       sessionsPlanned: num(prop(p, "Séances prévues")) ?? num(prop(p, "Nombre de sessions")) ?? offer?.sessions ?? null,
+      extraCourseNotionIds: allRel(prop(p, "Formations Présence en plus")),
       notionEditedAt: new Date(p.last_edited_time), archivedAt: null, updatedAt: new Date(),
     };
     const [row] = await db.insert(coachingEngagements).values({ notionPageId: p.id, ...values }).onConflictDoUpdate({ target: coachingEngagements.notionPageId, set: values }).returning();

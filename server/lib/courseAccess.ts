@@ -63,6 +63,29 @@ export function isAssigned(member: { id: number; accessType: AccessType }, tagId
     (a.tagId !== null && tagIds.includes(a.tagId)));
 }
 
+/** Un identifiant Notion s'écrit avec ou sans tirets : on compare la forme courte. */
+export const notionKey = (id: string) => id.replace(/-/g, "").toLowerCase();
+
+/**
+ * Statuts d'inscription qui ouvrent les formations de l'accompagnement. Règle de Laura (4 nov. 2026) :
+ * seule une inscription « Terminé » (dossier administratif signé) ouvre Présence ; « En attente »
+ * (contrat non signé), « En cours », « Abandonné » ou un statut vide n'ouvrent rien.
+ */
+export const COURSE_OPENING_STATUSES = ["Terminé"];
+
+/**
+ * Les formations qu'ouvrent les accompagnements d'un membre : celles de son offre (« Formations Présence »)
+ * et celles ajoutées sur son inscription (« Formations Présence en plus »), pour une inscription « Terminé ».
+ */
+export function coachingCourseKeys(engagements: { status: string; offerCourseNotionIds: string[] | null; extraCourseNotionIds: string[] }[]): Set<string> {
+  const keys = new Set<string>();
+  for (const e of engagements) {
+    if (!COURSE_OPENING_STATUSES.includes(e.status)) continue;
+    for (const id of [...(e.offerCourseNotionIds ?? []), ...e.extraCourseNotionIds]) keys.add(notionKey(id));
+  }
+  return keys;
+}
+
 /** Qui voit une formation publiée : tous les membres, sinon sur attribution ou accès complet donné. */
 export function courseIsVisible(course: { public: "tous" | "attribution" }, assigned: boolean, fullAccess: boolean): boolean {
   return course.public === "tous" || assigned || fullAccess;
