@@ -7,7 +7,6 @@ import Ressources from "@/pages/parcours/Ressources";
 import TestPage from "@/pages/parcours/TestPage";
 import CoursePage from "@/pages/parcours/CoursePage";
 import LessonPage, { LegacyModuleRedirect } from "@/pages/parcours/LessonPage";
-import JournalPage from "@/pages/parcours/JournalPage";
 import CoachMemoryPage from "@/pages/parcours/CoachMemoryPage";
 import AccompagnementPage from "@/pages/parcours/AccompagnementPage";
 import AccueilLayout from "@/pages/accueil/AccueilLayout";
@@ -120,13 +119,14 @@ export default function App() {
         <Route path="/parcours" element={<ParcoursLayout />}>
           <Route index element={<Parcours />} />
           <Route path="ressources" element={<Ressources />} />
-          <Route path="journal" element={<JournalPage />} />
           <Route path="presence-ia" element={<PresenceIA />} />
           <Route path="accompagnement" element={<AccompagnementPage />} />
         </Route>
         <Route path="/parcours/presence-ia/analyse/:id" element={<Analysis />} />
         <Route path="/parcours/formations" element={<Navigate to="/parcours" replace />} />
         <Route path="/parcours/tests" element={<Navigate to="/parcours/ressources" replace />} />
+        {/* Mon journal personnel retiré pour le moment : JournalPage.tsx reste prêt à revenir */}
+        <Route path="/parcours/journal" element={<Navigate to="/parcours" replace />} />
         <Route path="/parcours/coach" element={<Navigate to="/parametres/confidentialite/memoire" replace />} />
         <Route path="/parcours/memoire" element={<Navigate to="/parametres/confidentialite/memoire" replace />} />
         <Route path="/parcours/ressources/test/:id" element={<TestPage />} />
