@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import { trpc, type RouterOutputs } from "@/providers/trpc";
 import { VideoEmbed } from "@/components/VideoEmbed";
 import type { TestResult } from "@/lib/courseTest";
+import { lessonBackHref } from "@/lib/experiences";
 import { exerciseKeyIn, LESSON_TYPE_LABEL, type CourseBlock } from "../../../server/lib/courseBlocks";
 import { ExerciseFrame } from "./ExerciseFrame";
 import { BlockList } from "./Blocks";
@@ -237,10 +238,10 @@ function Finish({ m }: { m: Live }) {
       <nav className="flex flex-wrap items-stretch justify-between gap-3" aria-label="Expériences voisines">
         {m.prev && m.module
           ? <Link to={`/parcours/experiences/${m.module.id}/${m.prev.id}`} className="no-underline flex items-center gap-2 min-w-0 flex-[1_1_220px]" style={{ color: "var(--p-ink)" }}><ArrowLeft size={16} className="flex-none" /><span className="flex flex-col min-w-0"><span className="text-[12.5px] p-muted">Expérience précédente</span><span className="font-medium leading-snug">{m.prev.title}</span></span></Link>
-          : <Link to={m.module ? `/parcours/experiences/${m.module.id}` : "/parcours"} className="p-btn-ghost no-underline"><ArrowLeft size={15} /> Retour à l’expérience</Link>}
+          : <Link to={m.module ? lessonBackHref(m.module.id, m.part) : "/parcours"} className="p-btn-ghost no-underline"><ArrowLeft size={15} /> Retour à l’expérience</Link>}
         {m.next && m.module
           ? <Link to={`/parcours/experiences/${m.module.id}/${m.next.id}`} className="no-underline flex items-center justify-end gap-2 min-w-0 flex-[1_1_220px] text-right" style={{ color: "var(--p-ink)" }}><span className="flex flex-col min-w-0"><span className="text-[12.5px] p-muted">Expérience suivante</span><span className="font-medium leading-snug">{m.next.title}</span></span><ArrowRight size={16} className="flex-none" /></Link>
-          : m.prev && <Link to={m.module ? `/parcours/experiences/${m.module.id}` : "/parcours"} className="p-btn-outline no-underline self-center" style={{ color: "var(--p-ink)" }}>Retour à l’expérience</Link>}
+          : m.prev && <Link to={m.module ? lessonBackHref(m.module.id, m.part) : "/parcours"} className="p-btn-outline no-underline self-center" style={{ color: "var(--p-ink)" }}>Retour à l’expérience</Link>}
       </nav>
     </footer>
   );

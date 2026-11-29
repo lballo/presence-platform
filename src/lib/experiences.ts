@@ -25,3 +25,9 @@ export function opensLine(mode: "seance" | "precedente" | "semaine" | "complet",
   if (mode === "seance") return `S’ouvre après votre séance ${afterSession ?? ""}${day ? `, le ${day}` : ""}`;
   return day ? `S’ouvre le ${day}` : "S’ouvre bientôt";
 }
+
+/**
+ * « Retour à l'expérience » depuis une page à part : on revient à l'étape d'où l'on vient (demande de Laura, 29 nov. 2026).
+ * Une expérience principale ramène à « L'expérience » ; un exercice, un défi ou une expérience sans place ramène à « Pour prolonger ».
+ */
+export const lessonBackHref = (moduleId: number | string, part?: string | null) => `/parcours/experiences/${moduleId}/${part === "experience" ? "experience" : "prolonger"}`;
