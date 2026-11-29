@@ -3,14 +3,16 @@ import { and, asc, desc, eq, inArray, isNotNull, isNull } from "drizzle-orm";
 import { TRPCError } from "@trpc/server";
 import { createRouter, procFor } from "../middleware";
 import { getDb } from "../queries/connection";
-import { coachingEngagements, coachingGoals, coachingJournal, coachingMeetings, coachingNotes, coachingOffers, courseLessons, courseSections, journalEntries, members, workflows, type CoachingEngagement, type CoachingMeeting } from "../../db/schema";
+import { coachingAssignments, coachingEngagements, coachingGoals, coachingJournal, coachingMeetings, coachingNotes, coachingOffers, courseLessons, courseSections, journalEntries, members, workflows, type CoachingEngagement, type CoachingMeeting } from "../../db/schema";
 import { publicMember } from "../lib/format";
 import { open } from "../lib/privateBox";
 import { env } from "../lib/env";
 import { notionMessage } from "../lib/notion";
 import { bookingLinks, counted, engagementsOf, hide, lastCoachingSync, refreshCoachingIfStale, reveal, saveReport, syncCoaching, syncState } from "../lib/coachingSync";
 import { nextBookings } from "../lib/coachingBooking";
-import { honeyFor } from "../lib/honey";
+import { awardFor, honeyFor } from "../lib/honey";
+import { notify } from "../lib/notify";
+import { assignmentChoices, assignmentLinks, assignmentView, isAssignmentKind } from "../lib/coachingAssignments";
 import { MIDPOINT, runCoachingMidpoint } from "../lib/coachingMidpoint";
 import { satisfactionFor, satisfactionUrl } from "../lib/coachingSatisfaction";
 
@@ -44,6 +46,14 @@ function milestones(e: CoachingEngagement, meetings: CoachingMeeting[]): Step[] 
   ];
 }
 
+/** Les défis et exercices d'un accompagnement, déchiffrés ; pour le client, seulement ceux que Laura a partagés. */
+async function assignmentsOf(engagementId: number, sharedOnly: boolean) {
+  const rows = await getDb().select().from(coachingAssignments).where(eq(coachingAssignments.engagementId, engagementId)).orderBy(asc(coachingAssignments.createdAt), asc(coachingAssignments.id));
+  const list = sharedOnly ? rows.filter((a) => a.sharedAt) : rows;
+  const links = await assignmentLinks(list);
+  return list.map((a) => assignmentView(a, links));
+}
+
 const meetingsOf = (engagementId: number) => getDb().select().from(coachingMeetings).where(and(eq(coachingMeetings.engagementId, engagementId), isNull(coachingMeetings.archivedAt))).orderBy(asc(coachingMeetings.startsAt), asc(coachingMeetings.number));
 const goalsOf = (engagementId: number) => getDb().select().from(coachingGoals).where(eq(coachingGoals.engagementId, engagementId)).orderBy(asc(coachingGoals.position), asc(coachingGoals.id));
 
@@ -68,10 +78,11 @@ function summary(e: CoachingEngagement, meetings: CoachingMeeting[]) {
 export async function clientView(memberId: number) {
   const [e] = await engagementsOf(memberId);
   if (!e) return null;
-  const [meetings, goals, journal, [member]] = await Promise.all([
+  const [meetings, goals, journal, [member], assignments] = await Promise.all([
     meetingsOf(e.id), goalsOf(e.id),
     getDb().select().from(coachingJournal).where(and(eq(coachingJournal.engagementId, e.id), eq(coachingJournal.memberId, memberId))).orderBy(desc(coachingJournal.createdAt)),
     getDb().select({ accessEndsAt: members.accessEndsAt, firstName: members.firstName }).from(members).where(eq(members.id, memberId)),
+    assignmentsOf(e.id, true),
   ]);
   return {
     ...summary(e, meetings),
@@ -84,7 +95,9 @@ export async function clientView(memberId: number) {
     goals: goals.map((g) => ({ id: g.id, text: reveal(e.id, g.textEnc), done: !!g.doneAt })),
     reports: meetings.filter((m) => m.reportShared).reverse().map((m) => ({ id: m.id, kind: m.kind, number: m.number, startsAt: m.startsAt, keyPoints: reveal(e.id, m.keyPointsEnc), actions: reveal(e.id, m.actionsEnc) })),
     inspiration: reveal(e.id, e.inspirationEnc),
-    exercise: reveal(e.id, e.exerciseEnc),
+    // Les défis et exercices partagés par Laura, à relever ; le mot laissé pour Laura
+    assignments: assignments.map((a) => ({ id: a.id, kind: a.kind, ref: a.ref, title: a.title, details: a.details, href: a.href, dueOn: a.dueOn, sharedAt: a.sharedAt, doneAt: a.doneAt, clientNote: a.clientNote })),
+    defiHoney: await honeyFor("defi_releve"),
     journal: journal.map((j) => ({ id: j.id, text: reveal(e.id, j.textEnc), createdAt: j.createdAt, updatedAt: j.updatedAt })),
     // Le questionnaire de satisfaction, proposé une fois l'accompagnement terminé
     satisfactionUrl: e.status === "Terminé" ? satisfactionUrl(e, member?.firstName) : null,
@@ -122,6 +135,30 @@ export const coachingRouter = createRouter({
   }),
   removeJournal: memberProc.input(z.object({ id: z.number().int() })).mutation(async ({ ctx, input }) => {
     await getDb().delete(coachingJournal).where(and(eq(coachingJournal.id, input.id), eq(coachingJournal.memberId, ctx.memberId)));
+    return { ok: true };
+  }),
+
+  /** « J'ai relevé ce défi » : une seule fois, avec un mot pour Laura si on veut. Rapporte du miel ; Laura est prévenue. */
+  doneAssignment: memberProc.input(z.object({ id: z.number().int(), note: z.string().trim().max(4000).default("") })).mutation(async ({ ctx, input }) => {
+    const e = await myEngagement(ctx.memberId);
+    const db = getDb();
+    const [a] = await db.update(coachingAssignments).set({ doneAt: new Date(), clientNoteEnc: hide(e.id, input.note), updatedAt: new Date() })
+      .where(and(eq(coachingAssignments.id, input.id), eq(coachingAssignments.engagementId, e.id), isNotNull(coachingAssignments.sharedAt), isNull(coachingAssignments.doneAt)))
+      .returning();
+    if (!a) throw new TRPCError({ code: "NOT_FOUND", message: "Ce défi n’est plus disponible, ou il est déjà relevé." });
+    const gained = await awardFor(ctx.memberId, "defi_releve", `defi:${a.id}`).catch(() => 0);
+    const admins = await db.select({ id: members.id }).from(members).where(and(eq(members.role, "administrateur"), eq(members.status, "actif"), isNull(members.deletedAt)));
+    const [me] = await db.select({ firstName: members.firstName, lastName: members.lastName }).from(members).where(eq(members.id, ctx.memberId));
+    const who = me ? `${me.firstName} ${me.lastName}`.trim() : "Un client";
+    await notify(admins.map((x) => x.id), { title: `${who} a relevé un défi ou un exercice${input.note ? " et vous a laissé un mot" : ""}`, href: `/admin/coaching/${e.id}?onglet=client` });
+    return { gained };
+  }),
+  /** Modifier le mot laissé pour Laura sur un défi relevé. */
+  noteAssignment: memberProc.input(z.object({ id: z.number().int(), note: z.string().trim().max(4000) })).mutation(async ({ ctx, input }) => {
+    const e = await myEngagement(ctx.memberId);
+    const [a] = await getDb().update(coachingAssignments).set({ clientNoteEnc: hide(e.id, input.note), updatedAt: new Date() })
+      .where(and(eq(coachingAssignments.id, input.id), eq(coachingAssignments.engagementId, e.id), isNotNull(coachingAssignments.doneAt))).returning({ id: coachingAssignments.id });
+    if (!a) throw new TRPCError({ code: "NOT_FOUND" });
     return { ok: true };
   }),
 
@@ -173,12 +210,13 @@ export const coachingRouter = createRouter({
   engagement: adminProc.input(z.object({ id: z.number().int() })).query(async ({ input }) => {
     const db = getDb();
     const e = await requireEngagement(input.id);
-    const [meetings, goals, notes, journal, [offer], member] = await Promise.all([
+    const [meetings, goals, notes, journal, [offer], member, assignments] = await Promise.all([
       meetingsOf(e.id), goalsOf(e.id),
       db.select().from(coachingNotes).where(eq(coachingNotes.engagementId, e.id)).orderBy(desc(coachingNotes.createdAt)),
       db.select().from(coachingJournal).where(eq(coachingJournal.engagementId, e.id)).orderBy(desc(coachingJournal.createdAt)),
       e.offerId ? db.select().from(coachingOffers).where(eq(coachingOffers.id, e.offerId)) : Promise.resolve([]),
       e.memberId ? db.query.members.findFirst({ where: and(eq(members.id, e.memberId), isNull(members.deletedAt)) }) : Promise.resolve(undefined),
+      assignmentsOf(e.id, false),
     ]);
     const marked = member ? await db.select({ e: journalEntries, sectionTitle: courseSections.title }).from(journalEntries)
       .leftJoin(courseLessons, eq(courseLessons.id, journalEntries.lessonId)).leftJoin(courseSections, eq(courseSections.id, courseLessons.sectionId))
@@ -196,7 +234,7 @@ export const coachingRouter = createRouter({
       goals: goals.map((g) => ({ id: g.id, text: reveal(e.id, g.textEnc), done: !!g.doneAt })),
       notes: notes.map((n) => ({ id: n.id, meetingId: n.meetingId, text: reveal(e.id, n.textEnc), createdAt: n.createdAt, updatedAt: n.updatedAt })),
       inspiration: reveal(e.id, e.inspirationEnc),
-      exercise: reveal(e.id, e.exerciseEnc),
+      assignments,
       journal: journal.map((j) => ({ id: j.id, text: reveal(e.id, j.textEnc), createdAt: j.createdAt })),
       marked: marked.map(({ e: j, sectionTitle }) => ({ id: j.id, courseTitle: j.courseTitle, sectionTitle: sectionTitle ?? "", lessonTitle: j.lessonTitle, question: j.questionText, isNote: j.kind === "reflexion", answer: member ? open(member.id, j.answerEnc) : null, markedAt: j.sharedAt, discussedAt: j.coachingDiscussedAt })),
     };
@@ -244,11 +282,69 @@ export const coachingRouter = createRouter({
     return { ok: true };
   }),
 
-  /** Pour le client : une inspiration, un exercice ou un défi. */
-  setForClient: adminProc.input(z.object({ engagementId: z.number().int(), inspiration: text, exercise: text })).mutation(async ({ input }) => {
+  /** Pour le client : une inspiration (les défis et exercices ont leur propre liste). */
+  setForClient: adminProc.input(z.object({ engagementId: z.number().int(), inspiration: text })).mutation(async ({ input }) => {
     const e = await requireEngagement(input.engagementId);
-    await getDb().update(coachingEngagements).set({ inspirationEnc: hide(e.id, input.inspiration), exerciseEnc: hide(e.id, input.exercise), updatedAt: new Date() }).where(eq(coachingEngagements.id, e.id));
+    await getDb().update(coachingEngagements).set({ inspirationEnc: hide(e.id, input.inspiration), updatedAt: new Date() }).where(eq(coachingEngagements.id, e.id));
     return { ok: true };
+  }),
+
+  /** Mes notes pendant la séance : une note privée par séance, enregistrée au fil de l'eau (vide : effacée). */
+  saveSessionNote: adminProc.input(z.object({ meetingId: z.number().int(), text: z.string().max(20000) })).mutation(async ({ input }) => {
+    const db = getDb();
+    const [m] = await db.select().from(coachingMeetings).where(and(eq(coachingMeetings.id, input.meetingId), isNull(coachingMeetings.archivedAt)));
+    if (!m?.engagementId) throw new TRPCError({ code: "NOT_FOUND", message: "Cette séance n’est plus dans Notion." });
+    const [note] = await db.select().from(coachingNotes).where(and(eq(coachingNotes.engagementId, m.engagementId), eq(coachingNotes.meetingId, m.id))).orderBy(asc(coachingNotes.createdAt), asc(coachingNotes.id)).limit(1);
+    const textEnc = hide(m.engagementId, input.text);
+    if (!textEnc) { if (note) await db.delete(coachingNotes).where(eq(coachingNotes.id, note.id)); return { savedAt: new Date() }; }
+    if (note) await db.update(coachingNotes).set({ textEnc, updatedAt: new Date() }).where(eq(coachingNotes.id, note.id));
+    else await db.insert(coachingNotes).values({ engagementId: m.engagementId, meetingId: m.id, textEnc });
+    return { savedAt: new Date() };
+  }),
+
+  /** Ce que Laura peut donner après une séance : exercices intégrés, leçons et tests publiés. */
+  assignmentChoices: adminProc.query(() => assignmentChoices()),
+
+  /** Un défi ou un exercice, pour une séance (ou pour tout l'accompagnement). Invisible du client tant qu'il n'est pas partagé. */
+  addAssignment: adminProc.input(z.object({
+    engagementId: z.number().int(), meetingId: z.number().int().nullable().default(null),
+    kind: z.string(), ref: z.string().max(80).default(""), title: z.string().trim().min(1, "Donnez un titre.").max(300), details: text.default(""),
+    dueOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().default(null),
+  })).mutation(async ({ input }) => {
+    const e = await requireEngagement(input.engagementId);
+    if (!isAssignmentKind(input.kind)) throw new TRPCError({ code: "BAD_REQUEST", message: "Type inconnu." });
+    if (input.kind !== "defi" && !input.ref) throw new TRPCError({ code: "BAD_REQUEST", message: "Choisissez l’exercice, la leçon ou le test." });
+    if (input.meetingId) {
+      const [m] = await getDb().select({ id: coachingMeetings.id }).from(coachingMeetings).where(and(eq(coachingMeetings.id, input.meetingId), eq(coachingMeetings.engagementId, e.id)));
+      if (!m) throw new TRPCError({ code: "BAD_REQUEST", message: "Cette séance n’appartient pas à cet accompagnement." });
+    }
+    const [row] = await getDb().insert(coachingAssignments).values({
+      engagementId: e.id, meetingId: input.meetingId, kind: input.kind, ref: input.kind === "defi" ? "" : input.ref,
+      titleEnc: hide(e.id, input.title), detailsEnc: hide(e.id, input.details), dueOn: input.dueOn,
+    }).returning({ id: coachingAssignments.id });
+    return { id: row.id };
+  }),
+  updateAssignment: adminProc.input(z.object({ id: z.number().int(), title: z.string().trim().min(1).max(300), details: text, dueOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable() })).mutation(async ({ input }) => {
+    const [a] = await getDb().select().from(coachingAssignments).where(eq(coachingAssignments.id, input.id));
+    if (!a) throw new TRPCError({ code: "NOT_FOUND" });
+    await getDb().update(coachingAssignments).set({ titleEnc: hide(a.engagementId, input.title), detailsEnc: hide(a.engagementId, input.details), dueOn: input.dueOn, updatedAt: new Date() }).where(eq(coachingAssignments.id, a.id));
+    return { ok: true };
+  }),
+  removeAssignment: adminProc.input(z.object({ id: z.number().int() })).mutation(async ({ input }) => {
+    await getDb().delete(coachingAssignments).where(eq(coachingAssignments.id, input.id));
+    return { ok: true };
+  }),
+
+  /** Partager avec la personne les défis et exercices pas encore partagés (d'une séance, ou de tout l'accompagnement). */
+  shareAssignments: adminProc.input(z.object({ engagementId: z.number().int(), meetingId: z.number().int().nullable().default(null) })).mutation(async ({ input }) => {
+    const e = await requireEngagement(input.engagementId);
+    const rows = await getDb().update(coachingAssignments).set({ sharedAt: new Date(), updatedAt: new Date() })
+      .where(and(eq(coachingAssignments.engagementId, e.id), isNull(coachingAssignments.sharedAt), input.meetingId ? eq(coachingAssignments.meetingId, input.meetingId) : undefined))
+      .returning({ id: coachingAssignments.id });
+    if (rows.length && e.memberId) {
+      await notify([e.memberId], { title: rows.length > 1 ? `Laura vous a confié ${rows.length} défis ou exercices` : "Laura vous a confié un défi ou un exercice", href: "/parcours/accompagnement" });
+    }
+    return { shared: rows.length };
   }),
 
   /** « Abordée en séance », ou de nouveau à aborder. Une réponse que le membre a retirée ne se touche plus. */

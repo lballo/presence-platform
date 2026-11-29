@@ -7,7 +7,7 @@ import { WeekSection } from "@/components/course/WeekSection";
 import { FIRST_STEPS_CARD } from "@/content/accueil";
 import { ago } from "@/lib/format";
 
-const HONEY_LABEL: Record<string, string> = { ...Object.fromEntries(Object.entries(FIRST_STEPS_CARD.steps).map(([k, v]) => [k, v.label])), presentation_video: "Me présenter en vidéo", seance_reservee: "Réserver une séance avec Laura" };
+const HONEY_LABEL: Record<string, string> = { ...Object.fromEntries(Object.entries(FIRST_STEPS_CARD.steps).map(([k, v]) => [k, v.label])), presentation_video: "Me présenter en vidéo", seance_reservee: "Réserver une séance avec Laura", defi_releve: "Relever un défi ou un exercice de coaching" };
 
 /** Ma progression : la section de la semaine, mon miel, mes formations et mes premiers pas. */
 export default function Progression() {

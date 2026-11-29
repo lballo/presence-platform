@@ -6,7 +6,7 @@ import { getDb } from "../queries/connection";
 import {
   adminLog, coachMemory, exerciseStates, coachMessages, coachSettings, courseAssignments, courseEnrollments, emailPreferences, emailSends, eventRegistrations, events, forumDrafts, forumPosts, forumReplies, hiveMembers, hivePosts, hives,
   eventSeries, honeyLedger, invitations, journalEntries, lessonProgress, memberActivity, memberTagLinks, members, messages, moduleProgress, notifications, profileThemeShares, reports, sectionProgress, swipes, talks, testResults, workflowRuns, type Member,
-  coachingEngagements, coachingJournal,
+  coachingAssignments, coachingEngagements, coachingJournal,
 } from "../../db/schema";
 import { logAdmin } from "../lib/adminLog";
 import { accountBlock } from "../lib/permissions";
@@ -81,6 +81,9 @@ export async function anonymize(m: Member) {
     // Le compte de connexion reste dans Supabase, partagé avec PresenceAI : seul le lien avec cette fiche est coupé.
     email: null, authUserId: null,
   }).where(eq(members.id, m.id));
+  // Coaching : ses mots laissés pour Laura sur les défis partent avec lui (avant que l'inscription soit détachée)
+  const mine = await db.select({ id: coachingEngagements.id }).from(coachingEngagements).where(eq(coachingEngagements.memberId, m.id));
+  if (mine.length) await db.update(coachingAssignments).set({ clientNoteEnc: "" }).where(inArray(coachingAssignments.engagementId, mine.map((x) => x.id)));
   await Promise.all([
     db.update(invitations).set({ revokedAt: now }).where(and(eq(invitations.memberId, m.id), isNull(invitations.usedAt), isNull(invitations.revokedAt))),
     db.delete(coachMessages).where(eq(coachMessages.memberId, m.id)),

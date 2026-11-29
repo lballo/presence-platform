@@ -66,6 +66,7 @@ export const HONEY_LINES: Record<string, string> = {
   premier_message: "Premier lien tissé.",
   premier_evenement: "On se retrouve là-bas.",
   seance_reservee: "Rendez-vous pris avec Laura.",
+  defi_releve: "Défi relevé, bravo.",
 };
 
 /** Carte « Mes premiers pas ». */

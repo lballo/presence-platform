@@ -1,6 +1,6 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router";
-import { Check, ExternalLink, Lock, Plus, Trash2, Undo2 } from "lucide-react";
+import { Check, ExternalLink, Loader2, Lock, Plus, Send, Trash2, Undo2 } from "lucide-react";
 import { toast } from "sonner";
 import { trpc, type RouterOutputs } from "@/providers/trpc";
 import { CreatorShell } from "@/pages/admin/construire/CreatorShell";
@@ -10,8 +10,9 @@ import { CoachingNav } from "./CoachingLayout";
 
 type Fiche = RouterOutputs["coaching"]["engagement"];
 type Meeting = Fiche["meetings"][number];
+type Assignment = Fiche["assignments"][number];
 
-const TABS = [["preparer", "Préparer la séance"], ["seances", "Séances et comptes rendus"], ["objectifs", "Objectifs"], ["notes", "Notes privées"], ["client", "Pour le client"], ["carnet", "Carnet du client"], ["satisfaction", "Satisfaction"]] as const;
+const TABS = [["preparer", "Préparer la séance"], ["seances", "Séances et comptes rendus"], ["objectifs", "Objectifs"], ["notes", "Notes privées"], ["client", "Défis et inspiration"], ["carnet", "Carnet du client"], ["satisfaction", "Satisfaction"]] as const;
 type Tab = (typeof TABS)[number][0];
 const when = (d: Date | string | null) => (d ? `${parisLongDate(new Date(d))} · ${parisHour(new Date(d))}` : "Date à fixer");
 const label = (m: Pick<Meeting, "kind" | "number">) => `${m.kind || "Séance"}${m.number ? ` n° ${m.number}` : ""}`;
@@ -96,6 +97,12 @@ function Prepare({ f }: { f: Fiche }) {
         {!f.goals.length && <p className="m-0 text-[14px] p-muted">Aucun objectif posé.</p>}
         {f.notes[0] && <><h3 className="m-0 mt-2 text-[15px] flex items-center gap-1.5"><Lock size={13} /> Dernière note privée</h3><p className="m-0 text-[14px] whitespace-pre-line">{f.notes[0].text}</p></>}
       </section>
+      <section className="p-card p-5 flex flex-col gap-3" style={{ gridColumn: "1 / -1" }} aria-label="Ses défis et exercices">
+        <h2 className="m-0 text-[20px]">Ses défis et exercices</h2>
+        {f.assignments.filter((a) => a.sharedAt).length === 0 && <p className="m-0 text-[14px] p-muted">Aucun défi ni exercice partagé pour l’instant.</p>}
+        {[...f.assignments.filter((a) => a.sharedAt && !a.doneAt)].reverse().map((a) => <AssignmentRow key={a.id} a={a} f={f} showMeeting />)}
+        {f.assignments.filter((a) => a.doneAt).sort((a, b) => +new Date(b.doneAt!) - +new Date(a.doneAt!)).slice(0, 5).map((a) => <AssignmentRow key={a.id} a={a} f={f} showMeeting />)}
+      </section>
       <section className="p-card p-5 flex flex-col gap-3" style={{ gridColumn: "1 / -1" }} aria-label="Réponses marquées">
         <h2 className="m-0 text-[20px]">Réponses marquées « À travailler en coaching »</h2>
         {f.marked.map((r) => (
@@ -121,14 +128,14 @@ function Block({ title, text }: { title: string; text: string }) {
 function Meetings({ f }: { f: Fiche }) {
   return (
     <section className="flex flex-col gap-3" aria-label="Séances">
-      <p className="m-0 text-[13.5px] p-muted">Les séances viennent de la base Sessions. Le compte rendu s’écrit ici et part dans la page Notion de la séance ; partagé, il devient visible du client dans Mon parcours.</p>
-      {[...f.meetings].reverse().map((m) => <MeetingCard key={m.id} m={m} />)}
+      <p className="m-0 text-[13.5px] p-muted">Les séances viennent de la base Sessions. Ouvrez une séance pour prendre vos notes pendant qu’elle a lieu (privées), écrire le compte rendu (il part dans la page Notion de la séance ; partagé, le client le voit dans Mon parcours) et donner des défis ou des exercices.</p>
+      {[...f.meetings].reverse().map((m) => <MeetingCard key={m.id} f={f} m={m} />)}
       {!f.meetings.length && <div className="p-soft p-7 text-center p-muted">Aucune séance reliée à cette inscription dans Notion.</div>}
     </section>
   );
 }
 
-function MeetingCard({ m }: { m: Meeting }) {
+function MeetingCard({ f, m }: { f: Fiche; m: Meeting }) {
   const utils = trpc.useUtils();
   const [open, setOpen] = useState(false);
   const [r, setR] = useState({ keyPoints: m.keyPoints, actions: m.actions, shared: m.shared });
@@ -141,10 +148,12 @@ function MeetingCard({ m }: { m: Meeting }) {
         <span className="flex-[1_1_240px] min-w-0 flex flex-col"><span className="font-semibold">{label(m)}</span><span className="text-[13px] p-muted">{when(m.startsAt)}</span></span>
         <span className="p-pill">{m.state}</span>
         {(m.keyPoints || m.actions) && <span className="text-[12.5px] p-muted">{m.shared ? "Partagé" : "Non partagé"}</span>}
-        <button type="button" className="cr-btn" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? "Fermer" : m.keyPoints || m.actions ? "Compte rendu" : "Écrire le compte rendu"}</button>
+        <button type="button" className="cr-btn" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? "Fermer" : "Ouvrir la séance"}</button>
       </div>
+      {open && <SessionNotes f={f} m={m} />}
       {open && (
         <form className="flex flex-col gap-3 pt-3 border-t" style={{ borderColor: "var(--p-line)" }} onSubmit={(e) => { e.preventDefault(); save.mutate({ meetingId: m.id, ...r }); }}>
+          <h3 className="m-0 text-[16px] flex items-center gap-1.5"><Send size={14} /> Après la séance · le compte rendu</h3>
           <label className="flex flex-col gap-1.5 text-[13.5px] p-muted"><span>Points clés travaillés</span><textarea className="p-field" rows={4} maxLength={8000} value={r.keyPoints} onChange={(e) => setR({ ...r, keyPoints: e.target.value })} /></label>
           <label className="flex flex-col gap-1.5 text-[13.5px] p-muted"><span>Actions pour le client</span><textarea className="p-field" rows={3} maxLength={8000} value={r.actions} onChange={(e) => setR({ ...r, actions: e.target.value })} /></label>
           <label className="flex items-center gap-2.5 text-[14px] cursor-pointer"><input type="checkbox" className="w-[18px] h-[18px]" style={{ accentColor: "var(--p-accent)" }} checked={r.shared} onChange={(e) => setR({ ...r, shared: e.target.checked })} /> Partager avec le client (« Compte rendu validé » dans Notion)</label>
@@ -154,7 +163,151 @@ function MeetingCard({ m }: { m: Meeting }) {
           </span>
         </form>
       )}
+      {open && <div className="pt-3 border-t" style={{ borderColor: "var(--p-line)" }}><Assignments f={f} meetingId={m.id} /></div>}
     </article>
+  );
+}
+
+/**
+ * Pendant la séance : mes notes privées, enregistrées au fil de l'eau (une note par séance, chiffrée,
+ * jamais montrée au client). Elles rejoignent aussi l'onglet Notes privées.
+ */
+function SessionNotes({ f, m }: { f: Fiche; m: Meeting }) {
+  const utils = trpc.useUtils();
+  const first = f.notes.filter((n) => n.meetingId === m.id).at(-1);
+  const [text, setText] = useState(first?.text ?? "");
+  const [status, setStatus] = useState<"idle" | "pending" | "saving" | "saved" | "error">("idle");
+  const { mutate } = trpc.coaching.saveSessionNote.useMutation();
+  const pending = useRef<string | null>(null);
+  const timer = useRef<number | null>(null);
+  const flush = useCallback(() => {
+    if (timer.current) { window.clearTimeout(timer.current); timer.current = null; }
+    const value = pending.current;
+    if (value === null) return;
+    pending.current = null;
+    setStatus("saving");
+    mutate({ meetingId: m.id, text: value }, { onSuccess: () => setStatus(pending.current === null ? "saved" : "pending"), onError: () => setStatus("error") });
+  }, [m.id, mutate]);
+  // En quittant la séance : le dernier mot part, et la fiche se met à jour
+  useEffect(() => () => { flush(); void utils.coaching.engagement.invalidate(); }, [flush, utils]);
+  const change = (v: string) => {
+    setText(v);
+    pending.current = v;
+    setStatus("pending");
+    if (timer.current) window.clearTimeout(timer.current);
+    timer.current = window.setTimeout(flush, 900);
+  };
+  const others = f.notes.filter((n) => n.meetingId !== m.id).slice(0, 3);
+  return (
+    <section className="flex flex-col gap-2 pt-3 border-t" style={{ borderColor: "var(--p-line)" }} aria-label="Mes notes pendant la séance">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h3 className="m-0 text-[16px] flex items-center gap-1.5"><Lock size={14} /> Pendant la séance · mes notes</h3>
+        <span className="text-[12.5px] p-muted flex items-center gap-1.5" role="status">
+          {status === "saving" || status === "pending" ? <><Loader2 size={13} className="animate-spin" /> Enregistrement…</> : status === "saved" ? <><Check size={13} /> Enregistré</> : status === "error" ? "Pas enregistré : réessayez en continuant d’écrire" : "Privées, chiffrées, jamais montrées à la personne"}
+        </span>
+      </div>
+      <textarea className="p-field" rows={8} maxLength={20000} value={text} onChange={(e) => change(e.target.value)} onBlur={flush} aria-label="Mes notes pendant la séance" placeholder="Ce que j’observe, ce qui se dit, ce que je garde pour moi…" />
+      {others.length > 0 && (
+        <details className="text-[13.5px]">
+          <summary className="cursor-pointer p-muted">Mes notes précédentes</summary>
+          <div className="flex flex-col gap-2 mt-2">
+            {others.map((n) => { const x = f.meetings.find((y) => y.id === n.meetingId); return <p key={n.id} className="m-0 p-soft p-3 whitespace-pre-line"><span className="block text-[12px] p-muted mb-1">{x ? label(x) : "Tout l’accompagnement"} · {ago(new Date(n.createdAt))}</span>{n.text}</p>; })}
+          </div>
+        </details>
+      )}
+    </section>
+  );
+}
+
+const KIND_LABEL: Record<Assignment["kind"], string> = { defi: "Défi", exercice: "Exercice", lecon: "Leçon", test: "Test" };
+
+/**
+ * Les défis et exercices d'une séance (meetingId), ou de tout l'accompagnement (undefined). Rien n'est visible
+ * de la personne avant « Partager avec la personne » ; elle les coche ensuite et peut laisser un mot.
+ */
+function Assignments({ f, meetingId }: { f: Fiche; meetingId?: number }) {
+  const utils = trpc.useUtils();
+  const list = meetingId === undefined ? f.assignments : f.assignments.filter((a) => a.meetingId === meetingId);
+  const unshared = list.filter((a) => !a.sharedAt).length;
+  const share = trpc.coaching.shareAssignments.useMutation({
+    onSuccess: (r) => { utils.coaching.invalidate(); toast.success(r.shared ? `Partagé avec la personne : ${r.shared} défi${r.shared > 1 ? "s ou exercices" : " ou exercice"}` : "Rien de nouveau à partager"); },
+    onError: (e) => toast.error(e.message),
+  });
+  const open = [...list.filter((a) => !a.doneAt)].reverse();
+  const done = list.filter((a) => a.doneAt).sort((a, b) => +new Date(b.doneAt!) - +new Date(a.doneAt!));
+  return (
+    <section className="flex flex-col gap-3" aria-label="Défis et exercices">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h3 className="m-0 text-[16px] flex items-center gap-1.5"><Send size={14} /> {meetingId === undefined ? "Tous les défis et exercices" : "Après la séance · défis et exercices"}</h3>
+        {unshared > 0 && <button type="button" className="cr-btn cr-btn-primary" disabled={share.isPending} onClick={() => share.mutate({ engagementId: f.id, meetingId: meetingId ?? null })}><Send size={14} /> Partager avec la personne ({unshared})</button>}
+      </div>
+      {!f.member && <p className="m-0 text-[13px]" style={{ color: "var(--p-accent-text)" }}>Pas de compte Présence à cette adresse : la personne ne verra rien tant qu’elle n’est pas invitée.</p>}
+      {[...open, ...done].map((a) => <AssignmentRow key={a.id} a={a} f={f} showMeeting={meetingId === undefined} />)}
+      {!list.length && <p className="m-0 text-[14px] p-muted">Aucun défi ni exercice pour l’instant.</p>}
+      <AddAssignment f={f} meetingId={meetingId} />
+    </section>
+  );
+}
+
+function AssignmentRow({ a, f, showMeeting }: { a: Assignment; f: Fiche; showMeeting: boolean }) {
+  const utils = trpc.useUtils();
+  const remove = trpc.coaching.removeAssignment.useMutation({ onSuccess: () => utils.coaching.invalidate(), onError: (e) => toast.error(e.message) });
+  const m = f.meetings.find((x) => x.id === a.meetingId);
+  const state = a.doneAt ? `Relevé ${ago(new Date(a.doneAt))}` : a.sharedAt ? `Partagé ${ago(new Date(a.sharedAt))}` : "Pas encore partagé";
+  return (
+    <article className="p-soft p-3.5 flex flex-col gap-1.5" style={a.doneAt ? { opacity: 0.85 } : undefined}>
+      <div className="flex flex-wrap items-start gap-2.5">
+        <span className="p-pill flex-none">{KIND_LABEL[a.kind]}</span>
+        <span className="flex-[1_1_240px] min-w-0 flex flex-col gap-0.5">
+          <span className="font-medium text-[15px] leading-snug">{a.href ? <a href={a.href} target="_blank" rel="noopener" className="p-link">{a.title}</a> : a.title}</span>
+          {a.details && <span className="text-[13.5px] whitespace-pre-line">{a.details}</span>}
+          <span className="text-[12.5px] p-muted">{[showMeeting && (m ? label(m) : "Tout l’accompagnement"), a.dueOn && `pour le ${parisLongDate(new Date(`${a.dueOn}T12:00:00`)).toLowerCase()}`, state].filter(Boolean).join(" · ")}</span>
+        </span>
+        <ConfirmButton label={<Trash2 size={14} />} className="cr-icon" question={a.sharedAt ? "Retirer ce défi ? La personne ne le verra plus." : "Retirer ce défi ?"} confirm="Retirer" danger onConfirm={() => remove.mutate({ id: a.id })} />
+      </div>
+      {a.clientNote && <p className="m-0 text-[14px] leading-relaxed whitespace-pre-line pl-3" style={{ borderLeft: "2px solid var(--p-accent)" }}><span className="block text-[12px] p-muted">Son mot</span>{a.clientNote}</p>}
+    </article>
+  );
+}
+
+function AddAssignment({ f, meetingId }: { f: Fiche; meetingId?: number }) {
+  const utils = trpc.useUtils();
+  const [kind, setKind] = useState<Assignment["kind"]>("defi");
+  const [v, setV] = useState({ title: "", details: "", ref: "", dueOn: "", meetingId: meetingId ?? null as number | null });
+  const choices = trpc.coaching.assignmentChoices.useQuery(undefined, { enabled: kind !== "defi", staleTime: 60_000 }).data;
+  const add = trpc.coaching.addAssignment.useMutation({
+    onSuccess: () => { utils.coaching.invalidate(); setV({ title: "", details: "", ref: "", dueOn: "", meetingId: meetingId ?? null }); toast.success("Ajouté : pas encore visible, partagez-le quand vous êtes prête"); },
+    onError: (e) => toast.error(e.message),
+  });
+  const options = kind === "exercice" ? choices?.exercises ?? [] : kind === "lecon" ? choices?.lessons ?? [] : kind === "test" ? choices?.tests ?? [] : [];
+  const pick = (ref: string) => setV({ ...v, ref, title: options.find((o) => o.ref === ref)?.title ?? "" });
+  const ready = kind === "defi" ? !!v.title.trim() : !!v.ref;
+  return (
+    <form className="p-card p-4 flex flex-col gap-2.5" onSubmit={(e) => { e.preventDefault(); if (ready) add.mutate({ engagementId: f.id, meetingId: v.meetingId, kind, ref: v.ref, title: v.title, details: v.details, dueOn: v.dueOn || null }); }}>
+      <span className="text-[13px] font-semibold flex items-center gap-1.5"><Plus size={14} /> Ajouter un défi, un exercice, une leçon ou un test</span>
+      <div className="flex flex-wrap gap-2">
+        <select className="p-field w-auto" value={kind} aria-label="Type" onChange={(e) => { setKind(e.target.value as Assignment["kind"]); setV({ ...v, ref: "", title: "" }); }}>
+          {Object.entries(KIND_LABEL).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+        </select>
+        {kind === "defi"
+          ? <input className="p-field flex-[1_1_260px]" value={v.title} maxLength={300} onChange={(e) => setV({ ...v, title: e.target.value })} placeholder="Prendre la parole en premier lundi au comité" aria-label="Le défi" />
+          : <select className="p-field flex-[1_1_260px]" value={v.ref} aria-label="Choisir" onChange={(e) => pick(e.target.value)}>
+              <option value="">{choices ? "Choisir…" : "Chargement…"}</option>
+              {options.map((o) => <option key={o.ref} value={o.ref}>{"group" in o && o.group ? `${o.group} › ${o.title}` : o.title}</option>)}
+            </select>}
+      </div>
+      <textarea className="p-field" rows={2} maxLength={8000} value={v.details} onChange={(e) => setV({ ...v, details: e.target.value })} placeholder="Consigne (facultatif)" aria-label="Consigne" />
+      <div className="flex flex-wrap items-center gap-2">
+        <label className="text-[13px] p-muted flex items-center gap-2">Pour le <input type="date" className="p-field w-auto" value={v.dueOn} onChange={(e) => setV({ ...v, dueOn: e.target.value })} /></label>
+        {meetingId === undefined && (
+          <select className="p-field w-auto" value={v.meetingId ?? ""} aria-label="Séance" onChange={(e) => setV({ ...v, meetingId: e.target.value ? Number(e.target.value) : null })}>
+            <option value="">Tout l’accompagnement</option>
+            {f.meetings.map((x) => <option key={x.id} value={x.id}>{label(x)}{x.startsAt ? ` · ${parisLongDate(new Date(x.startsAt))}` : ""}</option>)}
+          </select>
+        )}
+        <button type="submit" className="cr-btn cr-btn-primary ml-auto" disabled={!ready || add.isPending}><Plus size={14} /> Ajouter</button>
+      </div>
+    </form>
   );
 }
 
@@ -216,16 +369,16 @@ function Notes({ f }: { f: Fiche }) {
 
 function ForClient({ f }: { f: Fiche }) {
   const utils = trpc.useUtils();
-  const [v, setV] = useState({ inspiration: f.inspiration, exercise: f.exercise });
+  const [inspiration, setInspiration] = useState(f.inspiration);
   const save = trpc.coaching.setForClient.useMutation({ onSuccess: () => { utils.coaching.invalidate(); toast.success("Visible du client dans Mon accompagnement"); }, onError: (e) => toast.error(e.message) });
-  const changed = v.inspiration !== f.inspiration || v.exercise !== f.exercise;
   return (
-    <form className="p-card p-5 flex flex-col gap-4 max-w-[760px]" aria-label="Pour le client" onSubmit={(e) => { e.preventDefault(); save.mutate({ engagementId: f.id, ...v }); }}>
-      <p className="m-0 text-[13.5px] p-muted">Ce que le client retrouve dans Mon parcours › Mon accompagnement. Laissez vide pour ne rien afficher.</p>
-      <label className="flex flex-col gap-1.5 text-[13.5px] p-muted"><span>Un exercice ou un défi à réaliser</span><textarea className="p-field" rows={4} maxLength={8000} value={v.exercise} onChange={(e) => setV({ ...v, exercise: e.target.value })} /></label>
-      <label className="flex flex-col gap-1.5 text-[13.5px] p-muted"><span>Une inspiration (citation, phrase, lecture)</span><textarea className="p-field" rows={3} maxLength={8000} value={v.inspiration} onChange={(e) => setV({ ...v, inspiration: e.target.value })} /></label>
-      <button type="submit" className="cr-btn cr-btn-primary self-start" disabled={!changed || save.isPending}>Enregistrer</button>
-    </form>
+    <div className="flex flex-col gap-5 max-w-[860px]">
+      <div className="p-card p-5"><Assignments f={f} /></div>
+      <form className="p-card p-5 flex flex-col gap-3" aria-label="Une inspiration" onSubmit={(e) => { e.preventDefault(); save.mutate({ engagementId: f.id, inspiration }); }}>
+        <label className="flex flex-col gap-1.5 text-[13.5px] p-muted"><span>Une inspiration (citation, phrase, lecture), dans Mon accompagnement. Laissez vide pour ne rien afficher.</span><textarea className="p-field" rows={3} maxLength={8000} value={inspiration} onChange={(e) => setInspiration(e.target.value)} /></label>
+        <button type="submit" className="cr-btn cr-btn-primary self-start" disabled={inspiration === f.inspiration || save.isPending}>Enregistrer</button>
+      </form>
+    </div>
   );
 }
 

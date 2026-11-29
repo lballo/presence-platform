@@ -175,7 +175,7 @@ export const accountRouter = createRouter({
       events: registrations.map((r) => ({ event: r.event.title, startsAt: r.event.startsAt, waitlist: r.waitlist, attended: !!r.attendedAt, registeredAt: r.createdAt })),
       honey: honey.map((h) => ({ action: h.action, amount: h.amount, at: h.createdAt })),
       // Mon coaching : ce qui me revient (jamais les notes privées de Laura)
-      coaching: sessions ? { programme: sessions.title, statut: sessions.status, seances: sessions.meetings, objectifs: sessions.goals, comptesRendus: sessions.reports, inspiration: sessions.inspiration, exercice: sessions.exercise, carnet: sessions.journal } : null,
+      coaching: sessions ? { programme: sessions.title, statut: sessions.status, seances: sessions.meetings, objectifs: sessions.goals, comptesRendus: sessions.reports, inspiration: sessions.inspiration, defisEtExercices: sessions.assignments.map((x) => ({ type: x.kind, titre: x.title, consigne: x.details, pourLe: x.dueOn, donneLe: x.sharedAt, releveLe: x.doneAt, monMot: x.clientNote })), carnet: sessions.journal } : null,
       emailPreferences: emailPrefs,
     };
   }),

@@ -1215,6 +1215,32 @@ export const coachingNotes = pgTable("coaching_notes", {
   updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
 });
 
+/**
+ * Les défis et exercices que Laura donne après une séance : un défi libre, un exercice intégré (constellation…),
+ * une leçon ou un test du catalogue. Invisible du client tant qu'il n'est pas partagé ; le client le coche et
+ * peut laisser un mot pour Laura. Les textes sont scellés pour l'accompagnement, comme le reste du coaching.
+ */
+export const coachingAssignments = pgTable(
+  "coaching_assignments",
+  {
+    id: serial("id").primaryKey(),
+    engagementId: integer("engagement_id").notNull().references(() => coachingEngagements.id, { onDelete: "cascade" }),
+    meetingId: integer("meeting_id").references(() => coachingMeetings.id, { onDelete: "set null" }),
+    kind: varchar("kind", { length: 16 }).notNull(), // defi | exercice | lecon | test
+    titleEnc: text("title_enc").notNull(),
+    detailsEnc: text("details_enc").notNull().default(""),
+    ref: varchar("ref", { length: 80 }).notNull().default(""), // exercice : sa clé ; leçon ou test : son identifiant
+    dueOn: date("due_on", { mode: "string" }),
+    sharedAt: timestamp("shared_at", { withTimezone: true }),
+    doneAt: timestamp("done_at", { withTimezone: true }),
+    clientNoteEnc: text("client_note_enc").notNull().default(""),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (t) => ({ engagementIdx: index("coaching_assignments_engagement_idx").on(t.engagementId) })
+);
+export type CoachingAssignment = typeof coachingAssignments.$inferSelect;
+
 export const coachingJournal = pgTable("coaching_journal", {
   id: serial("id").primaryKey(),
   engagementId: integer("engagement_id").notNull().references(() => coachingEngagements.id, { onDelete: "cascade" }),

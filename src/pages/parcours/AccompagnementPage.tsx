@@ -1,6 +1,6 @@
 import { useState } from "react";
-import { Navigate } from "react-router";
-import { CalendarPlus, Check, ExternalLink, Feather, Flag, Lock, Pencil, Sparkles, Target, Trash2 } from "lucide-react";
+import { Link, Navigate } from "react-router";
+import { ArrowRight, CalendarPlus, Check, ExternalLink, Feather, Flag, Lock, Pencil, Sparkles, Target, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { trpc, type RouterOutputs } from "@/providers/trpc";
 import { PageHeader } from "@/components/Layout";
@@ -24,10 +24,10 @@ export default function AccompagnementPage() {
         <div className="flex flex-col gap-7">
           <Milestones c={c} />
           <NextMeeting c={c} />
+          <Assignments c={c} />
           <div className="flex flex-wrap gap-5 items-start">
             <Goals c={c} />
             <div className="flex-[1_1_300px] min-w-0 flex flex-col gap-4">
-              {c.exercise && <Card icon={<Flag size={15} />} title="Mon exercice ou défi" text={c.exercise} />}
               {c.inspiration && <Card icon={<Sparkles size={15} />} title="Une inspiration" text={c.inspiration} serif />}
             </div>
           </div>
@@ -80,6 +80,69 @@ function NextMeeting({ c }: { c: Mine }) {
         </span>
       )}
     </section>
+  );
+}
+
+type Assignment = Mine["assignments"][number];
+const KIND: Record<Assignment["kind"], { label: string; open: string; done: string }> = {
+  defi: { label: "Défi", open: "", done: "J’ai relevé ce défi" },
+  exercice: { label: "Exercice", open: "Ouvrir l’exercice", done: "C’est fait" },
+  lecon: { label: "Leçon", open: "Ouvrir la leçon", done: "C’est fait" },
+  test: { label: "Test", open: "Passer le test", done: "C’est fait" },
+};
+
+/** Mes défis et exercices : ce que Laura m'a confié après nos séances ; je les coche, et je peux lui laisser un mot. */
+function Assignments({ c }: { c: Mine }) {
+  if (!c.assignments.length) return null;
+  const open = [...c.assignments.filter((a) => !a.doneAt)].reverse();
+  const done = c.assignments.filter((a) => a.doneAt).sort((a, b) => +new Date(b.doneAt!) - +new Date(a.doneAt!));
+  return (
+    <section className="p-card p-5 sm:p-6 flex flex-col gap-3" aria-label="Mes défis et exercices">
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <h2 className="m-0 text-[26px] flex items-center gap-2"><Flag size={18} /> Mes défis et exercices</h2>
+        {c.defiHoney > 0 && open.length > 0 && <span className="text-[13.5px] p-muted">Chaque défi relevé vous rapporte {c.defiHoney} miels.</span>}
+      </div>
+      <ul className="list-none m-0 p-0 flex flex-col">
+        {[...open, ...done].map((a) => <AssignmentItem key={a.id} a={a} />)}
+      </ul>
+    </section>
+  );
+}
+
+function AssignmentItem({ a }: { a: Assignment }) {
+  const utils = trpc.useUtils();
+  const [writing, setWriting] = useState(false);
+  const [note, setNote] = useState(a.clientNote);
+  const refresh = () => { void utils.coaching.mine.invalidate(); void utils.honey.invalidate(); };
+  const done = trpc.coaching.doneAssignment.useMutation({ onSuccess: (r) => { refresh(); setWriting(false); toast.success(r.gained ? `Bravo ! +${r.gained} miels` : "Bravo, c’est noté. Laura est prévenue."); }, onError: (e) => toast.error(e.message) });
+  const edit = trpc.coaching.noteAssignment.useMutation({ onSuccess: () => { refresh(); setWriting(false); toast.success("Votre mot pour Laura est enregistré"); }, onError: (e) => toast.error(e.message) });
+  const k = KIND[a.kind];
+  const isDone = !!a.doneAt;
+  return (
+    <li className="flex items-start gap-3 py-3.5 border-t first:border-t-0" style={{ borderColor: "var(--p-line)" }}>
+      <span className="w-6 h-6 rounded-full flex items-center justify-center flex-none mt-0.5" style={isDone ? { background: "var(--p-accent)", color: "#fff" } : { border: "1.5px solid var(--p-line-2)" }}>{isDone && <Check size={14} />}</span>
+      <span className="flex-1 min-w-0 flex flex-col gap-1.5">
+        <span className="flex flex-wrap items-center gap-2"><span className="p-pill">{k.label}</span><span className={`font-medium text-[16px] leading-snug ${isDone ? "p-muted" : ""}`}>{a.title}</span></span>
+        {a.details && <p className="m-0 text-[14.5px] leading-relaxed whitespace-pre-line">{a.details}</p>}
+        <span className="text-[12.5px] p-muted">{isDone ? `Fait le ${parisLongDate(new Date(a.doneAt!)).toLowerCase()}` : [a.sharedAt && `Confié le ${parisLongDate(new Date(a.sharedAt)).toLowerCase()}`, a.dueOn && `pour le ${parisLongDate(new Date(`${a.dueOn}T12:00:00`)).toLowerCase()}`].filter(Boolean).join(" · ")}</span>
+        {isDone && a.clientNote && !writing && <p className="m-0 text-[14px] whitespace-pre-line pl-3" style={{ borderLeft: "2px solid var(--p-accent)" }}><span className="block text-[12px] p-muted">Mon mot pour Laura</span>{a.clientNote}</p>}
+        {writing ? (
+          <form className="flex flex-col gap-2" onSubmit={(e) => { e.preventDefault(); if (isDone) edit.mutate({ id: a.id, note }); else done.mutate({ id: a.id, note }); }}>
+            <textarea className="p-field" rows={3} maxLength={4000} value={note} onChange={(e) => setNote(e.target.value)} placeholder="Comment ça s’est passé ? (facultatif, seule Laura le lira)" aria-label="Un mot pour Laura" />
+            <span className="flex flex-wrap gap-2">
+              <button type="submit" className="p-btn-primary p-btn-sm" disabled={done.isPending || edit.isPending}><Check size={14} /> {isDone ? "Enregistrer mon mot" : k.done}</button>
+              <button type="button" className="p-btn-ghost p-btn-sm" onClick={() => { setWriting(false); setNote(a.clientNote); }}>Annuler</button>
+            </span>
+          </form>
+        ) : (
+          <span className="flex flex-wrap gap-2">
+            {a.href && <Link to={a.href} className="p-btn-outline p-btn-sm no-underline">{k.open} <ArrowRight size={14} /></Link>}
+            {!isDone && <button type="button" className="p-btn-primary p-btn-sm" onClick={() => setWriting(true)}><Check size={14} /> {k.done}</button>}
+            {isDone && <button type="button" className="p-btn-ghost p-btn-sm" onClick={() => setWriting(true)}><Pencil size={13} /> {a.clientNote ? "Modifier mon mot" : "Laisser un mot à Laura"}</button>}
+          </span>
+        )}
+      </span>
+    </li>
   );
 }
 
