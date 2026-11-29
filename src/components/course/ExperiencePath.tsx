@@ -7,8 +7,9 @@ import { AXES, axisColor, opensLine, sessionDay, splitTitle } from "@/lib/experi
 type Path = RouterOutputs["courses"]["paths"]["paths"][number];
 type Exp = Path["bricks"][number];
 
-// Une expérience commencée reprend à l'expérience elle-même ; sinon, à sa présentation
-const href = (x: Exp) => (!x.moduleId ? "" : x.state === "en_cours" && x.parts.experience.length ? `/parcours/experiences/${x.moduleId}/experience` : `/parcours/experiences/${x.moduleId}`);
+// Une carte du chemin mène à L'expérience elle-même (demande de Laura) ; la Présentation reste à un clic, dans les étapes.
+// Sans expérience principale, la page de l'expérience choisit la première étape qui existe.
+const href = (x: Exp) => (!x.moduleId ? "" : x.parts.experience.length ? `/parcours/experiences/${x.moduleId}/experience` : `/parcours/experiences/${x.moduleId}`);
 const minutes = (list: { minutes: number | null }[]) => list.reduce((n, l) => n + (l.minutes ?? 0), 0);
 
 /**
