@@ -471,7 +471,7 @@ function Satisfaction({ f }: { f: Fiche }) {
 const nkey = (id: string) => id.replace(/-/g, "").toLowerCase();
 
 /**
- * Son parcours (point 8 de Laura) : les modules de la banque rangés par axe, un interrupteur par module, l'ordre du
+ * Son parcours (point 8 de Laura) : les modules de la banque rangés par axe, une case à cocher par module, l'ordre du
  * chemin par glisser-déposer (ou les flèches). Chaque changement réécrit « Modules du parcours » de l'inscription Notion.
  * Une expérience déjà ouverte à la personne reste ouverte, même si son module est retiré ou déplacé.
  */
@@ -536,7 +536,7 @@ function PathTab({ f }: { f: Fiche }) {
                   const on = inPath.has(nkey(m.id));
                   return (
                     <div key={m.id} className="flex items-center gap-3 px-1 py-2 border-b last:border-b-0" style={{ borderColor: "var(--p-line)" }}>
-                      <button type="button" role="switch" aria-checked={on} aria-label={`${on ? "Retirer du parcours" : "Ajouter au parcours"} : ${m.code} ${m.title}`} disabled={busy} className={`pf-switch ${on ? "pf-switch-on" : ""}`} onClick={() => toggle(m.id)}><span className="pf-knob" /></button>
+                      <input type="checkbox" className="w-[18px] h-[18px] flex-none cursor-pointer" style={{ accentColor: "var(--p-accent)" }} checked={on} disabled={busy} aria-label={`Dans son parcours : ${m.code} ${m.title}`} onChange={() => toggle(m.id)} />
                       <span className="w-7 text-[12.5px] p-muted flex-none">{m.code}</span>
                       <span className="flex-1 min-w-0 text-[14px] leading-snug">{m.title}</span>
                       {typical.has(nkey(m.id)) ? <span className="p-pill text-[11.5px]">Parcours type</span> : on ? <span className="text-[11.5px] font-semibold" style={{ color: "var(--p-accent-text)" }}>Ajouté</span> : null}
