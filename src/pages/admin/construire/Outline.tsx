@@ -17,7 +17,7 @@ type Group = { key: PartKey; label: string; hint: string; lessons: Lesson[] };
 /** Où tomberait l'expérience qu'on déplace : sa place dans une des parties de la brique. */
 type Target = { part: PartKey; index: number };
 
-const groupsOf = (m: Module): Group[] => PART_GROUPS.map((g) => ({ ...g, lessons: m.parts[g.key || "sans"] })).filter((g) => g.key || g.lessons.length);
+const groupsOf = (m: Module): Group[] => PART_GROUPS.map((g) => ({ ...g, lessons: m.parts[g.key || "sans"] })).filter((g) => (g.key && g.key !== "presentation") || g.lessons.length);
 
 const iconBtn = "cr-icon";
 const TYPE_TILE: Record<LessonType, { icon: typeof Video; fg: string }> = { contenu: { icon: FileText, fg: "var(--p-ink-2)" }, video: { icon: Video, fg: "var(--p-accent)" }, exercice: { icon: PenLine, fg: "var(--p-gold)" }, test: { icon: CircleCheck, fg: "var(--p-ink-warm)" }, defi: { icon: Flag, fg: "var(--p-accent-hover)" } };
@@ -246,7 +246,6 @@ export function Outline({ m }: { m: Module }) {
                   </li>
                 ))}
                 {g.key === "experience" && <li><button type="button" className="m-2 h-9 px-4 flex items-center gap-2 rounded-[14px] text-[12px] font-medium" style={{ color: "var(--p-accent)" }} onClick={() => setAdding(g.key)}><Plus size={16} /> Ajouter {g.lessons.length ? "une expérience" : "l’expérience principale"}</button></li>}
-                {g.key === "presentation" && <li className="px-4 py-3 text-[12.5px] p-muted">{m.parts.experience[0] ? <>La présentation s’écrit dans la fiche de l’expérience principale : <Link to={`/admin/createur/experiences/${m.parts.experience[0].id}#presentation`} className="p-link">l’écrire dans « {m.parts.experience[0].title} »</Link>.</> : "Elle s’écrira dans la fiche de l’expérience principale."}</li>}
                 {g.key === "prolonger" && <li className="p-3 max-w-[460px]"><ProlongerPicker m={m} onCreate={() => setAdding("prolonger")} /></li>}
               </ul>
             </div>

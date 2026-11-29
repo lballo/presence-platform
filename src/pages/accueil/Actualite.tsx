@@ -1,14 +1,17 @@
 import { Link, Navigate, useNavigate } from "react-router";
 import { useInNetwork } from "@/lib/network";
-import { trpc, type RouterOutputs } from "@/providers/trpc";
+import { trpc } from "@/providers/trpc";
 import { Avatar } from "@/components/Avatar";
 import { PinnedAnnouncements } from "@/components/forum/PinnedAnnouncements";
+import { CurrentBrick } from "@/components/course/CurrentBrick";
 import { CoachingBand, MiracleRoutine } from "@/pages/Dashboard";
-import { ago, parisLongDate } from "@/lib/format";
+import { HIVE_RANKS, hiveLevel } from "@/lib/ruche";
+import { ago } from "@/lib/format";
 
-type News = RouterOutputs["dashboard"]["news"][number];
-
-/** Actualité : le prochain coaching, ce qui se passe dans le cercle, mes messages, mes proches, Miracle Routine. */
+/**
+ * Actualité : ce que je vis dans Présence, de façon personnelle (demande de Laura, 29 nov. 2026) : le prochain coaching,
+ * mon expérience en cours, ma vie dans la ruche, mes messages, mes notifications, mes proches, Miracle Routine.
+ */
 export default function Actualite() {
   // L'actualité du réseau : un accès « individuel » arrive sur son profil
   const inNetwork = useInNetwork();
@@ -24,8 +27,14 @@ function NetworkNews() {
       <PinnedAnnouncements />
       {coaching && <CoachingBand c={coaching} />}
       <section className="mt-6 flex flex-wrap gap-[22px] items-start">
-        <Circle />
-        <LastMessages />
+        <div className="flex-[1.45_1_460px] min-w-0 flex flex-col">
+          <CurrentBrick />
+          <HiveLife />
+        </div>
+        <div className="flex-[1_1_300px] min-w-0 flex flex-col gap-[22px]">
+          <LastMessages />
+          <Notifications />
+        </div>
       </section>
       <People />
       <div className="mt-[22px]"><MiracleRoutine /></div>
@@ -34,39 +43,135 @@ function NetworkNews() {
   );
 }
 
-/** « Ce qui se passe dans le cercle » : l'événement à la une, puis talks, ruches, forum. */
-function Circle() {
-  const news = trpc.dashboard.news.useQuery().data ?? [];
-  const hero = news.find((n) => n.image) ?? news[0];
-  const rest = news.filter((n) => n !== hero);
+/* ───────────── Ma vie dans la ruche ───────────── */
+
+type Geste = { label: string; cta: string; to: string };
+// Les gestes qui rapportent du miel, et où les faire. Ceux qui se répètent restent toujours proposés.
+const REPEATED = ["experience_vecue", "seance_reservee", "defi_releve"];
+const NOT_SHOWN = ["accueil", "tuto", "bienvenue_presence"]; // rien à faire soi-même : le coach ou l'équipe les valident
+
+function gestes(rules: { action: string; amount: number }[], done: string[], o: { experience: string; coaching: boolean }) {
+  const where: Record<string, Geste> = {
+    experience_vecue: { label: "Vivre une expérience de mon parcours", cta: "Continuer", to: o.experience },
+    seance_reservee: { label: "Réserver une séance avec Laura", cta: "Réserver", to: "/profil/coaching" },
+    presentation: { label: "Me présenter au réseau", cta: "Me présenter", to: "/forum/presentations" },
+    presentation_video: { label: "Me présenter en vidéo", cta: "Enregistrer", to: "/forum/presentations" },
+    profil: { label: "Compléter mon profil", cta: "Compléter", to: "/profil?modifier=1" },
+    premier_message: { label: "Écrire à un membre", cta: "Voir les membres", to: "/membres" },
+    premier_evenement: { label: "M’inscrire à un premier événement", cta: "Voir", to: "/evenements" },
+    bienvenue_inscription: { label: "M’inscrire à une réunion de bienvenue", cta: "Voir les dates", to: "/evenements" },
+    defi_releve: { label: "Relever un défi ou un exercice de coaching", cta: "Relever", to: "/parcours/accompagnement" },
+  };
+  const open = rules.filter((r) => where[r.action] && !NOT_SHOWN.includes(r.action)
+    && (REPEATED.includes(r.action) ? r.action !== "defi_releve" || o.coaching : !done.includes(r.action))
+    // La vidéo de présentation complète la présentation : on la propose une fois la présentation faite
+    && (r.action !== "presentation_video" || done.includes("presentation")));
+  // Comme la maquette : l'expérience, puis une séance avec Laura, puis ce qui reste (dans l'ordre du barème)
+  const rank = (a: string) => (a === "experience_vecue" ? 0 : a === "seance_reservee" ? 1 : 2);
+  return open.sort((a, b) => rank(a.action) - rank(b.action)).slice(0, 3).map((r) => ({ action: r.action, amount: r.amount, ...where[r.action] }));
+}
+
+const HONEY = "#C4A574"; // le miel de la maquette, plus clair que l'or des titres
+
+/** Un alvéole de la ruche : passé (miel), le rang actuel (rouge), à venir (contour), titre d'honneur (pointillés). */
+function Cell({ state }: { state: "past" | "current" | "future" | "honour" }) {
+  const fill = state === "past" ? HONEY : state === "current" ? "var(--p-accent)" : "none";
   return (
-    <div className="flex-[1.45_1_460px] min-w-0">
-      <p className="m-0 p-kicker">L’actualité de Présence</p>
-      <h2 className="mt-2 mb-[18px] font-['Newsreader'] font-normal text-[30px] leading-[1.1] tracking-[-0.02em]" style={{ color: "var(--p-ink)" }}>Ce qui se passe <em className="p-title-em">dans le cercle</em></h2>
-      {hero && <Hero n={hero} />}
-      <div className="mt-1.5">
-        {rest.map((n, i) => (
-          <Link key={i} to={n.href} className="flex items-baseline gap-4 py-3.5 px-1 border-b no-underline" style={{ borderColor: "var(--p-surface-2)", color: "var(--p-ink)" }}>
-            <span className="w-[92px] flex-none text-[10px] font-semibold uppercase tracking-[0.18em]" style={{ color: "var(--p-accent-text)" }}>{n.cat}</span>
-            <span className="flex-1 min-w-0"><span className="block font-['Newsreader'] text-[17px] leading-snug">{n.title}</span><span className="block mt-0.5 text-[12.5px] p-muted line-clamp-2">{n.sub}</span></span>
-          </Link>
-        ))}
-      </div>
-      <Link to="/forum" className="inline-block mt-3.5 text-[13px] font-medium no-underline" style={{ color: "var(--p-accent-text)" }}>Toute l’actualité →</Link>
-    </div>
+    <svg viewBox="0 0 100 100" className="w-[clamp(40px,5vw,56px)] h-[clamp(40px,5vw,56px)]" aria-hidden="true">
+      <polygon points="50,3 93,27 93,73 50,97 7,73 7,27" fill={fill} stroke={state === "future" || state === "honour" ? "var(--p-line-2)" : fill} strokeWidth="3" strokeDasharray={state === "honour" ? "7 6" : undefined} strokeLinejoin="round" />
+    </svg>
   );
 }
 
-function Hero({ n }: { n: News }) {
+/** « Ma vie dans la ruche » : mon rang, mon miel, ce qu'il manque pour le suivant, et mes prochains gestes (maquette de Laura). */
+function HiveLife() {
+  const hive = trpc.honey.hive.useQuery().data;
+  const me = trpc.members.me.useQuery().data;
+  const current = trpc.courses.current.useQuery().data;
+  if (!hive) return null;
+  const l = hiveLevel(hive.total);
+  const experience = current?.kind === "brique" ? `/parcours/experiences/${current.moduleId}${current.fresh ? "" : "/experience"}` : "/parcours/formations";
+  const next = gestes(hive.rules, hive.done, { experience, coaching: !!me?.coachingClient });
   return (
-    <Link to={n.href} className="block rounded-[22px] overflow-hidden border no-underline" style={{ borderColor: "var(--p-line)", color: "var(--p-ink)" }}>
-      {n.image ? <img src={n.image} alt="" className="w-full h-[210px] object-cover block" style={{ objectPosition: n.imagePosition ?? "50% 40%" }} /> : <span aria-hidden="true" className="block h-[120px]" style={{ background: "var(--p-band)" }} />}
-      <span className="block px-[22px] pt-[18px] pb-5">
-        <span className="block p-kicker">À la une{n.date ? ` · ${parisLongDate(new Date(n.date))}` : ""}</span>
-        <span className="block mt-1.5 font-['Newsreader'] text-[24px] leading-[1.2]">{n.title}</span>
-        {n.sub && <span className="block mt-1.5 text-[14px] leading-[1.65] p-muted">{n.sub}</span>}
-      </span>
-    </Link>
+    <section className="rounded-[26px] border px-[clamp(20px,3vw,30px)] pt-[clamp(20px,3vw,28px)] pb-[clamp(16px,2.4vw,22px)] flex flex-col gap-6" style={{ borderColor: "var(--p-line)", background: "var(--p-surface)" }} aria-label="Ma vie dans la ruche">
+      <header className="flex flex-wrap items-start justify-between gap-x-6 gap-y-2">
+        <div className="flex flex-col gap-2 min-w-0">
+          <p className="m-0 p-kicker">Ma vie dans la ruche</p>
+          <h2 className="m-0 font-['Newsreader'] font-normal text-[clamp(30px,3.6vw,40px)] leading-[1.1] tracking-[-0.02em]" style={{ color: "var(--p-ink)" }}>Vous êtes <em className="p-title-em">{l.current.name}</em></h2>
+        </div>
+        <div className="flex flex-col items-end">
+          <span className="font-['Newsreader'] text-[clamp(46px,5.4vw,64px)] leading-none" style={{ color: "var(--p-accent-text)" }}>{hive.total}</span>
+          <span className="text-[13px] p-muted">miels</span>
+        </div>
+      </header>
+      <ol className="list-none m-0 p-0 grid grid-cols-3 sm:grid-cols-6 gap-x-1.5 gap-y-4" aria-label="Les rangs de la ruche">
+        {HIVE_RANKS.map((r, i) => {
+          const state = r.min === null ? "honour" : i < l.rank ? "past" : i === l.rank ? "current" : "future";
+          return (
+            <li key={r.name} title={`${r.name}, ${r.role}`} className="flex flex-col items-center gap-1 text-center" aria-current={state === "current" ? "step" : undefined}>
+              <Cell state={state} />
+              <span className={`text-[13.5px] leading-tight ${state === "current" ? "font-semibold" : ""}`} style={{ color: state === "future" || state === "honour" ? "var(--p-ink-2)" : "var(--p-ink)" }}>{r.name}</span>
+              <span className="text-[12px] p-muted">{r.min === null ? "titre d’honneur" : `${r.min} miels`}</span>
+            </li>
+          );
+        })}
+      </ol>
+      <div className="flex flex-col gap-2.5">
+        <div className="h-[7px] rounded-full overflow-hidden" style={{ background: "var(--p-track)" }} role="img" aria-label={l.next ? `${l.pct} % du chemin vers ${l.next.name}` : "Dernier rang atteint"}>
+          <div className="h-full rounded-full" style={{ width: `${l.pct}%`, background: HONEY }} />
+        </div>
+        <p className="m-0 text-[14.5px] p-muted leading-snug">{l.next
+          ? <>Encore <strong style={{ color: "var(--p-ink)" }}>{l.toNext} miels</strong> pour devenir {l.next.name}, {l.next.role}.</>
+          : "Vous êtes au plus haut de la ruche par le miel. Le sommet, Reine mère, est un titre d’honneur remis par Laura."}</p>
+      </div>
+      {next.length > 0 && (
+        <div className="flex flex-col">
+          <p className="m-0 mb-1 text-[11.5px] font-semibold uppercase tracking-[0.18em]" style={{ color: "var(--p-gold)" }}>Vos prochains gestes</p>
+          <ul className="list-none m-0 p-0 flex flex-col">
+            {next.map((g) => (
+              <li key={g.action} className="flex items-center gap-3 py-3 border-t" style={{ borderColor: "var(--p-line)" }}>
+                <span aria-hidden="true" className="w-[22px] h-[22px] flex-none rounded-full border-2" style={{ borderColor: "var(--p-line-2)" }} />
+                <span className="flex-1 min-w-0 text-[15px] leading-snug" style={{ color: "var(--p-ink)" }}>{g.label}</span>
+                <span className="flex-none text-[14px] font-semibold" style={{ color: "var(--p-gold)" }}>+{g.amount}</span>
+                <Link to={g.to} className="p-btn-outline p-btn-sm no-underline flex-none" style={{ color: "var(--p-ink)" }}>{g.cta}</Link>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </section>
+  );
+}
+
+/** Mes notifications : ce que l'équipe ou les organisateurs ont à me dire, comme la cloche, mais à portée de main. */
+function Notifications() {
+  const utils = trpc.useUtils();
+  const navigate = useNavigate();
+  const list = trpc.notifications.list.useQuery().data;
+  const unread = trpc.notifications.unreadCount.useQuery().data ?? 0;
+  const mark = trpc.notifications.markRead.useMutation({ onSuccess: () => { utils.notifications.invalidate(); } });
+  return (
+    <aside className="rounded-[26px] p-[22px] border" style={{ borderColor: "var(--p-line)" }} aria-label="Mes notifications">
+      <div className="flex items-center justify-between gap-2">
+        <p className="m-0 p-kicker">Mes notifications</p>
+        {unread > 0 && <span className="h-5 px-2 rounded-full text-[10.5px] font-semibold flex items-center" style={{ background: "var(--p-accent)", color: "#FFFFFF" }}>{unread} non lue{unread > 1 ? "s" : ""}</span>}
+      </div>
+      <h2 className="mt-2 mb-3 font-['Newsreader'] font-normal text-[26px] leading-[1.1] tracking-[-0.02em]" style={{ color: "var(--p-ink)" }}>Ce qui <em className="p-title-em">me concerne</em></h2>
+      <div className="flex flex-col">
+        {list?.slice(0, 5).map((n) => (
+          <button key={n.id} type="button" className="w-full flex gap-2.5 py-2.5 text-left border-t first:border-t-0" style={{ borderColor: "var(--p-line)" }} onClick={() => { if (!n.readAt) mark.mutate({ id: n.id }); if (n.href) navigate(n.href); }}>
+            <span aria-label={n.readAt ? undefined : "Non lue"} className="w-[7px] h-[7px] rounded-full mt-[7px] flex-none" style={{ background: n.readAt ? "transparent" : "var(--p-accent)" }} />
+            <span className="flex-1 min-w-0 flex flex-col gap-0.5">
+              <span className={`text-[13.5px] leading-snug ${n.readAt ? "" : "font-semibold"}`} style={{ color: "var(--p-ink)" }}>{n.title}</span>
+              {n.body && <span className="text-[12.5px] p-muted leading-snug line-clamp-2">{n.body}</span>}
+              <span className="text-[11.5px] p-faint">{ago(new Date(n.createdAt))}</span>
+            </span>
+          </button>
+        ))}
+        {list?.length === 0 && <p className="m-0 py-4 text-center text-[13.5px] p-muted">Rien de nouveau pour l’instant.</p>}
+      </div>
+      {unread > 0 && <button type="button" className="mt-2 text-[13px] font-medium" style={{ color: "var(--p-accent-text)" }} disabled={mark.isPending} onClick={() => mark.mutate({})}>Tout marquer comme lu</button>}
+    </aside>
   );
 }
 

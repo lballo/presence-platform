@@ -66,6 +66,23 @@ export const honeyRouter = createRouter({
     return rows.map((r) => ({ id: r.id, action: r.action, gained: r.amount - r.announced }));
   }),
 
+  /**
+   * Ma vie dans la ruche (Actualité) : mon miel, le barème actif dans l'ordre, et les gestes uniques déjà faits.
+   * Les gestes répétés (une expérience vécue, une séance réservée, un défi relevé) restent toujours à faire.
+   */
+  hive: proc.query(async ({ ctx }) => {
+    const db = getDb();
+    const [ledger, rules] = await Promise.all([
+      db.select({ action: honeyLedger.action, amount: honeyLedger.amount, ref: honeyLedger.ref }).from(honeyLedger).where(eq(honeyLedger.memberId, ctx.memberId)),
+      db.select({ action: honeyRules.action, amount: honeyRules.amount }).from(honeyRules).where(eq(honeyRules.active, true)).orderBy(asc(honeyRules.position)),
+    ]);
+    return {
+      total: ledger.reduce((n, l) => n + l.amount, 0),
+      rules,
+      done: [...new Set(ledger.filter((l) => !l.ref).map((l) => l.action))],
+    };
+  }),
+
   /** Ma progression : chaque miel récolté, le plus récent d'abord. */
   history: proc.query(async ({ ctx }) => {
     const rows = await getDb().select().from(honeyLedger).where(eq(honeyLedger.memberId, ctx.memberId)).orderBy(desc(honeyLedger.createdAt));

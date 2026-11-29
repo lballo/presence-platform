@@ -12,7 +12,8 @@ import { ProlongerPicker } from "./Prolonger";
 type Module = RouterOutputs["build"]["module"];
 type Lesson = Module["parts"]["presentation"][number];
 
-const groups = (m: Module) => PART_GROUPS.map((g) => ({ ...g, lessons: m.parts[g.key || "sans"] as Lesson[] })).filter((g) => g.key || g.lessons.length);
+// La Présentation est un champ de l'expérience principale : son groupe n'apparaît que pour une ancienne fiche qui y serait restée
+const groups = (m: Module) => PART_GROUPS.map((g) => ({ ...g, lessons: m.parts[g.key || "sans"] as Lesson[] })).filter((g) => (g.key && g.key !== "presentation") || g.lessons.length);
 
 /** Le bandeau de la brique, à gauche de l'expérience : on passe d'une expérience à l'autre sans repasser par la fiche du module. */
 export function ModulePanel({ m, currentLesson, onHide }: { m: Module | undefined; currentLesson?: number; onHide?: () => void }) {
@@ -47,9 +48,6 @@ export function ModulePanel({ m, currentLesson, onHide }: { m: Module | undefine
                       </Link>
                     );
                   })}
-                  {g.key === "presentation" && (m.parts.experience[0]
-                    ? <Link to={`/admin/createur/experiences/${m.parts.experience[0].id}#presentation`} className="self-start flex items-center gap-1.5 p-2 text-[12px] no-underline" style={{ color: "var(--p-accent)" }}>Écrire la présentation</Link>
-                    : <span className="p-2 text-[11px] p-muted">S’écrit dans l’expérience principale.</span>)}
                   {g.key === "experience" && <button type="button" className="self-start flex items-center gap-1.5 p-2 text-[12px] p-muted" onClick={() => setAdding(g.key)}><Plus size={13} /> Ajouter</button>}
                   {g.key === "prolonger" && <ProlongerPicker m={m} compact exclude={currentLesson} onCreate={() => setAdding("prolonger")} />}
                 </div>
