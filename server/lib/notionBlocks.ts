@@ -1,5 +1,5 @@
 import sanitizeHtml from "sanitize-html";
-import { isQuestion, LESSON_RUBRICS, LESSON_TYPE_LABEL, memberBlocks, plainOf, SECTION_RUBRICS, type CourseBlock, type CourseContent, type LessonType, type PageContent, type Rubric, type RubricKey, type Rubrics } from "./courseBlocks";
+import { isQuestion, LESSON_RUBRICS, LESSON_TYPE_LABEL, memberBlocks, plainOf, type CourseBlock, type CourseContent, type LessonType, type PageContent, type Rubric, type RubricKey, type Rubrics } from "./courseBlocks";
 import type { NotionBlock, RichText } from "./notion";
 import { CHART_CLASSES, classOfNotionColor, isChartClass, notionColorOfClass } from "./textColors";
 
@@ -124,7 +124,7 @@ export function toCourseBlock(raw: NotionBlock): CourseBlock {
 /* ───────────── Découpage d'une page en rubriques ───────────── */
 
 const norm = (s: string) => s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().replace(/\s+/g, " ").trim();
-const ALIASES: Record<string, RubricKey> = { exercices: "exercice", defi: "defi", lecon: "lecons" };
+const ALIASES: Record<string, RubricKey> = { exercices: "exercice", defi: "defi" };
 
 /** Textes provisoires du modèle : cachés aux membres, signalés dans Construire. */
 const DRAFT_TEXT = [/^a ecrire\b/, /^a completer\b/, /^questions de reflexion\s*;/, /^texte, images, videos, liens externes/, /^proposition\s*:\s*a ecrire\b/];
@@ -155,7 +155,6 @@ export function pageContentFromBlocks(raw: NotionBlock[], rubrics: readonly Rubr
 }
 
 export const lessonContentFromBlocks = (raw: NotionBlock[]) => pageContentFromBlocks(raw, LESSON_RUBRICS);
-export const sectionContentFromBlocks = (raw: NotionBlock[]) => pageContentFromBlocks(raw, SECTION_RUBRICS);
 
 const DESCRIPTION = norm("Présentation de la formation");
 
@@ -197,7 +196,6 @@ function unknownTypes(blocks: CourseBlock[]): string[] {
 function pageIssues(content: PageContent, rubrics: readonly Rubric[], optional: readonly RubricKey[], intention: string): string[] {
   const out: string[] = [];
   for (const { key, title } of rubrics) {
-    if (key === "lecons") continue;
     const blocks = content.rubrics?.[key] ?? [];
     if (!content.headings?.[key]) { if (!optional.includes(key)) out.push(`Rubrique « ${title} » absente de la page Notion.`); continue; }
     if (!optional.includes(key) && blocks.some((b) => "draft" in b && b.draft)) out.push(`${title} : texte encore à écrire, caché aux membres.`);
@@ -210,9 +208,6 @@ function pageIssues(content: PageContent, rubrics: readonly Rubric[], optional: 
   return out;
 }
 
-export function sectionIssues(content: PageContent, props: { intention: string }): string[] {
-  return pageIssues(content, SECTION_RUBRICS, ["defi"], props.intention);
-}
 
 /** Le type d'une leçon sert d'étiquette et d'alerte : il ne change pas ce qu'elle peut contenir. */
 export function lessonIssues(content: PageContent, props: { type: LessonType; intention: string; videoUrl: string; testUrl: string; testProblem?: string | null }): string[] {
@@ -221,10 +216,10 @@ export function lessonIssues(content: PageContent, props: { type: LessonType; in
   const shown = (key: RubricKey) => memberBlocks(content.rubrics?.[key] ?? []);
   const drafted = (key: RubricKey) => (content.rubrics?.[key] ?? []).some((b) => "draft" in b && b.draft);
   const label = LESSON_TYPE_LABEL[props.type];
-  if (props.type === "video" && !props.videoUrl) out.push(`Leçon de type ${label} : aucun lien de vidéo.`);
-  if (props.type === "test" && !props.testUrl) out.push(`Leçon de type ${label} : aucun test intégré.`);
-  if (props.type === "exercice" && !shown("exercice").some(isQuestion) && !drafted("exercice")) out.push(`Leçon de type ${label} : aucune question (une puce par question).`);
-  if (props.type === "defi" && !shown("defi").length && !drafted("defi")) out.push(`Leçon de type ${label} : la rubrique Défi est vide.`);
+  if (props.type === "video" && !props.videoUrl) out.push(`Expérience de type ${label} : aucun lien de vidéo.`);
+  if (props.type === "test" && !props.testUrl) out.push(`Expérience de type ${label} : aucun test intégré.`);
+  if (props.type === "exercice" && !shown("exercice").some(isQuestion) && !drafted("exercice")) out.push(`Expérience de type ${label} : aucune question (une puce par question).`);
+  if (props.type === "defi" && !shown("defi").length && !drafted("defi")) out.push(`Expérience de type ${label} : la rubrique Défi est vide.`);
   if (props.testProblem) out.push(`Test intégré : ${props.testProblem}`);
   return out;
 }
@@ -296,10 +291,6 @@ export function lessonSkeleton(intention: string): Record<string, unknown>[] {
   ];
 }
 
-/** La structure d'une section. Le défi est facultatif : sa rubrique se crée au premier enregistrement. */
-export function sectionSkeleton(intention: string): Record<string, unknown>[] {
-  return [heading2("Intention"), paragraph(intention || "À écrire"), heading2("Objectifs"), bullet("À écrire"), heading2("Leçons")];
-}
 
 /* ───────────── Hashtags ───────────── */
 

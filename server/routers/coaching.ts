@@ -3,7 +3,7 @@ import { and, asc, desc, eq, inArray, isNotNull, isNull, ne, or } from "drizzle-
 import { TRPCError } from "@trpc/server";
 import { createRouter, procFor } from "../middleware";
 import { getDb } from "../queries/connection";
-import { coachingAssignments, coachingEngagements, coachingGoals, coachingJournal, coachingMeetings, coachingNotes, coachingOffers, courseLessons, courseSections, journalEntries, members, methodModules, workflows, type CoachingEngagement, type CoachingMeeting } from "../../db/schema";
+import { coachingAssignments, coachingEngagements, coachingGoals, coachingJournal, coachingMeetings, coachingNotes, coachingOffers, courseLessons, courses, journalEntries, members, methodModules, workflows, type CoachingEngagement, type CoachingMeeting } from "../../db/schema";
 import { publicMember } from "../lib/format";
 import { open } from "../lib/privateBox";
 import { env } from "../lib/env";
@@ -81,6 +81,17 @@ async function requireEngagement(id: number) {
 }
 
 /** Le résumé que voient le client, son tableau de bord et Laura. */
+/** Les formations existantes (clé Notion courte), pour savoir si une offre en désigne une. */
+const formationKeys = async () => new Set((await getDb().select({ id: courses.notionPageId }).from(courses).where(isNull(courses.archivedAt))).map((c) => notionKey(c.id)));
+const hasFormation = (offer: { courseNotionIds: string[] }, keys: Set<string>) => offer.courseNotionIds.some((id) => keys.has(notionKey(id)));
+
+/** La formation d'une offre (« Formations Présence ») : son parcours type. */
+async function formationOf(offer: { courseNotionIds: string[] }) {
+  const key = offer.courseNotionIds[0] ? notionKey(offer.courseNotionIds[0]) : "";
+  if (!key) return null;
+  return (await getDb().select().from(courses).where(isNull(courses.archivedAt))).find((c) => notionKey(c.notionPageId) === key) ?? null;
+}
+
 function summary(e: CoachingEngagement, meetings: CoachingMeeting[]) {
   const done = meetings.filter(counted).length;
   const next = upcoming(meetings);
@@ -187,7 +198,7 @@ export const coachingRouter = createRouter({
   overview: adminProc.query(async () => {
     const db = getDb();
     const [engagements, sync, [model]] = await Promise.all([
-      db.select({ e: coachingEngagements, member: members }).from(coachingEngagements).leftJoin(members, eq(members.id, coachingEngagements.memberId)).where(isNull(coachingEngagements.archivedAt)).orderBy(desc(coachingEngagements.startsOn)),
+      db.select({ e: coachingEngagements, member: members, offer: coachingOffers }).from(coachingEngagements).leftJoin(members, eq(members.id, coachingEngagements.memberId)).leftJoin(coachingOffers, eq(coachingOffers.id, coachingEngagements.offerId)).where(isNull(coachingEngagements.archivedAt)).orderBy(desc(coachingEngagements.startsOn)),
       lastCoachingSync(),
       db.select().from(workflows).where(eq(workflows.key, MIDPOINT)),
     ]);
@@ -195,16 +206,20 @@ export const coachingRouter = createRouter({
     const meetings = ids.length ? await db.select().from(coachingMeetings).where(and(inArray(coachingMeetings.engagementId, ids), isNull(coachingMeetings.archivedAt))) : [];
     const memberIds = engagements.map((x) => x.member?.id).filter((x): x is number => !!x);
     const marked = memberIds.length ? await db.select({ memberId: journalEntries.memberId, discussedAt: journalEntries.coachingDiscussedAt }).from(journalEntries).where(and(isMarked, inArray(journalEntries.memberId, memberIds))) : [];
+    const formations = await formationKeys();
     return {
       sync: syncState(sync),
       notionReady: !!env.notionToken,
       midpoint: { active: !!model?.active, email: !!model?.emailEnabled },
-      clients: engagements.map(({ e, member }) => ({
+      // Une offre sans formation (« Formations Présence ») : la personne ne voit aucun parcours, Laura le voit ici
+      noFormation: [...new Map(engagements.filter(({ offer }) => offer && !hasFormation(offer, formations)).map(({ offer }) => [offer!.id, offer!.title])).values()],
+      clients: engagements.map(({ e, member, offer }) => ({
         ...summary(e, meetings.filter((m) => m.engagementId === e.id)),
         clientName: e.clientName || (member ? `${member.firstName} ${member.lastName}`.trim() : "Client"),
         member: member && !member.deletedAt ? { id: member.id, initials: publicMember(member).initials, photoUrl: member.photoUrl } : null,
         midpointEmailAt: e.midpointEmailAt,
         toDiscuss: member ? marked.filter((x) => x.memberId === member.id && !x.discussedAt).length : 0,
+        noFormation: !!offer && !hasFormation(offer, formations),
       })),
     };
   }),
@@ -236,8 +251,8 @@ export const coachingRouter = createRouter({
       assignmentsOf(e.id, false),
       pastAssignmentsOf(e),
     ]);
-    const marked = member ? await db.select({ e: journalEntries, sectionTitle: courseSections.title }).from(journalEntries)
-      .leftJoin(courseLessons, eq(courseLessons.id, journalEntries.lessonId)).leftJoin(courseSections, eq(courseSections.id, courseLessons.sectionId))
+    const marked = member ? await db.select({ e: journalEntries, sectionTitle: methodModules.title }).from(journalEntries)
+      .leftJoin(courseLessons, eq(courseLessons.id, journalEntries.lessonId)).leftJoin(methodModules, eq(methodModules.id, courseLessons.moduleId))
       .where(and(eq(journalEntries.memberId, member.id), isMarked)).orderBy(desc(journalEntries.sharedAt)) : [];
     return {
       ...summary(e, meetings),
@@ -335,9 +350,12 @@ export const coachingRouter = createRouter({
       db.select().from(methodModules).where(isNull(methodModules.archivedAt)).orderBy(asc(methodModules.code)),
       engagementPath(e.id),
     ]);
+    const formation = offer ? await formationOf(offer) : null;
     return {
       modules: modules.map((m) => ({ id: m.notionPageId, code: m.code, axis: m.axis, title: m.title })),
-      typical: offer?.moduleNotionIds ?? [],
+      // Le parcours type : les modules de la formation de l'offre
+      typical: formation?.moduleNotionIds ?? [],
+      formationTitle: formation?.title ?? "",
       current: e.moduleNotionIds,
       offerTitle: offer?.title ?? "",
       hasMember: !!e.memberId,
@@ -373,7 +391,7 @@ export const coachingRouter = createRouter({
   })).mutation(async ({ input }) => {
     const e = await requireEngagement(input.engagementId);
     if (!isAssignmentKind(input.kind)) throw new TRPCError({ code: "BAD_REQUEST", message: "Type inconnu." });
-    if (input.kind !== "defi" && !input.ref) throw new TRPCError({ code: "BAD_REQUEST", message: "Choisissez l’exercice, la leçon ou le test." });
+    if (input.kind !== "defi" && !input.ref) throw new TRPCError({ code: "BAD_REQUEST", message: "Choisissez l’exercice, l’expérience ou le test." });
     if (input.meetingId) {
       const [m] = await getDb().select({ id: coachingMeetings.id }).from(coachingMeetings).where(and(eq(coachingMeetings.id, input.meetingId), eq(coachingMeetings.engagementId, e.id)));
       if (!m) throw new TRPCError({ code: "BAD_REQUEST", message: "Cette séance n’appartient pas à cet accompagnement." });

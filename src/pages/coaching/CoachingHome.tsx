@@ -27,7 +27,7 @@ export default function CoachingHome() {
               {d.sync?.status === "erreur"
                 ? <span className="text-[13.5px] font-medium" role="alert" style={{ color: "var(--p-accent-text)" }}>Échec {ago(new Date(d.sync.at))} : {d.sync.detail}</span>
                 : <span className="text-[13.5px] p-muted">{d.sync ? `${d.sync.status === "en_cours" ? "Lecture en cours, commencée" : "Dernière lecture"} ${ago(new Date(d.sync.at))}${d.sync.detail ? ` · ${d.sync.detail}` : ""}` : "Pas encore lu. Cliquez sur « Relire Notion »."}</span>}
-              <span className="text-[12.5px] p-faint">Relu tous les quarts d’heure quand le serveur est éveillé, et à l’ouverture de Mon coaching par une cliente si la dernière lecture a plus de 15 minutes.</span>
+              <span className="text-[12.5px] p-faint">Relu tous les quarts d’heure quand le serveur est éveillé, et quand une personne accompagnée ouvre Mon coaching, si la dernière lecture a plus de 15 minutes.</span>
             </section>
             <section className="p-card p-4 flex items-start gap-3" aria-label="E-mail de mi-parcours">
               <MailCheck size={18} className="flex-none mt-0.5" style={{ color: "var(--p-accent)" }} />
@@ -39,12 +39,19 @@ export default function CoachingHome() {
             </section>
           </div>
         )}
+        {d && d.noFormation.length > 0 && (
+          <section className="p-soft px-4 py-3 flex flex-col gap-1 text-[13.5px]" role="alert" aria-label="Offres sans formation">
+            <span className="font-semibold">{d.noFormation.length > 1 ? "Ces offres n’ont pas de formation" : "Cette offre n’a pas de formation"} : leurs clients ne voient aucun parcours.</span>
+            <span>{d.noFormation.map((t) => `« ${t} »`).join(", ")}. Renseignez « Formations Présence » sur l’offre dans Notion, puis « Relire Notion ».</span>
+          </section>
+        )}
         <section className="flex flex-col gap-2.5" aria-label="Clients">
           {d?.clients.map((c) => (
             <Link key={c.id} to={`/admin/coaching/${c.id}`} className="p-card p-4 flex flex-wrap items-center gap-x-4 gap-y-2 no-underline" style={{ color: "var(--p-ink)" }}>
               <span className="flex-[1_1_260px] min-w-0 flex flex-col"><span className="font-semibold">{c.clientName}</span><span className="text-[13px] p-muted truncate">{c.title}</span></span>
               <span className="p-pill">{c.status || "Sans statut"}</span>
               {!c.inscriptionDone && <span className="text-[12.5px] font-medium" style={{ color: "var(--p-accent-text)" }}>Inscription à finaliser</span>}
+              {c.noFormation && <span className="text-[12.5px] font-medium" style={{ color: "var(--p-accent-text)" }}>Offre sans formation</span>}
               <span className="text-[13.5px] p-muted">{c.done}{c.planned ? ` / ${c.planned}` : ""} séance{c.done > 1 ? "s" : ""}</span>
               <span className="text-[13.5px] p-muted">{c.next ? `Prochaine : ${parisLongDate(new Date(c.next.startsAt)).toLowerCase()}` : "Aucune séance planifiée"}</span>
               {!c.member && <span className="text-[12.5px]" style={{ color: "var(--p-accent-text)" }}>Pas de compte Présence à cette adresse</span>}

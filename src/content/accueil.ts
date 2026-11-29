@@ -49,7 +49,7 @@ export const SECTION_BUBBLES: Record<string, string> = {
   "/messages": "Écrivez directement à un membre. Votre premier message rapporte 10 miels.",
   "/membres": "L’annuaire du réseau. Cherchez un parcours, une ville, une envie, ou trouvez votre binôme.",
   "/talk-show": "Les talks des membres. Regardez, inspirez-vous, et proposez le vôtre.",
-  "/parcours": "Votre tableau de bord, vos parcours, vos tests, le coach IA, l’entraînement en direct et l’analyse vidéo. Une section s’ouvre chaque semaine, et vos réponses restent privées.",
+  "/parcours": "Votre tableau de bord, vos parcours, vos tests, le coach IA, l’entraînement en direct et l’analyse vidéo. Votre parcours s’ouvre brique après brique, et vos réponses restent privées.",
 };
 
 /** La rubrique dont la bulle reste à montrer sur cette page. */

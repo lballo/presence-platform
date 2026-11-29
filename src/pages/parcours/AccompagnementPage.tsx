@@ -87,7 +87,7 @@ type Assignment = Mine["assignments"][number];
 const KIND: Record<Assignment["kind"], { label: string; open: string; done: string }> = {
   defi: { label: "Défi", open: "", done: "J’ai relevé ce défi" },
   exercice: { label: "Exercice", open: "Ouvrir l’exercice", done: "C’est fait" },
-  lecon: { label: "Leçon", open: "Ouvrir la leçon", done: "C’est fait" },
+  lecon: { label: "Expérience", open: "Ouvrir l’expérience", done: "C’est fait" },
   test: { label: "Test", open: "Passer le test", done: "C’est fait" },
 };
 

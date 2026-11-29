@@ -1,8 +1,8 @@
 import { TRPCError } from "@trpc/server";
 import { env } from "./env";
 import { appendBlocks, createPage, deleteBlock, getDataSource, getPage, integrationId, notionMessage, notionReady, updateBlock, type NotionBlock, type NotionPage } from "./notion";
-import { blockPatch, bullet, heading2, labelFromTag, lessonSkeleton, normalizeTag, plainToRichText, sameBlock, sameKind, sectionSkeleton, toNotionBlock } from "./notionBlocks";
-import { LESSON_RUBRICS, LESSON_TYPE_LABEL, plainOf, SECTION_RUBRICS, type CourseBlock, type LessonType, type PageContent, type Rubric, type RubricKey, type Rubrics } from "./courseBlocks";
+import { blockPatch, heading2, labelFromTag, lessonSkeleton, normalizeTag, plainToRichText, sameBlock, sameKind, toNotionBlock } from "./notionBlocks";
+import { LESSON_RUBRICS, LESSON_TYPE_LABEL, type CourseBlock, type LessonType, type PageContent, type Rubric, type Rubrics } from "./courseBlocks";
 
 /** Chaque enregistrement de Construire écrit d'abord dans Notion, puis relit la page. */
 export function assertNotionReady() {
@@ -43,22 +43,16 @@ type Status = "brouillon" | "relecture" | "publie";
 export const LESSON_STATUS = { brouillon: "Brouillon", relecture: "En relecture", publie: "Publiée" } as const;
 export const COURSE_STATUS = { brouillon: "Brouillon", relecture: "En relecture", publie: "Publiée" } as const;
 
-export type SectionProps = { title: string; position: number; intention: string; hashtags: string[] };
-
-export async function sectionProperties(p: SectionProps) {
-  return {
-    Section: { title: plainToRichText(p.title) },
-    Ordre: { number: p.position },
-    Intention: richProp(p.intention),
-    Hashtags: { multi_select: await notionLabels(env.notionSections, p.hashtags) },
-  };
-}
+/** « Partie de l'expérience » : où l'expérience s'affiche dans sa brique. */
+export const PART_LABEL = { presentation: "Présentation", experience: "L'expérience", prolonger: "Pour prolonger" } as const;
+export type PartKey = keyof typeof PART_LABEL;
 
 export type LessonProps = { title: string; position: number; type: LessonType; status: Status; intention: string; durationMin: number | null; videoUrl: string; testUrl: string; hashtags: string[] };
 
 export async function lessonProperties(p: LessonProps) {
   return {
-    "Leçon": { title: plainToRichText(p.title) },
+    // Le titre par son identifiant : il reste juste que la colonne s'appelle « Leçon » ou « Expérience »
+    title: { title: plainToRichText(p.title) },
     Ordre: { number: p.position },
     Type: { select: { name: LESSON_TYPE_LABEL[p.type] } },
     Statut: { status: { name: LESSON_STATUS[p.status] } },
@@ -77,7 +71,7 @@ export async function courseProperties(p: CourseProps, opts: { coverChanged: boo
     Formation: { title: plainToRichText(p.title) },
     Accroche: richProp(p.tagline),
     Public: { select: { name: p.public === "attribution" ? "Sur attribution" : "Tous les membres" } },
-    Rythme: { select: { name: p.rhythm === "complet" ? "Accès complet" : "Une section par semaine" } },
+    Rythme: { select: { name: p.rhythm === "complet" ? "Accès complet" : "Un module par semaine" } },
     Statut: { status: { name: COURSE_STATUS[p.status] } },
     "Ordre d'affichage": { number: p.position },
     Hashtags: { multi_select: await notionLabels(env.notionFormations, p.hashtags) },
@@ -147,7 +141,6 @@ export async function writeRubrics(pageId: string, old: PageContent, wanted: Rub
   let cursor: string | "start" = lastOf(old.before) ?? "start";
   for (const { key, title } of rubrics) {
     const oldList = old.rubrics?.[key] ?? [];
-    if (key === "lecons") { cursor = lastOf(oldList) ?? old.headings?.lecons ?? cursor; continue; }
     const list = wanted[key] ?? [];
     let heading = old.headings?.[key];
     if (!heading && !list.length) continue;
@@ -162,27 +155,20 @@ async function appendAll(pageId: string, blocks: unknown[]) {
 }
 
 /** Les blocs d'une page copiée : titres de rubriques compris. Une rubrique sans titre dans l'original ne se crée pas. */
-function copiedBlocks(content: PageContent, rubrics: readonly Rubric[], lessonTitles: string[] = []): unknown[] {
+function copiedBlocks(content: PageContent, rubrics: readonly Rubric[]): unknown[] {
   return rubrics.flatMap(({ key, title }) => {
-    if (key === "lecons") return [heading2(title), ...lessonTitles.map(bullet)];
     if (!content.headings?.[key]) return [];
     return [heading2(title), ...(content.rubrics?.[key] ?? []).map((b) => toNotionBlock(b)).filter(Boolean)];
   });
 }
 
-export type PageSource = { kind: "structure" } | { kind: "copie"; content: PageContent; lessonTitles?: string[] } | { kind: "notion"; templateId: string };
+export type PageSource = { kind: "structure" } | { kind: "copie"; content: PageContent } | { kind: "notion"; templateId: string };
 
-export async function createSectionPage(p: SectionProps & { coursePageId: string }, source: PageSource): Promise<NotionPage> {
-  const page = await createPage({ dataSourceId: env.notionSections, properties: { ...(await sectionProperties(p)), Formation: { relation: [{ id: p.coursePageId }] } } });
-  if (source.kind === "copie") await appendAll(page.id, copiedBlocks(source.content, SECTION_RUBRICS, source.lessonTitles));
-  else await appendAll(page.id, sectionSkeleton(p.intention));
-  return page;
-}
-
-export async function createLessonPage(p: LessonProps & { sectionPageId: string }, source: PageSource): Promise<NotionPage> {
+/** Une expérience neuve : dans son module (sa brique), à sa partie et à sa place. */
+export async function createLessonPage(p: LessonProps & { modulePageId: string; part: PartKey | "" }, source: PageSource): Promise<NotionPage> {
   const page = await createPage({
     dataSourceId: env.notionLecons,
-    properties: { ...(await lessonProperties(p)), Section: { relation: [{ id: p.sectionPageId }] } },
+    properties: { ...(await lessonProperties(p)), Module: { relation: [{ id: p.modulePageId }] }, "Partie de l'expérience": { select: p.part ? { name: PART_LABEL[p.part] } : null } },
     ...(source.kind === "notion" ? { templateId: source.templateId } : {}),
   });
   if (source.kind === "structure") await appendAll(page.id, lessonSkeleton(p.intention));
@@ -190,26 +176,28 @@ export async function createLessonPage(p: LessonProps & { sectionPageId: string 
   return page;
 }
 
-/**
- * La liste « Leçons » d'une page de section, tenue par l'application : réécrite quand ses leçons changent.
- * Rien n'est écrit si elle est déjà à jour. Renvoie true si la page a changé.
- */
-export async function writeLessonList(pageId: string, content: PageContent, titles: string[]): Promise<boolean> {
-  const oldList = (content.rubrics?.lecons ?? []).filter((b) => b.type !== "unknown");
-  const current = oldList.map((b) => ("html" in b ? plainOf(b.html) : ""));
-  if (content.headings?.lecons && current.length === titles.length && current.every((t, i) => t === titles[i])) return false;
-  for (const b of oldList) await deleteBlock(b.id);
-  let heading = content.headings?.lecons;
-  if (!heading) {
-    const lastOf = (key: RubricKey) => content.rubrics?.[key]?.at(-1)?.id ?? content.headings?.[key];
-    heading = (await appendBlocks(pageId, [heading2("Leçons")], lastOf("objectifs") ?? lastOf("intention")))[0].id;
-  }
-  let after = heading;
-  for (let i = 0; i < titles.length; i += BATCH) {
-    const made = await appendBlocks(pageId, titles.slice(i, i + BATCH).map(bullet), after);
-    after = made[made.length - 1]?.id ?? after;
-  }
-  return true;
+/* ───────────── Modules (les briques) ───────────── */
+
+export type ModuleProps = { code: string; axis: string; title: string; displayName: string; intention: string; steps: string; takeaway: string; minutes: number | null; problems: string[]; objective: string };
+
+/** Le titre d'un module garde son code devant (« E1 · Retrouver son centre ») : c'est ainsi que Laura les range dans Notion. */
+export async function moduleProperties(p: ModuleProps) {
+  return {
+    title: { title: plainToRichText(p.code ? `${p.code} · ${p.title}` : p.title) },
+    Code: richProp(p.code),
+    Axe: { select: p.axis ? { name: p.axis } : null },
+    "Nom affiché": richProp(p.displayName),
+    Intention: richProp(p.intention),
+    "Ce que vous allez vivre": richProp(p.steps),
+    "Vous repartez avec": richProp(p.takeaway),
+    "Durée (min)": { number: p.minutes },
+    "Problématiques": { multi_select: p.problems.map((name) => ({ name })) },
+    Objectif: richProp(p.objective),
+  };
+}
+
+export async function createModulePage(p: ModuleProps): Promise<NotionPage> {
+  return createPage({ dataSourceId: env.notionModules, properties: await moduleProperties(p) });
 }
 
 export async function createCoursePage(p: CourseProps & { description: string }): Promise<NotionPage> {

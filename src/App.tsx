@@ -6,9 +6,8 @@ import Parcours from "@/pages/Parcours";
 import ParcoursLayout from "@/pages/parcours/ParcoursLayout";
 import Ressources from "@/pages/parcours/Ressources";
 import TestPage from "@/pages/parcours/TestPage";
-import CoursePage from "@/pages/parcours/CoursePage";
-import ExperiencePage from "@/pages/parcours/ExperiencePage";
-import LessonPage, { LegacyModuleRedirect } from "@/pages/parcours/LessonPage";
+import BrickPage from "@/pages/parcours/BrickPage";
+import LessonPage from "@/pages/parcours/LessonPage";
 import CoachMemoryPage from "@/pages/parcours/CoachMemoryPage";
 import AccompagnementPage from "@/pages/parcours/AccompagnementPage";
 import AccueilLayout from "@/pages/accueil/AccueilLayout";
@@ -50,7 +49,7 @@ import CreatorLayout from "@/pages/admin/construire/CreatorShell";
 import BuildHome, { BuildWorkflows } from "@/pages/admin/construire/BuildHome";
 import BuildTests from "@/pages/admin/construire/BuildTests";
 import BuildCourse from "@/pages/admin/construire/BuildCourse";
-import BuildSection from "@/pages/admin/construire/BuildSection";
+import BuildModule from "@/pages/admin/construire/BuildModule";
 import BuildLesson from "@/pages/admin/construire/BuildLesson";
 import BuildPreview from "@/pages/admin/construire/BuildPreview";
 import Matching from "@/pages/Matching";
@@ -109,10 +108,10 @@ export default function App() {
         <Route index element={<BuildHome />} />
         <Route path="tests" element={<BuildTests />} />
         <Route path="relances" element={<BuildWorkflows />} />
+        <Route path="modules/:moduleId" element={<BuildModule />} />
+        <Route path="experiences/:lessonId" element={<BuildLesson />} />
+        <Route path="experiences/:lessonId/apercu" element={<BuildPreview />} />
         <Route path=":id" element={<BuildCourse />} />
-        <Route path=":id/section/:sectionId" element={<BuildSection />} />
-        <Route path=":id/lecon/:lessonId" element={<BuildLesson />} />
-        <Route path=":id/apercu/:lessonId" element={<BuildPreview />} />
       </Route>
       {/* Le suivi coaching : une pleine page aussi, réservée à l'administration */}
       <Route path="/admin/coaching" element={<CoachingLayout />}>
@@ -151,12 +150,9 @@ export default function App() {
         <Route path="/parcours/journal" element={<Navigate to="/parcours" replace />} />
         <Route path="/parcours/coach" element={<Navigate to="/parametres/confidentialite/memoire" replace />} />
         <Route path="/parcours/memoire" element={<Navigate to="/parametres/confidentialite/memoire" replace />} />
-        {/* Mon parcours en expériences : la page d'une expérience, et ses leçons */}
-        <Route path="/parcours/experiences/:sectionId" element={<ExperiencePage />} />
-        <Route path="/parcours/experiences/:sectionId/lecon/:lessonId" element={<LessonPage />} />
-        <Route path="/parcours/:courseId" element={<CoursePage />} />
-        <Route path="/parcours/:courseId/lecon/:lessonId" element={<LessonPage />} />
-        <Route path="/parcours/:courseId/module/:moduleId" element={<LegacyModuleRedirect />} />
+        {/* Mon parcours : la page d'une brique, et une expérience sur une page à part */}
+        <Route path="/parcours/briques/:moduleId" element={<BrickPage />} />
+        <Route path="/parcours/briques/:moduleId/:lessonId" element={<LessonPage />} />
         <Route path="/presence-ia/*" element={<Moved from="/presence-ia" to="/parcours/presence-ia" />} />
         {/* Le réseau : fermé à un accès « individuel » (espace personnel seul) */}
         <Route element={<NetworkOnly />}>

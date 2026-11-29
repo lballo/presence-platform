@@ -222,7 +222,7 @@ function SessionNotes({ f, m }: { f: Fiche; m: Meeting }) {
   );
 }
 
-const KIND_LABEL: Record<Assignment["kind"], string> = { defi: "Défi", exercice: "Exercice", lecon: "Leçon", test: "Test" };
+const KIND_LABEL: Record<Assignment["kind"], string> = { defi: "Défi", exercice: "Exercice", lecon: "Expérience", test: "Test" };
 
 /**
  * Les défis et exercices d'une séance (meetingId), ou de tout l'accompagnement (undefined). Rien n'est visible
@@ -327,7 +327,7 @@ function AddAssignment({ f, meetingId }: { f: Fiche; meetingId?: number }) {
   const already = kind === "defi" ? (v.title.trim() ? given.find((g) => g.kind === "defi" && sameText(g.title, v.title)) : undefined) : v.ref ? givenRef(v.ref) : undefined;
   return (
     <form className="p-card p-4 flex flex-col gap-2.5" onSubmit={(e) => { e.preventDefault(); if (ready) add.mutate({ engagementId: f.id, meetingId: v.meetingId, kind, ref: v.ref, title: v.title, details: v.details, dueOn: v.dueOn || null }); }}>
-      <span className="text-[13px] font-semibold flex items-center gap-1.5"><Plus size={14} /> Ajouter un défi, un exercice, une leçon ou un test</span>
+      <span className="text-[13px] font-semibold flex items-center gap-1.5"><Plus size={14} /> Ajouter un défi, un exercice, une expérience ou un test</span>
       <div className="flex flex-wrap gap-2">
         <select className="p-field w-auto" value={kind} aria-label="Type" onChange={(e) => { setKind(e.target.value as Assignment["kind"]); setV({ ...v, ref: "", title: "" }); }}>
           {Object.entries(KIND_LABEL).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
@@ -498,10 +498,10 @@ function PathTab({ f }: { f: Fiche }) {
   const commit = (next: string[]) => { if (busy) return; setOrder(next); save.mutate({ engagementId: f.id, moduleNotionIds: next }); };
   const toggle = (id: string) => commit(inPath.has(nkey(id)) ? current.filter((x) => nkey(x) !== nkey(id)) : [...current, id]);
   const moveTo = (id: string, index: number) => { const rest = current.filter((x) => nkey(x) !== nkey(id)); rest.splice(Math.max(0, Math.min(index, rest.length)), 0, id); commit(rest); };
-  const state = new Map((d.path?.experiences ?? []).map((x) => [nkey(x.moduleNotionId), x]));
+  const state = new Map((d.path?.bricks ?? []).map((x) => [nkey(x.moduleNotionId), x]));
   const label = (id: string, i: number) => {
     const x = state.get(nkey(id));
-    if (x && !x.sectionId) return { text: "Pas de section en ligne", tone: "muted" };
+    if (x && !x.totalLessons) return { text: "Pas d’expérience en ligne", tone: "muted" };
     if (x?.state === "vecue") return { text: "Vécue", tone: "done" };
     if (x?.state === "en_cours") return { text: "En cours", tone: "open" };
     if (x?.open) return { text: "Ouverte", tone: "open" };
@@ -516,11 +516,13 @@ function PathTab({ f }: { f: Fiche }) {
           {busy ? <><Loader2 size={14} className="animate-spin" /> Envoi vers Notion…</> : saved ? <><Check size={14} /> Enregistré dans Notion</> : <span className="p-muted">Chaque changement est enregistré dans « Modules du parcours » de l’inscription Notion.</span>}
         </span>
         <span className="flex flex-wrap gap-2">
-          {d.typical.length > 0 && !same && <ConfirmButton label={<><Undo2 size={14} /> Revenir au parcours type</>} className="cr-btn" question="Revenir au parcours type de l’offre ? Les modules ajoutés et l’ordre choisi seront remplacés. Les expériences déjà ouvertes restent ouvertes." confirm="Revenir au parcours type" onConfirm={() => commit([...d.typical])} />}
-          <button type="button" className="cr-btn" aria-expanded={preview} onClick={() => setPreview(!preview)}>{preview ? "Masquer son chemin" : "Voir son chemin comme elle"}</button>
+          {d.typical.length > 0 && !same && <ConfirmButton label={<><Undo2 size={14} /> Revenir au parcours type</>} className="cr-btn" question={`Revenir au parcours type${d.formationTitle ? ` de la formation « ${d.formationTitle} »` : ""} ? Les modules ajoutés et l’ordre choisi seront remplacés. Les briques déjà ouvertes restent ouvertes.`} confirm="Revenir au parcours type" onConfirm={() => commit([...d.typical])} />}
+          <button type="button" className="cr-btn" aria-expanded={preview} onClick={() => setPreview(!preview)}>{preview ? "Masquer son chemin" : "Voir son chemin côté client"}</button>
         </span>
       </div>
-      {!d.typical.length && <p className="m-0 p-soft px-4 py-3 text-[13.5px]">L’offre{d.offerTitle ? ` « ${d.offerTitle} »` : ""} n’a pas encore de parcours type : renseignez « Modules du parcours » sur l’offre dans Notion.</p>}
+      {!d.formationTitle
+        ? <p className="m-0 p-soft px-4 py-3 text-[13.5px]" role="alert">L’offre{d.offerTitle ? ` « ${d.offerTitle} »` : ""} n’a pas de formation : la personne ne voit rien dans Mon parcours. Renseignez « Formations Présence » sur l’offre dans Notion.</p>
+        : <p className="m-0 text-[13.5px] p-muted">Parcours type : la formation « {d.formationTitle} »{d.typical.length ? `, ${d.typical.length} module${d.typical.length > 1 ? "s" : ""}` : ", sans module pour l’instant"}.</p>}
       {!d.visible && <p className="m-0 text-[13.5px] p-muted">« Inscription terminée » n’est pas cochée : la personne ne voit pas encore son chemin.</p>}
 
       <div className="grid gap-5 items-start" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(min(340px, 100%), 1fr))" }}>
@@ -551,7 +553,7 @@ function PathTab({ f }: { f: Fiche }) {
 
         <div className="p-card p-4 flex flex-col gap-2" aria-label="Son chemin, dans l’ordre">
           <span className="text-[13px] p-muted">Son chemin, dans l’ordre</span>
-          <span className="text-[12px] p-faint">Glissez une ligne pour changer l’ordre{d.path?.mode === "precedente" ? " : chaque expérience s’ouvre après la précédente." : " : l’expérience n s’ouvre après la séance n."}</span>
+          <span className="text-[12px] p-faint">Glissez une ligne pour changer l’ordre{d.path?.mode === "precedente" ? " : chaque brique s’ouvre après la précédente." : " : la brique n s’ouvre après la séance n."}</span>
           <ol className="list-none m-0 p-0 flex flex-col gap-1.5">
             {current.map((id, i) => {
               const m = byKey.get(nkey(id));
@@ -580,8 +582,8 @@ function PathTab({ f }: { f: Fiche }) {
 
       {preview && (
         <div className="rounded-2xl border p-5 sm:p-7 flex flex-col gap-4" style={{ borderColor: "var(--p-line-2)", borderStyle: "dashed" }}>
-          <span className="text-[13px] p-muted">Son chemin, comme elle le voit dans Mon parcours › Mes parcours{d.hasMember ? "" : " (pas encore de compte Présence à son adresse)"}.</span>
-          {d.path && (d.path.experiences.length > 0 || d.path.kept.length > 0) ? <ExperiencePath p={d.path} /> : <p className="m-0 p-muted">Aucun module dans son parcours.</p>}
+          <span className="text-[13px] p-muted">Son chemin, tel qu’il s’affiche dans Mon parcours{d.hasMember ? "" : " (pas encore de compte Présence à cette adresse)"}.</span>
+          {d.path && (d.path.bricks.length > 0 || d.path.kept.length > 0) ? <ExperiencePath p={d.path} /> : <p className="m-0 p-muted">{d.path ? "Aucun module dans son parcours." : "Pas de formation sur l’offre : rien ne s’affiche."}</p>}
         </div>
       )}
     </section>

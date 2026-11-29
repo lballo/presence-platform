@@ -5,7 +5,7 @@ import { trpc } from "@/providers/trpc";
 
 type Tag = { id: number; name: string };
 
-/** Un clic sur un hashtag : les sections et leçons ouvertes qui le portent, et les publications du forum. */
+/** Un clic sur un hashtag : les expériences ouvertes qui le portent, et les publications du forum. */
 export function HashtagPanel({ tag, onClose }: { tag: Tag | null; onClose: () => void }) {
   const lessons = trpc.courses.byHashtag.useQuery({ hashtagId: tag?.id ?? 0 }, { enabled: !!tag });
   const posts = trpc.forum.posts.useQuery({ hashtagId: tag?.id, limit: 6 }, { enabled: !!tag });

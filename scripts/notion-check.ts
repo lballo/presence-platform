@@ -1,17 +1,17 @@
 /**
  * Vérifie la liaison avec le vrai Notion, sans rien changer aux membres.
  *   npm run notion:check            lecture seule : bases, propriétés, modules, blocs
- *   npm run notion:check -- --ecriture   crée un module « ESSAI » en brouillon, le modifie, le relit, puis le met à la corbeille
+ *   npm run notion:check -- --ecriture   crée une expérience « ESSAI » en brouillon, la modifie, la relit, puis la met à la corbeille
  */
 import { env } from "../server/lib/env";
 import { appendBlocks, deleteBlock, getBlocks, getDataSource, getPage, listPages, listTemplates, notionMessage, notionReady, updateBlock, updatePage } from "../server/lib/notion";
-import { courseContentFromBlocks, heading2, lessonContentFromBlocks, lessonIssues, plainToRichText, richTextToPlain, sectionContentFromBlocks, sectionIssues } from "../server/lib/notionBlocks";
+import { courseContentFromBlocks, heading2, lessonContentFromBlocks, lessonIssues, plainToRichText, richTextToPlain } from "../server/lib/notionBlocks";
 import { createLessonPage } from "../server/lib/notionWrite";
 
 const EXPECTED = {
-  [env.notionFormations]: { Formation: "title", Accroche: "rich_text", Couverture: "files", Hashtags: "multi_select", "Ordre d'affichage": "number", Public: "select", Rythme: "select", Statut: "status" },
-  [env.notionSections]: { Section: "title", Formation: "relation", Ordre: "number", Intention: "rich_text", Hashtags: "multi_select", "Leçons": "relation" },
-  [env.notionLecons]: { "Leçon": "title", Section: "relation", Ordre: "number", Type: "select", Intention: "rich_text", Statut: "status", "Durée estimée (min)": "number", "Vidéo": "url", "Test intégré": "url", Hashtags: "multi_select" },
+  [env.notionFormations]: { Formation: "title", Accroche: "rich_text", Couverture: "files", Hashtags: "multi_select", "Ordre d'affichage": "number", Public: "select", Rythme: "select", Statut: "status", Modules: "relation" },
+  [env.notionModules]: { "Nom affiché": "rich_text", Intention: "rich_text", "Ce que vous allez vivre": "rich_text", "Vous repartez avec": "rich_text", "Durée (min)": "number", "Expériences": "relation" },
+  [env.notionLecons]: { Module: "relation", "Partie de l'expérience": "select", Ordre: "number", Type: "select", Intention: "rich_text", Statut: "status", "Durée estimée (min)": "number", "Vidéo": "url", "Test intégré": "url", Hashtags: "multi_select" },
 };
 
 async function main() {
@@ -38,37 +38,31 @@ async function main() {
     } catch (e) { console.log(`✗ Catalogue non lisible : ${notionMessage(e)}`); }
   }
 
-  const [courses, sections, lessons] = [await listPages(env.notionFormations), await listPages(env.notionSections), await listPages(env.notionLecons)];
-  console.log(`✓ ${courses.length} formation(s), ${sections.length} section(s), ${lessons.length} leçon(s) lisibles`);
+  const [courses, modules, lessons] = [await listPages(env.notionFormations), await listPages(env.notionModules), await listPages(env.notionLecons)];
+  console.log(`✓ ${courses.length} formation(s), ${modules.length} module(s), ${lessons.length} expérience(s) lisibles`);
   const blockTypes = new Map<string, number>();
   const count = (blocks: { type: string; children?: never[] }[]) => { for (const b of blocks) { blockTypes.set(b.type, (blockTypes.get(b.type) ?? 0) + 1); if (b.children) count(b.children); } };
   for (const c of courses) {
     const content = courseContentFromBlocks(await getBlocks(c.id));
     console.log(`  Formation « ${richTextToPlain(c.properties.Formation?.title)} » : présentation ${content.descriptionHeading ? "trouvée" : "absente"}`);
   }
-  for (const x of sections) {
-    const raw = await getBlocks(x.id);
-    count(raw as never);
-    const content = sectionContentFromBlocks(raw);
-    const issues = sectionIssues(content, { intention: richTextToPlain(x.properties.Intention?.rich_text) });
-    console.log(`  Section « ${richTextToPlain(x.properties.Section?.title)} » : ${Object.keys(content.headings ?? {}).length} rubriques, ${issues.length} point(s) à regarder`);
-  }
   for (const l of lessons) {
     const raw = await getBlocks(l.id);
     count(raw as never);
     const content = lessonContentFromBlocks(raw);
     const issues = lessonIssues(content, { type: "contenu", intention: richTextToPlain(l.properties.Intention?.rich_text), videoUrl: l.properties["Vidéo"]?.url ?? "", testUrl: l.properties["Test intégré"]?.url ?? "" });
-    console.log(`  Leçon « ${richTextToPlain(l.properties["Leçon"]?.title)} » : ${Object.keys(content.headings ?? {}).length}/5 rubriques, ${issues.length} point(s) à regarder`);
+    const title = Object.values(l.properties).find((p) => p?.type === "title")?.title;
+    console.log(`  Expérience « ${richTextToPlain(title)} » : ${Object.keys(content.headings ?? {}).length}/5 rubriques, ${issues.length} point(s) à regarder`);
   }
   console.log("  Types de blocs :", [...blockTypes.entries()].map(([k, n]) => `${k} (${n})`).join(", "));
   const templates = await listTemplates(env.notionLecons).catch(() => null);
   console.log(templates === null ? "  Modèles de base : liste indisponible" : `  Modèles de base : ${templates.length ? templates.map((t) => t.name).join(", ") : "aucun"}`);
 
   if (!process.argv.includes("--ecriture")) return;
-  const parent = sections[0];
-  if (!parent) throw new Error("Aucune section dans Notion");
-  console.log("Écriture : création d'une leçon ESSAI en brouillon…");
-  const page = await createLessonPage({ title: "ESSAI : à supprimer", position: 999, type: "contenu", status: "brouillon", intention: "Essai d'écriture.", durationMin: 1, videoUrl: "", testUrl: "", hashtags: [], sectionPageId: parent.id }, { kind: "structure" });
+  const parent = modules[0];
+  if (!parent) throw new Error("Aucun module dans Notion");
+  console.log("Écriture : création d'une expérience ESSAI en brouillon…");
+  const page = await createLessonPage({ title: "ESSAI : à supprimer", position: 999, type: "contenu", status: "brouillon", intention: "Essai d'écriture.", durationMin: 1, videoUrl: "", testUrl: "", hashtags: [], modulePageId: parent.id, part: "prolonger" }, { kind: "structure" });
   try {
     let raw = await getBlocks(page.id);
     let content = lessonContentFromBlocks(raw);

@@ -697,6 +697,8 @@ export const courses = pgTable("courses", {
   status: contentStatusEnum("status").notNull().default("brouillon"),
   position: integer("position").notNull().default(0),
   content: jsonb("content").$type<CourseContent>().notNull().default({}),
+  // Le parcours type : ses modules, dans l'ordre (relation « Modules » de la base Formations)
+  moduleNotionIds: jsonb("module_notion_ids").$type<string[]>().notNull().default([]),
   issues: jsonb("issues").$type<string[]>().notNull().default([]),
   notionEditedAt: timestamp("notion_edited_at", { withTimezone: true }),
   archivedAt: timestamp("archived_at", { withTimezone: true }),
@@ -706,67 +708,15 @@ export const courses = pgTable("courses", {
 
 export type Course = typeof courses.$inferSelect;
 
-// Ancien modèle à deux niveaux : plus lu que par la reprise de la progression (server/lib/courseResume.ts), retiré ensuite.
-export const courseModules = pgTable(
-  "course_modules",
-  {
-    id: serial("id").primaryKey(),
-    courseId: integer("course_id").notNull().references(() => courses.id, { onDelete: "cascade" }),
-    notionPageId: varchar("notion_page_id", { length: 64 }).notNull().unique(),
-    title: varchar("title", { length: 200 }).notNull(),
-    position: integer("position").notNull().default(0), // « Ordre » dans Notion : fixe la semaine d'ouverture
-    status: contentStatusEnum("status").notNull().default("brouillon"),
-    intention: text("intention").notNull().default(""),
-    durationMin: integer("duration_min"),
-    videoUrl: text("video_url").notNull().default(""),
-    testUrl: text("test_url").notNull().default(""),
-    coachBrief: text("coach_brief").notNull().default(""), // « Ce que le coach IA retient » : jamais envoyé aux membres
-    content: jsonb("content").$type<Record<string, unknown>>().notNull().default({}),
-    issues: jsonb("issues").$type<string[]>().notNull().default([]),
-    notionEditedAt: timestamp("notion_edited_at", { withTimezone: true }),
-    archivedAt: timestamp("archived_at", { withTimezone: true }),
-    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
-    updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
-  },
-  (t) => ({ courseIdx: index("course_modules_course_idx").on(t.courseId, t.position) })
-);
-
-export const courseSections = pgTable(
-  "course_sections",
-  {
-    id: serial("id").primaryKey(),
-    courseId: integer("course_id").notNull().references(() => courses.id, { onDelete: "cascade" }),
-    notionPageId: varchar("notion_page_id", { length: 64 }).notNull().unique(),
-    title: varchar("title", { length: 200 }).notNull(),
-    position: integer("position").notNull().default(0), // « Ordre » dans Notion : fixe la semaine d'ouverture
-    // Pas de statut : une section apparaît dès qu'une de ses leçons est publiée. La colonne status reste en base jusqu'à la migration 0018.
-    intention: text("intention").notNull().default(""),
-    // La section vue comme une expérience (Mon parcours en expériences, migration 0031)
-    experienceName: varchar("experience_name", { length: 300 }).notNull().default(""), // « Nom de l'expérience »
-    experienceSteps: text("experience_steps").notNull().default(""), // « Ce que vous allez vivre », une étape par ligne
-    experienceMinutes: integer("experience_minutes"), // « Durée de l'expérience (min) »
-    experienceTakeaway: text("experience_takeaway").notNull().default(""), // « Vous repartez avec »
-    moduleNotionIds: jsonb("module_notion_ids").$type<string[]>().notNull().default([]), // « Module Présence »
-    content: jsonb("content").$type<PageContent>().notNull().default({}),
-    issues: jsonb("issues").$type<string[]>().notNull().default([]),
-    notionEditedAt: timestamp("notion_edited_at", { withTimezone: true }),
-    archivedAt: timestamp("archived_at", { withTimezone: true }),
-    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
-    updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
-  },
-  (t) => ({ courseIdx: index("course_sections_course_idx").on(t.courseId, t.position) })
-);
-
-export type CourseSection = typeof courseSections.$inferSelect;
-
 export const courseLessons = pgTable(
   "course_lessons",
   {
     id: serial("id").primaryKey(),
-    sectionId: integer("section_id").notNull().references(() => courseSections.id, { onDelete: "cascade" }),
+    // Le module (la brique) où vit cette expérience ; sans module, elle n'apparaît nulle part
+    moduleId: integer("module_id").references(() => methodModules.id, { onDelete: "set null" }),
     notionPageId: varchar("notion_page_id", { length: 64 }).notNull().unique(),
     title: varchar("title", { length: 200 }).notNull(),
-    position: integer("position").notNull().default(0), // « Ordre » dans Notion : place dans la section
+    position: integer("position").notNull().default(0), // « Ordre » dans Notion : place dans sa partie du module
     type: lessonTypeEnum("type").notNull().default("contenu"),
     status: contentStatusEnum("status").notNull().default("brouillon"),
     intention: text("intention").notNull().default(""),
@@ -776,13 +726,12 @@ export const courseLessons = pgTable(
     experiencePart: varchar("experience_part", { length: 16 }).notNull().default(""), // « Partie de l'expérience » : presentation, experience, prolonger
     content: jsonb("content").$type<PageContent>().notNull().default({}),
     issues: jsonb("issues").$type<string[]>().notNull().default([]),
-    legacyModuleId: integer("legacy_module_id").unique(), // l'ancien module repris sur cette leçon : garde les anciennes adresses valables
     notionEditedAt: timestamp("notion_edited_at", { withTimezone: true }),
     archivedAt: timestamp("archived_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
   },
-  (t) => ({ sectionIdx: index("course_lessons_section_idx").on(t.sectionId, t.position) })
+  (t) => ({ moduleIdx: index("course_lessons_module_idx").on(t.moduleId, t.position) })
 );
 
 export type CourseLesson = typeof courseLessons.$inferSelect;
@@ -794,15 +743,6 @@ export const courseHashtags = pgTable(
     hashtagId: integer("hashtag_id").notNull().references(() => hashtags.id, { onDelete: "cascade" }),
   },
   (t) => ({ pk: primaryKey({ columns: [t.courseId, t.hashtagId] }) })
-);
-
-export const courseSectionHashtags = pgTable(
-  "course_section_hashtags",
-  {
-    sectionId: integer("section_id").notNull().references(() => courseSections.id, { onDelete: "cascade" }),
-    hashtagId: integer("hashtag_id").notNull().references(() => hashtags.id, { onDelete: "cascade" }),
-  },
-  (t) => ({ pk: primaryKey({ columns: [t.sectionId, t.hashtagId] }), tagIdx: index("course_section_hashtags_tag_idx").on(t.hashtagId) })
 );
 
 export const courseLessonHashtags = pgTable(
@@ -860,20 +800,6 @@ export const courseEnrollments = pgTable(
   (t) => ({ uniq: uniqueIndex("course_enrollments_course_id_member_id_key").on(t.courseId, t.memberId), memberIdx: index("course_enrollments_member_idx").on(t.memberId) })
 );
 
-export const sectionProgress = pgTable(
-  "section_progress",
-  {
-    memberId: integer("member_id").notNull().references(() => members.id, { onDelete: "cascade" }),
-    sectionId: integer("section_id").notNull().references(() => courseSections.id, { onDelete: "cascade" }),
-    openedAt: timestamp("opened_at", { withTimezone: true }),
-    openedViaFullAccess: boolean("opened_via_full_access").notNull().default(false), // ouverte avant sa date : se referme si l'accès complet est retiré
-    completedAt: timestamp("completed_at", { withTimezone: true }),
-    challengeDoneAt: timestamp("challenge_done_at", { withTimezone: true }),
-    challengeNoteEnc: text("challenge_note_enc").notNull().default(""),
-  },
-  (t) => ({ pk: primaryKey({ columns: [t.memberId, t.sectionId] }), sectionIdx: index("section_progress_section_idx").on(t.sectionId) })
-);
-
 export const lessonProgress = pgTable(
   "lesson_progress",
   {
@@ -887,18 +813,14 @@ export const lessonProgress = pgTable(
   (t) => ({ pk: primaryKey({ columns: [t.memberId, t.lessonId] }), lessonIdx: index("lesson_progress_lesson_idx").on(t.lessonId) })
 );
 
-// Ancien modèle : plus lu que par la reprise de la progression, retiré ensuite.
+// La progression par brique (module) : commencée, puis vécue (« J'ai terminé cette expérience »)
 export const moduleProgress = pgTable(
   "module_progress",
   {
     memberId: integer("member_id").notNull().references(() => members.id, { onDelete: "cascade" }),
-    moduleId: integer("module_id").notNull().references(() => courseModules.id, { onDelete: "cascade" }),
+    moduleId: integer("module_id").notNull().references(() => methodModules.id, { onDelete: "cascade" }),
     openedAt: timestamp("opened_at", { withTimezone: true }),
-    openedViaFullAccess: boolean("opened_via_full_access").notNull().default(false), // ouvert avant sa date : se referme si l'accès complet est retiré
     completedAt: timestamp("completed_at", { withTimezone: true }),
-    challengeDoneAt: timestamp("challenge_done_at", { withTimezone: true }),
-    challengeNoteEnc: text("challenge_note_enc").notNull().default(""),
-    memoryStatus: varchar("memory_status", { length: 12 }).notNull().default(""), // "" | en_attente | fait | echec
   },
   (t) => ({ pk: primaryKey({ columns: [t.memberId, t.moduleId] }), moduleIdx: index("module_progress_module_idx").on(t.moduleId) })
 );
@@ -910,10 +832,8 @@ export const journalEntries = pgTable(
     id: serial("id").primaryKey(),
     memberId: integer("member_id").notNull().references(() => members.id, { onDelete: "cascade" }),
     lessonId: integer("lesson_id").references(() => courseLessons.id, { onDelete: "set null" }),
-    moduleId: integer("module_id").references(() => courseModules.id, { onDelete: "set null" }), // ancien modèle
     courseTitle: varchar("course_title", { length: 200 }).notNull().default(""),
     lessonTitle: varchar("lesson_title", { length: 200 }).notNull().default(""),
-    moduleTitle: varchar("module_title", { length: 200 }).notNull().default(""), // ancien modèle
     questionId: varchar("question_id", { length: 64 }).notNull(), // identifiant du bloc Notion, ou « note » pour une réflexion libre
     questionText: text("question_text").notNull().default(""), // copie : la question peut changer dans Notion
     answerEnc: text("answer_enc").notNull(),
@@ -930,10 +850,8 @@ export const testResults = pgTable("test_results", {
   id: serial("id").primaryKey(),
   memberId: integer("member_id").notNull().references(() => members.id, { onDelete: "cascade" }),
   lessonId: integer("lesson_id").references(() => courseLessons.id, { onDelete: "set null" }),
-  moduleId: integer("module_id").references(() => courseModules.id, { onDelete: "set null" }), // ancien modèle
   courseTitle: varchar("course_title", { length: 200 }).notNull().default(""),
   lessonTitle: varchar("lesson_title", { length: 200 }).notNull().default(""),
-  moduleTitle: varchar("module_title", { length: 200 }).notNull().default(""), // ancien modèle
   testId: integer("test_id").references(() => tests.id, { onDelete: "set null" }), // un test de Mes ressources ; lessonTitle garde alors son titre
   resultEnc: text("result_enc").notNull(), // vide : le test a été passé, sans résultat renvoyé
   sharedAt: timestamp("shared_at", { withTimezone: true }),
@@ -1014,9 +932,8 @@ export const coachMemory = pgTable(
     source: varchar("source", { length: 20 }).notNull(), // exercice | reflexion | test | defi
     sourceLabel: varchar("source_label", { length: 240 }).notNull().default(""), // « Fondations · Faire le point »
     courseId: integer("course_id").references(() => courses.id, { onDelete: "set null" }),
-    sectionId: integer("section_id").references(() => courseSections.id, { onDelete: "set null" }),
     lessonId: integer("lesson_id").references(() => courseLessons.id, { onDelete: "set null" }),
-    moduleId: integer("module_id").references(() => courseModules.id, { onDelete: "set null" }), // ancien modèle
+    moduleId: integer("module_id").references(() => methodModules.id, { onDelete: "set null" }), // la brique
     origin: varchar("origin", { length: 60 }), // l'entrée dont vient ce souvenir : journal:12, test:3, defi:lecon:7, defi:section:2
     contentEnc: text("content_enc").notNull(),
     correctedAt: timestamp("corrected_at", { withTimezone: true }),
@@ -1054,9 +971,8 @@ export const memberActivity = pgTable(
     memberId: integer("member_id").notNull().references(() => members.id, { onDelete: "cascade" }),
     type: varchar("type", { length: 40 }).notNull(),
     courseId: integer("course_id"),
-    sectionId: integer("section_id"),
     lessonId: integer("lesson_id"),
-    moduleId: integer("module_id"), // ancien modèle
+    moduleId: integer("module_id"), // la brique
     label: text("label").notNull().default(""),
     createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
   },
@@ -1112,9 +1028,8 @@ export const emailSends = pgTable(
     kind: varchar("kind", { length: 12 }).notNull(), // manuel | auto | essai
     template: varchar("template", { length: 60 }).notNull().default(""),
     courseId: integer("course_id"),
-    sectionId: integer("section_id"),
     lessonId: integer("lesson_id"),
-    moduleId: integer("module_id"), // ancien modèle
+    moduleId: integer("module_id"), // la brique
     subject: text("subject").notNull().default(""),
     status: varchar("status", { length: 12 }).notNull(), // envoye | ignore | echec
     reason: varchar("reason", { length: 40 }).notNull().default(""),
@@ -1137,8 +1052,15 @@ export const methodModules = pgTable("method_modules", {
   notionPageId: varchar("notion_page_id", { length: 64 }).notNull().unique(),
   code: varchar("code", { length: 16 }).notNull().default(""),
   axis: varchar("axis", { length: 40 }).notNull().default(""), // Enracinement, Souveraineté, Expression
-  title: varchar("title", { length: 300 }).notNull().default(""),
+  title: varchar("title", { length: 300 }).notNull().default(""), // le nom du module, sans son code
   objective: text("objective").notNull().default(""),
+  // Ce que voit la personne sur sa brique (repris des anciennes sections)
+  displayName: varchar("display_name", { length: 300 }).notNull().default(""), // « Nom affiché »
+  intention: text("intention").notNull().default(""),
+  steps: text("steps").notNull().default(""), // « Ce que vous allez vivre », une étape par ligne
+  takeaway: text("takeaway").notNull().default(""), // « Vous repartez avec »
+  minutes: integer("minutes"), // « Durée (min) »
+  problems: jsonb("problems").$type<string[]>().notNull().default([]), // « Problématiques »
   notionEditedAt: timestamp("notion_edited_at", { withTimezone: true }),
   archivedAt: timestamp("archived_at", { withTimezone: true }),
   updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
@@ -1154,7 +1076,6 @@ export const coachingOffers = pgTable("coaching_offers", {
   presenceAccess: boolean("presence_access").notNull().default(false),
   courseNotionIds: jsonb("course_notion_ids").$type<string[]>().notNull().default([]), // « Formations Présence » : ouvertes à tout inscrit de l'offre
   experienceOpening: varchar("experience_opening", { length: 16 }).notNull().default(""), // « Ouverture des expériences » : seance, precedente
-  moduleNotionIds: jsonb("module_notion_ids").$type<string[]>().notNull().default([]), // « Modules du parcours » : le parcours type
   archivedAt: timestamp("archived_at", { withTimezone: true }),
   updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
 });
@@ -1175,7 +1096,6 @@ export const coachingEngagements = pgTable(
     startsOn: date("starts_on", { mode: "string" }),
     plannedEndOn: date("planned_end_on", { mode: "string" }),
     sessionsPlanned: integer("sessions_planned"),
-    extraCourseNotionIds: jsonb("extra_course_notion_ids").$type<string[]>().notNull().default([]), // « Formations Présence en plus »
     moduleNotionIds: jsonb("module_notion_ids").$type<string[]>().notNull().default([]), // « Modules du parcours » : le parcours de la personne, dans l'ordre
     modulesPrefilledAt: timestamp("modules_prefilled_at", { withTimezone: true }), // modules recopiés de l'offre (une seule fois), ou déjà remplis dans Notion
     accessEndsAt: timestamp("access_ends_at", { withTimezone: true }),

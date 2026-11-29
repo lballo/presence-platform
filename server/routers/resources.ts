@@ -8,7 +8,7 @@ import { logActivity } from "../lib/activity";
 import { testMemory } from "../lib/coach";
 import { consentNeeded, memoryOrigin, memorySettings, remember } from "../lib/coachMemory";
 import { memberBlocks } from "../lib/courseBlocks";
-import { memberCourses } from "../lib/courseState";
+import { memberPaths } from "../lib/experiencePath";
 import { open, seal } from "../lib/privateBox";
 import { isStressTheme, latestResultByTheme, outcomeTitle, parseOutcome, publishedCatalog, testOpens } from "../lib/testCatalog";
 import { hostedSrc } from "../lib/testHost";
@@ -63,10 +63,10 @@ export const resourcesRouter = createRouter({
   test: resourceProc.input(z.object({ id: z.number().int() })).query(async ({ ctx, input }) => {
     const db = getDb();
     const { test, themes, linked: allThemes } = await visibleTest(input.id);
-    const [history, links, courses] = await Promise.all([
+    const [history, links, paths] = await Promise.all([
       db.select().from(testResults).where(and(eq(testResults.memberId, ctx.memberId), eq(testResults.testId, test.id))).orderBy(desc(testResults.passedAt), desc(testResults.id)),
       db.select({ lessonId: testLessonLinks.lessonId }).from(testLessonLinks).where(eq(testLessonLinks.testId, test.id)),
-      memberCourses(ctx.member),
+      memberPaths(ctx.member),
     ]);
     const linked = new Set(links.map((l) => l.lessonId));
     return {
@@ -77,10 +77,11 @@ export const resourcesRouter = createRouter({
       frame: test.htmlPath ? { kind: "hosted" as const, src: hostedSrc(test.id, ctx.memberId) } : { kind: "link" as const, url: test.linkUrl },
       sendsResult: test.htmlPath ? test.htmlHasResultBlock : test.savesResult,
       history: history.map((h) => ({ id: h.id, passedAt: h.passedAt, sharedAt: h.sharedAt, result: h.resultEnc ? parseOutcome(open(ctx.memberId, h.resultEnc)) : null })),
-      lessons: courses.flatMap((c) => c.lessons.filter((l) => linked.has(l.id)).map((l) => ({
-        id: l.id, title: l.title, courseTitle: c.course.title, open: l.open && !!c.enrollment, opensAt: l.opensAt,
-        href: l.open && c.enrollment ? `/parcours/${c.course.id}/lecon/${l.id}` : `/parcours/${c.course.id}`,
-      }))),
+      // Les expériences liées à ce test, dans les briques de mon parcours
+      lessons: paths.flatMap((p) => [...p.bricks, ...p.kept].flatMap((b) => [...b.parts.presentation, ...b.parts.experience, ...b.parts.prolonger].filter((l) => linked.has(l.id)).map((l) => ({
+        id: l.id, title: l.title, courseTitle: b.name, open: b.open, opensAt: b.opensOn,
+        href: b.open ? `/parcours/briques/${b.moduleId}/${l.id}` : "/parcours/formations",
+      })))),
     };
   }),
 

@@ -1,8 +1,8 @@
 import { and, desc, eq, isNotNull, isNull, sql } from "drizzle-orm";
 import { getDb } from "../queries/connection";
-import { coachMemory, coachSettings, courseLessons, courseSections, journalEntries, lessonProgress, sectionProgress, testResults, testThemeLinks, testThemes, type Member } from "../../db/schema";
+import { coachMemory, coachSettings, courseLessons, journalEntries, lessonProgress, methodModules, testResults, testThemeLinks, testThemes, type Member } from "../../db/schema";
 import { answerMemory, challengeMemory, testMemory, type MemorySource } from "./coach";
-import { memberCourses } from "./courseState";
+import { memberPaths } from "./experiencePath";
 import { open, privateBoxReady, seal } from "./privateBox";
 
 /** La mention à laquelle le membre répond : sa version est gardée avec son accord. Une nouvelle version redemande l'accord. */
@@ -33,14 +33,13 @@ export const memoryOrigin = {
   answer: (entryId: number) => `journal:${entryId}`,
   test: (resultId: number) => `test:${resultId}`,
   lessonChallenge: (lessonId: number) => `defi:lecon:${lessonId}`,
-  sectionChallenge: (sectionId: number) => `defi:section:${sectionId}`,
 };
 
-export const memoryLabel = (sectionTitle: string | null | undefined, lessonTitle: string | null | undefined) => [sectionTitle, lessonTitle].filter(Boolean).join(" · ").slice(0, 240);
+export const memoryLabel = (brick: string | null | undefined, lessonTitle: string | null | undefined) => [brick, lessonTitle].filter(Boolean).join(" · ").slice(0, 240);
 
-type Item = { origin: string; source: MemorySource; sourceLabel: string; courseId?: number | null; sectionId?: number | null; lessonId?: number | null; text: string };
+type Item = { origin: string; source: MemorySource; sourceLabel: string; courseId?: number | null; moduleId?: number | null; lessonId?: number | null; text: string };
 
-const toRow = (memberId: number, i: Item) => ({ memberId, origin: i.origin, source: i.source, sourceLabel: i.sourceLabel, courseId: i.courseId ?? null, sectionId: i.sectionId ?? null, lessonId: i.lessonId ?? null, contentEnc: seal(memberId, i.text) });
+const toRow = (memberId: number, i: Item) => ({ memberId, origin: i.origin, source: i.source, sourceLabel: i.sourceLabel, courseId: i.courseId ?? null, moduleId: i.moduleId ?? null, lessonId: i.lessonId ?? null, contentEnc: seal(memberId, i.text) });
 
 /**
  * Une entrée du membre entre dans la mémoire dès qu'elle est enregistrée, si l'accord est donné et que la mémoire n'est pas en pause.
@@ -51,7 +50,7 @@ export async function remember(memberId: number, item: Item) {
   const row = toRow(memberId, item);
   await getDb().insert(coachMemory).values(row).onConflictDoUpdate({
     target: [coachMemory.memberId, coachMemory.origin],
-    set: { contentEnc: row.contentEnc, sourceLabel: row.sourceLabel, courseId: row.courseId, sectionId: row.sectionId, lessonId: row.lessonId },
+    set: { contentEnc: row.contentEnc, sourceLabel: row.sourceLabel, courseId: row.courseId, moduleId: row.moduleId, lessonId: row.lessonId },
     setWhere: sql`${coachMemory.correctedAt} is null and ${coachMemory.erasedAt} is null`,
   });
 }
@@ -65,28 +64,26 @@ export async function forget(memberId: number, origin: string) {
 export async function rememberEverything(memberId: number) {
   if (!privateBoxReady() || !memoryActive(await memorySettings(memberId))) return 0;
   const db = getDb();
-  const lessonSection = { lessonId: courseLessons.id, sectionId: courseSections.id, sectionTitle: courseSections.title, courseId: courseSections.courseId };
-  const [entries, tests, lessonChallenges, sectionChallenges] = await Promise.all([
-    db.select({ e: journalEntries, ...lessonSection }).from(journalEntries).leftJoin(courseLessons, eq(courseLessons.id, journalEntries.lessonId)).leftJoin(courseSections, eq(courseSections.id, courseLessons.sectionId)).where(eq(journalEntries.memberId, memberId)),
-    db.select({ t: testResults, ...lessonSection }).from(testResults).leftJoin(courseLessons, eq(courseLessons.id, testResults.lessonId)).leftJoin(courseSections, eq(courseSections.id, courseLessons.sectionId)).where(eq(testResults.memberId, memberId)),
-    db.select({ p: lessonProgress, title: courseLessons.title, sectionId: courseSections.id, sectionTitle: courseSections.title, courseId: courseSections.courseId }).from(lessonProgress).innerJoin(courseLessons, eq(courseLessons.id, lessonProgress.lessonId)).innerJoin(courseSections, eq(courseSections.id, courseLessons.sectionId)).where(and(eq(lessonProgress.memberId, memberId), isNotNull(lessonProgress.challengeDoneAt))),
-    db.select({ p: sectionProgress, title: courseSections.title, courseId: courseSections.courseId }).from(sectionProgress).innerJoin(courseSections, eq(courseSections.id, sectionProgress.sectionId)).where(and(eq(sectionProgress.memberId, memberId), isNotNull(sectionProgress.challengeDoneAt))),
+  const lessonBrick = { lessonId: courseLessons.id, moduleId: methodModules.id, brick: sql<string>`coalesce(nullif(${methodModules.displayName}, ''), ${methodModules.title})` };
+  const [entries, tests, lessonChallenges] = await Promise.all([
+    db.select({ e: journalEntries, ...lessonBrick }).from(journalEntries).leftJoin(courseLessons, eq(courseLessons.id, journalEntries.lessonId)).leftJoin(methodModules, eq(methodModules.id, courseLessons.moduleId)).where(eq(journalEntries.memberId, memberId)),
+    db.select({ t: testResults, ...lessonBrick }).from(testResults).leftJoin(courseLessons, eq(courseLessons.id, testResults.lessonId)).leftJoin(methodModules, eq(methodModules.id, courseLessons.moduleId)).where(eq(testResults.memberId, memberId)),
+    db.select({ p: lessonProgress, title: courseLessons.title, moduleId: methodModules.id, brick: lessonBrick.brick }).from(lessonProgress).innerJoin(courseLessons, eq(courseLessons.id, lessonProgress.lessonId)).leftJoin(methodModules, eq(methodModules.id, courseLessons.moduleId)).where(and(eq(lessonProgress.memberId, memberId), isNotNull(lessonProgress.challengeDoneAt))),
   ]);
   const themeRows = tests.some(({ t }) => t.testId) ? await db.select({ testId: testThemeLinks.testId, name: testThemes.name }).from(testThemeLinks).innerJoin(testThemes, eq(testThemes.id, testThemeLinks.themeId)) : [];
   const note = (enc: string) => (enc ? (open(memberId, enc) ?? "") : "");
   const items: Item[] = [
-    ...entries.flatMap(({ e, lessonId, sectionId, sectionTitle, courseId }): Item[] => {
+    ...entries.flatMap(({ e, lessonId, moduleId, brick }): Item[] => {
       const text = open(memberId, e.answerEnc);
-      return text ? [{ origin: memoryOrigin.answer(e.id), source: e.questionText ? "exercice" : "reflexion", sourceLabel: memoryLabel(sectionTitle, e.lessonTitle), courseId, sectionId, lessonId, text: answerMemory(e.questionText, text) }] : [];
+      return text ? [{ origin: memoryOrigin.answer(e.id), source: e.questionText ? "exercice" : "reflexion", sourceLabel: memoryLabel(brick, e.lessonTitle), moduleId, lessonId, text: answerMemory(e.questionText, text) }] : [];
     }),
-    ...tests.flatMap(({ t, lessonId, sectionId, sectionTitle, courseId }): Item[] => {
+    ...tests.flatMap(({ t, lessonId, moduleId, brick }): Item[] => {
       const raw = t.resultEnc ? open(memberId, t.resultEnc) : null;
       if (!raw) return [];
       if (t.testId) return [{ origin: memoryOrigin.test(t.id), source: "test", sourceLabel: `Test · ${t.lessonTitle}`.slice(0, 240), text: testMemory(raw, t.lessonTitle, themeRows.filter((x) => x.testId === t.testId).map((x) => x.name)) }];
-      return [{ origin: memoryOrigin.test(t.id), source: "test", sourceLabel: memoryLabel(sectionTitle, t.lessonTitle), courseId, sectionId, lessonId, text: testMemory(raw) }];
+      return [{ origin: memoryOrigin.test(t.id), source: "test", sourceLabel: memoryLabel(brick, t.lessonTitle), moduleId, lessonId, text: testMemory(raw) }];
     }),
-    ...lessonChallenges.map(({ p, title, sectionId, sectionTitle, courseId }): Item => ({ origin: memoryOrigin.lessonChallenge(p.lessonId), source: "defi", sourceLabel: memoryLabel(sectionTitle, title), courseId, sectionId, lessonId: p.lessonId, text: challengeMemory(title, note(p.challengeNoteEnc)) })),
-    ...sectionChallenges.map(({ p, title, courseId }): Item => ({ origin: memoryOrigin.sectionChallenge(p.sectionId), source: "defi", sourceLabel: memoryLabel(title, ""), courseId, sectionId: p.sectionId, text: challengeMemory(title, note(p.challengeNoteEnc)) })),
+    ...lessonChallenges.map(({ p, title, moduleId, brick }): Item => ({ origin: memoryOrigin.lessonChallenge(p.lessonId), source: "defi", sourceLabel: memoryLabel(brick, title), moduleId, lessonId: p.lessonId, text: challengeMemory(title, note(p.challengeNoteEnc)) })),
   ];
   if (!items.length) return 0;
   const made = await db.insert(coachMemory).values(items.map((i) => toRow(memberId, i))).onConflictDoNothing().returning({ id: coachMemory.id });
@@ -97,7 +94,7 @@ const MAX_ITEMS = 60;
 const MAX_ITEM_CHARS = 1500; // une très longue réponse ne doit pas occuper toute la place de la conversation
 
 /** Ce que le coach sait du parcours : seulement si le membre l'a accepté et n'a pas mis la mémoire en pause. */
-export async function coachContext(member: Pick<Member, "id" | "accessType">): Promise<{ active: boolean; text: string }> {
+export async function coachContext(member: Pick<Member, "id" | "accessType" | "role">): Promise<{ active: boolean; text: string }> {
   const db = getDb();
   const settings = await memorySettings(member.id);
   if (!memoryActive(settings)) return { active: false, text: "" };
@@ -106,10 +103,10 @@ export async function coachContext(member: Pick<Member, "id" | "accessType">): P
     const text = open(member.id, i.contentEnc);
     return text ? [`- ${i.createdAt.toLocaleDateString("fr-FR", { timeZone: "Europe/Paris" })}, ${i.sourceLabel} : ${text.length > MAX_ITEM_CHARS ? `${text.slice(0, MAX_ITEM_CHARS)}…` : text}`] : [];
   });
-  const paths = (await memberCourses(member)).filter((c) => c.enrollment).map((c) => {
-    const done = c.lessons.filter((l) => l.done).map((l) => l.title);
-    const current = c.next?.open ? ` Leçon en cours : ${c.next.title} (section « ${c.next.sectionTitle} »).` : "";
-    return `- « ${c.course.title} », commencée le ${c.enrollment!.startedAt.toLocaleDateString("fr-FR", { timeZone: "Europe/Paris" })}. Leçons terminées : ${done.join(" ; ") || "aucune pour l’instant"}.${current}`;
+  const paths = (await memberPaths(member)).filter((p) => p.started).map((p) => {
+    const lived = p.bricks.filter((b) => b.state === "vecue").map((b) => b.name);
+    const current = p.current ? ` Brique en cours : « ${p.current.name} ».` : "";
+    return `- « ${p.title} » (${p.kind === "coaching" ? "son accompagnement" : "parcours du réseau"}). Briques vécues : ${lived.join(" ; ") || "aucune pour l’instant"}.${current}`;
   });
   if (!lines.length && !paths.length) return { active: true, text: "" };
   return { active: true, text: [paths.length ? `Son parcours :\n${paths.join("\n")}` : "", lines.length ? `Ce que tu as retenu, du plus ancien au plus récent :\n${lines.join("\n")}` : ""].filter(Boolean).join("\n\n") };

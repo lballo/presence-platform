@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cleanInline, courseContentFromBlocks, htmlToRichText, lessonContentFromBlocks, lessonIssues, themeIntroFromBlocks, sectionContentFromBlocks, sectionIssues, normalizeTag, labelFromTag, richTextToHtml, richTextToPlain, sameBlock, toCourseBlock, toNotionBlock } from "./notionBlocks";
+import { cleanInline, courseContentFromBlocks, htmlToRichText, lessonContentFromBlocks, lessonIssues, themeIntroFromBlocks, normalizeTag, labelFromTag, richTextToHtml, richTextToPlain, sameBlock, toCourseBlock, toNotionBlock } from "./notionBlocks";
 import { memberBlocks, plainOf } from "./courseBlocks";
 import type { NotionBlock, RichText } from "./notion";
 
@@ -113,13 +113,13 @@ describe("découpage d'une page de leçon", () => {
   });
   it("le type de la leçon déclenche une alerte quand il manque ce qu'il annonce", () => {
     const empty = lessonContentFromBlocks([text("heading_2", "Intention"), text("heading_2", "Contenu"), text("heading_2", "Exercice"), text("heading_2", "Défi dans le réseau"), text("heading_2", "Pour aller plus loin")]);
-    const alert = (type: "contenu" | "video" | "exercice" | "test" | "defi") => lessonIssues(empty, { ...props, type, intention: "" }).filter((i) => i.startsWith("Leçon de type"));
+    const alert = (type: "contenu" | "video" | "exercice" | "test" | "defi") => lessonIssues(empty, { ...props, type, intention: "" }).filter((i) => i.startsWith("Expérience de type"));
     expect(alert("video")[0]).toContain("aucun lien de vidéo");
     expect(alert("test")[0]).toContain("aucun test intégré");
     expect(alert("exercice")[0]).toContain("aucune question");
     expect(alert("defi")[0]).toContain("Défi est vide");
     expect(alert("contenu")).toEqual([]); // retirer le bloc Contenu est permis
-    expect(lessonIssues(empty, { ...props, type: "video", intention: "", videoUrl: "https://exemple.org/v" }).filter((i) => i.startsWith("Leçon de type"))).toEqual([]);
+    expect(lessonIssues(empty, { ...props, type: "video", intention: "", videoUrl: "https://exemple.org/v" }).filter((i) => i.startsWith("Expérience de type"))).toEqual([]);
   });
   it("un titre inconnu reste du contenu de la rubrique en cours", () => {
     const c = lessonContentFromBlocks([text("heading_2", "Contenu"), text("heading_2", "Une partie à moi"), text("paragraph", "Texte")]);
@@ -128,30 +128,6 @@ describe("découpage d'une page de leçon", () => {
   it("garde ce qui précède le premier titre sans l'afficher", () => {
     const c = lessonContentFromBlocks([text("paragraph", "Note de travail"), text("heading_2", "Intention")]);
     expect(c.before).toHaveLength(1);
-  });
-});
-
-describe("découpage d'une page de section", () => {
-  const page = [
-    text("heading_2", "Intention"), text("paragraph", "À écrire"),
-    text("heading_2", "Objectifs"), text("bulleted_list_item", "À écrire"),
-    text("heading_2", "Leçons"), text("bulleted_list_item", "Faire le point sur son leadership"), text("bulleted_list_item", "S'ancrer dans ses valeurs"),
-  ];
-  const content = sectionContentFromBlocks(page);
-  it("reconnaît ses rubriques et met la liste des leçons à part", () => {
-    expect(Object.keys(content.headings!)).toEqual(["intention", "objectifs", "lecons"]);
-    expect(content.rubrics!.lecons).toHaveLength(2);
-    expect(content.rubrics!.objectifs).toHaveLength(1);
-  });
-  it("le défi est facultatif : son absence n'est pas signalée", () => {
-    expect(sectionIssues(content, { intention: "" }).some((i) => i.includes("Défi"))).toBe(false);
-  });
-  it("ne signale jamais la liste des leçons, tenue par l'application", () => {
-    expect(sectionIssues(sectionContentFromBlocks([text("heading_2", "Intention"), text("heading_2", "Objectifs")]), { intention: "" }).some((i) => i.includes("Leçons"))).toBe(false);
-  });
-  it("lit le défi quand la rubrique existe", () => {
-    const c = sectionContentFromBlocks([...page, text("heading_2", "Défi dans le réseau"), text("paragraph", "Proposez un café.")]);
-    expect(memberBlocks(c.rubrics!.defi!)).toHaveLength(1);
   });
 });
 

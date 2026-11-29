@@ -4,20 +4,21 @@ import { TRPCError } from "@trpc/server";
 import { createRouter, procFor } from "../middleware";
 import { getDb } from "../queries/connection";
 import {
-  coachMemory, courseAssignments, courseEnrollments, courseHashtags, courseLessonHashtags, courseLessons, courseSectionHashtags, courseSections, courses, emailSends, hashtags, journalEntries, lessonProgress, memberActivity, memberTagLinks, memberTags,
-  members, testResults, testThemeLinks, testThemes, tests, workflows, type Course, type CourseLesson, type CourseSection, type Member,
+  coachMemory, courseAssignments, courseEnrollments, courseHashtags, courseLessonHashtags, courseLessons, courses, emailSends, hashtags, journalEntries, lessonProgress, memberActivity, memberTagLinks, memberTags,
+  members, methodModules, testResults, testThemeLinks, testThemes, tests, workflows, type Course, type CourseLesson, type Member, type MethodModule,
 } from "../../db/schema";
 import { ACTIVITY_LABEL, logActivity } from "../lib/activity";
 import { logAdmin } from "../lib/adminLog";
-import { testUrlProblem } from "../lib/courseAccess";
-import { LESSON_RUBRICS, LESSON_TYPES, SECTION_RUBRICS, type CourseBlock, type PageContent, type Rubric, type Rubrics } from "../lib/courseBlocks";
+import { notionKey, testUrlProblem } from "../lib/courseAccess";
+import { LESSON_RUBRICS, LESSON_TYPES, type CourseBlock, type PageContent, type Rubric, type Rubrics } from "../lib/courseBlocks";
+import { brickName, brickOrder, PARTS } from "../lib/experiencePath";
 import { lessonView } from "../lib/courseState";
 import { EMAIL_CATEGORIES, emailReady, fillTemplate, memberPreferences } from "../lib/email";
 import { env } from "../lib/env";
 import { appendBlocks, getPage, listTemplates, notionReady, updatePage } from "../lib/notion";
 import { cleanInline, heading2 } from "../lib/notionBlocks";
-import { lastSync, refreshCourse, refreshLesson, refreshSection, syncAll, syncCoursePage, syncLessonPage, syncRunning, syncSectionPage } from "../lib/notionSync";
-import { asTrpcError, assertNotionReady, assertUnchanged, COURSE_STATUS, courseProperties, createCoursePage, createLessonPage, createSectionPage, LESSON_STATUS, lessonProperties, sectionProperties, writeLessonList, writeList, writeRubrics } from "../lib/notionWrite";
+import { lastSync, refreshCourse, refreshLesson, refreshModule, syncAll, syncCoursePage, syncLessonPage, syncModulePage, syncRunning } from "../lib/notionSync";
+import { asTrpcError, assertNotionReady, assertUnchanged, COURSE_STATUS, courseProperties, createCoursePage, createLessonPage, createModulePage, LESSON_STATUS, lessonProperties, moduleProperties, PART_LABEL, writeList, writeRubrics, type PartKey } from "../lib/notionWrite";
 import { notify } from "../lib/notify";
 import { open, privateBoxReady } from "../lib/privateBox";
 import { reminderPlan, sendCourseReminder, sendMemberEmail, SKIP_LABEL } from "../lib/reminders";
@@ -87,12 +88,12 @@ const cleanList = (inputs: BlockInput[], oldList: CourseBlock[]) => {
 
 const blockList = z.array(blockInput).max(300);
 const lessonRubrics = z.object({ intention: blockList, contenu: blockList, exercice: blockList, defi: blockList, plusLoin: blockList });
-const sectionRubrics = z.object({ intention: blockList, objectifs: blockList, defi: blockList });
+const partSchema = z.enum(["presentation", "experience", "prolonger", ""]);
 
 /** Nettoie les rubriques reçues de l'éditeur, en repartant de ce que la page contient. */
 function cleanRubrics(input: Partial<Record<keyof Rubrics, BlockInput[]>>, old: PageContent, rubrics: readonly Rubric[]): Rubrics {
   const out: Rubrics = {};
-  for (const { key } of rubrics) if (key !== "lecons") out[key] = cleanList(input[key] ?? [], old.rubrics?.[key] ?? []);
+  for (const { key } of rubrics) out[key] = cleanList(input[key] ?? [], old.rubrics?.[key] ?? []);
   return out;
 }
 
@@ -120,33 +121,35 @@ async function requireCourse(id: number): Promise<Course> {
   return c;
 }
 
-async function requireSection(id: number): Promise<CourseSection> {
-  const [x] = await getDb().select().from(courseSections).where(eq(courseSections.id, id)).limit(1);
-  if (!x) throw new TRPCError({ code: "NOT_FOUND", message: "Section introuvable." });
-  return x;
+async function requireModule(id: number): Promise<MethodModule> {
+  const [m] = await getDb().select().from(methodModules).where(eq(methodModules.id, id)).limit(1);
+  if (!m) throw new TRPCError({ code: "NOT_FOUND", message: "Module introuvable." });
+  return m;
 }
 
 async function requireLesson(id: number): Promise<CourseLesson> {
   const [l] = await getDb().select().from(courseLessons).where(eq(courseLessons.id, id)).limit(1);
-  if (!l) throw new TRPCError({ code: "NOT_FOUND", message: "Leçon introuvable." });
+  if (!l) throw new TRPCError({ code: "NOT_FOUND", message: "Expérience introuvable." });
   return l;
 }
 
-/** Les sections d'une formation et leurs leçons, retirées exceptées. */
+/** Les modules d'une formation, dans l'ordre, et leurs expériences (retirées exceptées). */
 async function outline(courseId: number) {
   const db = getDb();
-  const sections = await db.select().from(courseSections).where(and(eq(courseSections.courseId, courseId), isNull(courseSections.archivedAt))).orderBy(asc(courseSections.position), asc(courseSections.id));
-  const lessons = sections.length ? await db.select().from(courseLessons).where(and(inArray(courseLessons.sectionId, sections.map((x) => x.id)), isNull(courseLessons.archivedAt))).orderBy(asc(courseLessons.position), asc(courseLessons.id)) : [];
-  return { sections, lessons };
+  const course = await requireCourse(courseId);
+  const all = await db.select().from(methodModules).where(isNull(methodModules.archivedAt));
+  const modules = course.moduleNotionIds.map((id) => all.find((m) => notionKey(m.notionPageId) === notionKey(id))).filter((m): m is MethodModule => !!m);
+  const lessons = modules.length ? await db.select().from(courseLessons).where(and(inArray(courseLessons.moduleId, modules.map((m) => m.id)), isNull(courseLessons.archivedAt))).orderBy(asc(courseLessons.position), asc(courseLessons.id)) : [];
+  return { modules, lessons };
 }
 
-/** Membres par section et par leçon, et leçons où l'on décroche. Uniquement des nombres, jamais qui a écrit quoi. */
+/** Membres par brique et par expérience, et expériences où l'on décroche. Uniquement des nombres, jamais qui a écrit quoi. */
 async function courseStats(courseId: number) {
   const db = getDb();
-  const [{ sections, lessons }, enrollments] = await Promise.all([outline(courseId), db.select().from(courseEnrollments).where(eq(courseEnrollments.courseId, courseId))]);
+  const [{ modules, lessons }, enrollments] = await Promise.all([outline(courseId), db.select().from(courseEnrollments).where(eq(courseEnrollments.courseId, courseId))]);
   const progress = lessons.length ? await db.select().from(lessonProgress).where(inArray(lessonProgress.lessonId, lessons.map((l) => l.id))) : [];
-  const shownSections = sections.map((x) => ({ ...x, lessons: lessons.filter((l) => l.sectionId === x.id && l.status === "publie") })).filter((x) => x.lessons.length);
-  const published = shownSections.flatMap((x) => x.lessons);
+  const shown = modules.map((m) => ({ ...m, lessons: brickOrder(lessons.filter((l) => l.moduleId === m.id && l.status === "publie")) })).filter((m) => m.lessons.length);
+  const published = shown.flatMap((m) => m.lessons);
   const did = (memberId: number, lessonId: number) => progress.some((p) => p.memberId === memberId && p.lessonId === lessonId && p.completedAt);
   const now = Date.now();
   const stuck = new Map<number, number>();
@@ -160,12 +163,12 @@ async function courseStats(courseId: number) {
     finished: enrollments.filter((e) => e.finishedAt).length,
     fullAccess: enrollments.filter((e) => e.fullAccessAt).length,
     inactive: enrollments.filter((e) => !e.finishedAt && now - e.lastActivityAt.getTime() >= 14 * DAY).length,
-    sections: shownSections.map((x) => ({
-      id: x.id, title: x.title, position: x.position,
-      opened: enrollments.filter((e) => x.lessons.some((l) => progress.some((p) => p.memberId === e.memberId && p.lessonId === l.id && p.openedAt))).length,
-      completed: enrollments.filter((e) => x.lessons.every((l) => did(e.memberId, l.id))).length,
-      stuck: x.lessons.reduce((n, l) => n + (stuck.get(l.id) ?? 0), 0),
-      lessons: x.lessons.map((l) => {
+    modules: shown.map((m, i) => ({
+      id: m.id, title: brickName(m), position: i + 1,
+      opened: enrollments.filter((e) => m.lessons.some((l) => progress.some((p) => p.memberId === e.memberId && p.lessonId === l.id && p.openedAt))).length,
+      completed: enrollments.filter((e) => m.lessons.every((l) => did(e.memberId, l.id))).length,
+      stuck: m.lessons.reduce((n, l) => n + (stuck.get(l.id) ?? 0), 0),
+      lessons: m.lessons.map((l) => {
         const rows = progress.filter((p) => p.lessonId === l.id);
         return { id: l.id, title: l.title, position: l.position, opened: rows.filter((r) => r.openedAt).length, completed: rows.filter((r) => r.completedAt).length, stuck: stuck.get(l.id) ?? 0 };
       }),
@@ -173,20 +176,7 @@ async function courseStats(courseId: number) {
   };
 }
 
-const lessonSummary = (l: CourseLesson) => ({ id: l.id, sectionId: l.sectionId, title: l.title, position: l.position, type: l.type, status: l.status, intention: l.intention, durationMin: l.durationMin, hasTest: !!l.testUrl, hasVideo: !!l.videoUrl, issues: l.issues, updatedAt: l.updatedAt });
-
-/** La liste « Leçons » d'une page de section suit ses leçons. Un échec ici n'annule pas ce qui vient d'être enregistré. */
-async function refreshLessonList(sectionId: number) {
-  const db = getDb();
-  const section = await requireSection(sectionId);
-  if (section.archivedAt) return;
-  const lessons = await db.select({ title: courseLessons.title }).from(courseLessons).where(and(eq(courseLessons.sectionId, sectionId), isNull(courseLessons.archivedAt))).orderBy(asc(courseLessons.position), asc(courseLessons.id));
-  try {
-    if (await writeLessonList(section.notionPageId, section.content, lessons.map((l) => l.title))) await refreshSection(section);
-  } catch (e) {
-    console.error("Liste des leçons :", e instanceof Error ? e.message : "erreur");
-  }
-}
+const lessonSummary = (l: CourseLesson) => ({ id: l.id, moduleId: l.moduleId, part: l.experiencePart, title: l.title, position: l.position, type: l.type, status: l.status, intention: l.intention, durationMin: l.durationMin, hasTest: !!l.testUrl, hasVideo: !!l.videoUrl, issues: l.issues, updatedAt: l.updatedAt });
 
 async function tagNames(ids: number[]): Promise<string[]> {
   if (!ids.length) return [];
@@ -235,7 +225,7 @@ async function setFullAccess(actor: Parameters<typeof logAdmin>[0], courseId: nu
   if (!m || m.deletedAt) throw new TRPCError({ code: "NOT_FOUND", message: "Membre introuvable." });
   if (on) {
     await db.insert(courseEnrollments).values({ courseId, memberId, fullAccessAt: new Date(), fullAccessBy: actor.id }).onConflictDoUpdate({ target: [courseEnrollments.courseId, courseEnrollments.memberId], set: { fullAccessAt: new Date(), fullAccessBy: actor.id } });
-    await notify([memberId], { title: `Toutes les sections de « ${course.title} » sont ouvertes pour vous`, href: `/parcours/${courseId}` }, "formations");
+    await notify([memberId], { title: `Toutes les briques de « ${course.title} » sont ouvertes pour vous`, href: "/parcours/formations" }, "formations");
   } else {
     await db.update(courseEnrollments).set({ fullAccessAt: null, fullAccessBy: null }).where(and(eq(courseEnrollments.courseId, courseId), eq(courseEnrollments.memberId, memberId)));
   }
@@ -306,20 +296,20 @@ export const buildRouter = createRouter({
 
   courses: buildProc.query(async () => {
     const db = getDb();
-    const [rows, sections, lessons, counts] = await Promise.all([
+    const [rows, modules, lessons, counts] = await Promise.all([
       db.select().from(courses).where(isNull(courses.archivedAt)).orderBy(asc(courses.position), asc(courses.title)),
-      db.select({ id: courseSections.id, courseId: courseSections.courseId, issues: courseSections.issues }).from(courseSections).where(isNull(courseSections.archivedAt)).orderBy(asc(courseSections.position)),
-      db.select({ id: courseLessons.id, sectionId: courseLessons.sectionId, status: courseLessons.status, issues: courseLessons.issues, durationMin: courseLessons.durationMin }).from(courseLessons).where(isNull(courseLessons.archivedAt)).orderBy(asc(courseLessons.position)),
+      db.select({ id: methodModules.id, notionPageId: methodModules.notionPageId }).from(methodModules).where(isNull(methodModules.archivedAt)),
+      db.select({ id: courseLessons.id, moduleId: courseLessons.moduleId, status: courseLessons.status, issues: courseLessons.issues, durationMin: courseLessons.durationMin, part: courseLessons.experiencePart, position: courseLessons.position }).from(courseLessons).where(isNull(courseLessons.archivedAt)),
       db.select({ courseId: courseEnrollments.courseId, n: sql<number>`count(*)::int` }).from(courseEnrollments).groupBy(courseEnrollments.courseId),
     ]);
     return rows.map((c) => {
-      const ownSections = sections.filter((x) => x.courseId === c.id);
-      const ownLessons = ownSections.flatMap((x) => lessons.filter((l) => l.sectionId === x.id));
+      const own = c.moduleNotionIds.map((id) => modules.find((m) => notionKey(m.notionPageId) === notionKey(id))).filter((m) => !!m);
+      const ownLessons = own.flatMap((m) => brickOrder(lessons.filter((l) => l.moduleId === m.id).map((l) => ({ ...l, experiencePart: l.part }))));
       return {
         id: c.id, title: c.title, tagline: c.tagline, emoji: c.emoji, coverUrl: c.coverUrl, public: c.public, rhythm: c.rhythm, status: c.status, position: c.position,
-        sectionCount: ownSections.length, lessonCount: ownLessons.length, publishedCount: ownLessons.filter((l) => l.status === "publie").length, participants: counts.find((x) => x.courseId === c.id)?.n ?? 0,
-        totalMin: ownLessons.reduce((n, l) => n + (l.durationMin ?? 0), 0), firstLessonId: ownLessons[0]?.id ?? null,
-        issueCount: c.issues.length + ownSections.reduce((n, x) => n + x.issues.length, 0) + ownLessons.reduce((n, l) => n + l.issues.length, 0),
+        moduleCount: own.length, lessonCount: ownLessons.length, publishedCount: ownLessons.filter((l) => l.status === "publie").length, participants: counts.find((x) => x.courseId === c.id)?.n ?? 0,
+        totalMin: ownLessons.reduce((n, l) => n + (l.durationMin ?? 0), 0), firstModuleId: own[0]?.id ?? null,
+        issueCount: c.issues.length + ownLessons.reduce((n, l) => n + l.issues.length, 0),
       };
     });
   }),
@@ -327,7 +317,7 @@ export const buildRouter = createRouter({
   course: buildProc.input(z.object({ id: z.number().int() })).query(async ({ input }) => {
     const db = getDb();
     const c = await requireCourse(input.id);
-    const [{ sections, lessons }, tags, assignments, people, stats] = await Promise.all([
+    const [{ modules, lessons }, tags, assignments, people, stats] = await Promise.all([
       outline(c.id),
       db.select({ id: courseHashtags.hashtagId }).from(courseHashtags).where(eq(courseHashtags.courseId, c.id)),
       db.select({ a: courseAssignments, name: sql<string | null>`${members.firstName} || ' ' || ${members.lastName}`, tag: memberTags.name }).from(courseAssignments).leftJoin(members, eq(members.id, courseAssignments.memberId)).leftJoin(memberTags, eq(memberTags.id, courseAssignments.tagId)).where(eq(courseAssignments.courseId, c.id)).orderBy(asc(courseAssignments.id)),
@@ -337,10 +327,26 @@ export const buildRouter = createRouter({
     return {
       id: c.id, title: c.title, tagline: c.tagline, emoji: c.emoji, coverUrl: c.coverUrl, public: c.public, rhythm: c.rhythm, status: c.status, position: c.position,
       description: c.content.description ?? [], hashtagIds: tags.map((t) => t.id), issues: c.issues, notionPageId: c.notionPageId, notionEditedAt: c.notionEditedAt, archived: !!c.archivedAt,
-      sections: sections.map((x) => ({ id: x.id, title: x.title, position: x.position, intention: x.intention, issues: x.issues, lessons: lessons.filter((l) => l.sectionId === x.id).map(lessonSummary) })),
+      // Le parcours type : ses modules, dans l'ordre, avec leurs expériences
+      modules: modules.map((m) => ({ id: m.id, code: m.code, axis: m.axis, title: m.title, name: brickName(m), lessons: brickOrder(lessons.filter((l) => l.moduleId === m.id)).map(lessonSummary) })),
       assignments: assignments.map(({ a, name, tag }) => ({ id: a.id, memberId: a.memberId, accessType: a.accessType, tagId: a.tagId, label: name ?? tag ?? "" })),
       participants: people, stats,
     };
+  }),
+
+  /** Les modules d'une formation, dans l'ordre : réécrits dans la relation « Modules » de Notion. */
+  setCourseModules: buildProc.input(z.object({ courseId: z.number().int(), moduleIds: z.array(z.number().int()).max(60) })).mutation(async ({ ctx, input }) => {
+    assertNotionReady();
+    const c = await requireCourse(input.courseId);
+    const all = await getDb().select().from(methodModules).where(isNull(methodModules.archivedAt));
+    const chosen = [...new Set(input.moduleIds)].map((id) => all.find((m) => m.id === id));
+    if (chosen.some((m) => !m)) throw badRequest("Un de ces modules n’existe plus : rechargez la page.");
+    try {
+      await updatePage(c.notionPageId, { properties: { Modules: { relation: chosen.map((m) => ({ id: m!.notionPageId })) } } });
+      await refreshCourse(c);
+    } catch (e) { throw asTrpcError(e); }
+    await logAdmin(ctx.member, { action: "Modules de la formation modifiés", targetType: "formation", targetId: c.id, label: c.title, detail: `${chosen.length} module(s)` });
+    return { ok: true };
   }),
 
   /** Créer une formation : d'abord dans Notion, puis copie ici. */
@@ -388,146 +394,104 @@ export const buildRouter = createRouter({
     try { return await listTemplates(env.notionLecons); } catch { return []; }
   }),
 
-  /* ───────────── Sections ───────────── */
+  /* ───────────── Modules (la bibliothèque des briques) ───────────── */
 
-  /** Créer une section : d'abord dans Notion, à la suite des autres. Elle apparaîtra quand une de ses leçons sera publiée. */
-  createSection: buildProc
-    .input(z.object({ courseId: z.number().int(), title: z.string().trim().min(1, "Indiquez un titre.").max(200), intention: z.string().trim().max(600).default("") }))
+  /** La bibliothèque : tous les modules, rangés par axe, avec leurs expériences et les formations qui les utilisent. */
+  modules: buildProc.query(async () => {
+    const db = getDb();
+    const [list, lessons, formations] = await Promise.all([
+      db.select().from(methodModules).where(isNull(methodModules.archivedAt)).orderBy(asc(methodModules.code)),
+      db.select({ moduleId: courseLessons.moduleId, status: courseLessons.status, part: courseLessons.experiencePart }).from(courseLessons).where(isNull(courseLessons.archivedAt)),
+      db.select({ id: courses.id, title: courses.title, moduleNotionIds: courses.moduleNotionIds }).from(courses).where(isNull(courses.archivedAt)),
+    ]);
+    return list.map((m) => {
+      const own = lessons.filter((l) => l.moduleId === m.id);
+      return {
+        id: m.id, code: m.code, axis: m.axis, title: m.title, name: brickName(m), intention: m.intention,
+        lessonCount: own.length, publishedCount: own.filter((l) => l.status === "publie").length, hasMain: own.some((l) => l.part === "experience" && l.status === "publie"),
+        formations: formations.filter((f) => f.moduleNotionIds.some((id) => notionKey(id) === notionKey(m.notionPageId))).map((f) => ({ id: f.id, title: f.title })),
+      };
+    });
+  }),
+
+  /** Un module : sa fiche, puis ses expériences rangées en trois parties (et celles sans partie). */
+  module: buildProc.input(z.object({ id: z.number().int() })).query(async ({ input }) => {
+    const db = getDb();
+    const m = await requireModule(input.id);
+    const [lessons, formations] = await Promise.all([
+      db.select().from(courseLessons).where(and(eq(courseLessons.moduleId, m.id), isNull(courseLessons.archivedAt))).orderBy(asc(courseLessons.position), asc(courseLessons.id)),
+      db.select({ id: courses.id, title: courses.title, moduleNotionIds: courses.moduleNotionIds }).from(courses).where(isNull(courses.archivedAt)),
+    ]);
+    const ordered = brickOrder(lessons);
+    return {
+      id: m.id, code: m.code, axis: m.axis, title: m.title, displayName: m.displayName, name: brickName(m), intention: m.intention, steps: m.steps, takeaway: m.takeaway, minutes: m.minutes,
+      problems: m.problems, objective: m.objective, notionPageId: m.notionPageId, notionEditedAt: m.notionEditedAt,
+      parts: Object.fromEntries([...PARTS, ""].map((k) => [k || "sans", ordered.filter((l) => l.experiencePart === k).map(lessonSummary)])) as Record<"presentation" | "experience" | "prolonger" | "sans", ReturnType<typeof lessonSummary>[]>,
+      formations: formations.filter((f) => f.moduleNotionIds.some((id) => notionKey(id) === notionKey(m.notionPageId))).map((f) => ({ id: f.id, title: f.title })),
+    };
+  }),
+
+  /** Créer un module : d'abord dans Notion (base « 🧱 Modules Présence »), puis copie ici. */
+  createModule: buildProc
+    .input(z.object({ code: z.string().trim().max(16).default(""), axis: z.enum(["Enracinement", "Souveraineté", "Expression"]), title: z.string().trim().min(1, "Indiquez un nom.").max(280) }))
     .mutation(async ({ ctx, input }) => {
       assertNotionReady();
-      const course = await requireCourse(input.courseId);
-      const [{ n }] = await getDb().select({ n: sql<number>`coalesce(max(${courseSections.position}), 0)::int` }).from(courseSections).where(and(eq(courseSections.courseId, course.id), isNull(courseSections.archivedAt)));
       try {
-        const page = await createSectionPage({ title: input.title, position: n + 1, intention: input.intention, hashtags: [], coursePageId: course.notionPageId }, { kind: "structure" });
-        const row = await syncSectionPage(await getPage(page.id), course);
-        await logAdmin(ctx.member, { action: "Section créée", targetType: "section", targetId: row.id, label: row.title, detail: course.title });
+        const page = await createModulePage({ ...input, displayName: "", intention: "", steps: "", takeaway: "", minutes: null, problems: [], objective: "" });
+        const row = await syncModulePage(await getPage(page.id));
+        await logAdmin(ctx.member, { action: "Module créé", targetType: "module", targetId: row.id, label: row.title });
         return { id: row.id };
       } catch (e) { throw asTrpcError(e); }
     }),
 
-  section: buildProc.input(z.object({ id: z.number().int() })).query(async ({ input }) => {
-    const x = await requireSection(input.id);
-    const [tags, course] = await Promise.all([
-      getDb().select({ id: courseSectionHashtags.hashtagId }).from(courseSectionHashtags).where(eq(courseSectionHashtags.sectionId, x.id)),
-      requireCourse(x.courseId),
-    ]);
-    return {
-      id: x.id, courseId: x.courseId, courseTitle: course.title, title: x.title, position: x.position, intention: x.intention,
-      rubrics: { intention: x.content.rubrics?.intention ?? [], objectifs: x.content.rubrics?.objectifs ?? [], defi: x.content.rubrics?.defi ?? [] },
-      hashtagIds: tags.map((t) => t.id), issues: x.issues, notionPageId: x.notionPageId, notionEditedAt: x.notionEditedAt, archived: !!x.archivedAt,
-    };
-  }),
-
-  /** Enregistrer une section : Notion d'abord, relecture ensuite. Refusé si la page a changé dans Notion entre-temps. */
-  saveSection: buildProc
-    .input(z.object({ id: z.number().int(), title: z.string().trim().min(1, "Indiquez un titre.").max(200), position: z.number().int().min(0), intention: z.string().trim().max(2000), hashtagIds: z.array(z.number().int()).max(10), rubrics: sectionRubrics }))
+  /** La fiche d'un module : ce que voit la personne sur sa brique. Notion d'abord, relecture ensuite. */
+  saveModule: buildProc
+    .input(z.object({
+      id: z.number().int(), code: z.string().trim().max(16), axis: z.enum(["Enracinement", "Souveraineté", "Expression"]), title: z.string().trim().min(1, "Indiquez un nom.").max(280),
+      displayName: z.string().trim().max(300), intention: z.string().trim().max(2000), steps: z.string().trim().max(4000), takeaway: z.string().trim().max(2000),
+      minutes: z.number().int().min(0).max(1000).nullable(), problems: z.array(z.string().trim().min(1).max(100)).max(20), objective: z.string().trim().max(2000),
+    }))
     .mutation(async ({ ctx, input }) => {
       assertNotionReady();
-      const x = await requireSection(input.id);
-      const old = x.content;
-      const rubrics = cleanRubrics(input.rubrics, old, SECTION_RUBRICS);
+      const m = await requireModule(input.id);
       try {
-        await assertUnchanged(x.notionPageId, x.notionEditedAt);
-        await updatePage(x.notionPageId, { properties: await sectionProperties({ ...input, hashtags: await tagNames(input.hashtagIds) }) });
-        followIntention(rubrics, input.intention, x.intention);
-        await writeRubrics(x.notionPageId, old, rubrics, SECTION_RUBRICS);
+        await assertUnchanged(m.notionPageId, m.notionEditedAt);
+        await updatePage(m.notionPageId, { properties: await moduleProperties(input) });
       } catch (e) {
-        await refreshAfterFailure(e, () => refreshSection(x));
+        await refreshAfterFailure(e, () => refreshModule(m));
         throw asTrpcError(e);
       }
-      const row = await refreshSection(x);
-      await logAdmin(ctx.member, { action: "Section modifiée", targetType: "section", targetId: row.id, label: row.title });
-      return { ok: true, issues: row.issues };
+      const row = await refreshModule(m);
+      await logAdmin(ctx.member, { action: "Module modifié", targetType: "module", targetId: row.id, label: row.title });
+      return { ok: true };
     }),
-
-  /** Réordonner les sections d'une formation : l'« Ordre » change dans Notion, il fixe la semaine d'ouverture. */
-  reorderSections: buildProc.input(z.object({ courseId: z.number().int(), sectionIds: z.array(z.number().int()).max(200) })).mutation(async ({ ctx, input }) => {
-    assertNotionReady();
-    const db = getDb();
-    const { sections } = await outline(input.courseId);
-    if (sections.length !== input.sectionIds.length || !sections.every((x) => input.sectionIds.includes(x.id))) throw badRequest("Cette liste ne correspond plus aux sections de la formation : rechargez la page.");
-    try {
-      for (const [i, id] of input.sectionIds.entries()) {
-        const x = sections.find((y) => y.id === id)!;
-        if (x.position === i + 1) continue;
-        await assertUnchanged(x.notionPageId, x.notionEditedAt);
-        const page = await updatePage(x.notionPageId, { properties: { Ordre: { number: i + 1 } } });
-        await db.update(courseSections).set({ position: i + 1, notionEditedAt: new Date(page.last_edited_time), updatedAt: new Date() }).where(eq(courseSections.id, x.id));
-      }
-    } catch (e) { throw asTrpcError(e); }
-    await logAdmin(ctx.member, { action: "Ordre des sections modifié", targetType: "formation", targetId: input.courseId });
-    return { ok: true };
-  }),
-
-  /** Dupliquer une section avec ses leçons : « Copie de… », leçons en brouillon, à la suite des autres sections. */
-  duplicateSection: buildProc.input(z.object({ id: z.number().int() })).mutation(async ({ ctx, input }) => {
-    assertNotionReady();
-    const db = getDb();
-    const x = await requireSection(input.id);
-    const course = await requireCourse(x.courseId);
-    const { sections, lessons } = await outline(x.courseId);
-    const own = lessons.filter((l) => l.sectionId === x.id);
-    const sectionTags = await db.select({ id: courseSectionHashtags.hashtagId }).from(courseSectionHashtags).where(eq(courseSectionHashtags.sectionId, x.id));
-    try {
-      const page = await createSectionPage({ title: `Copie de ${x.title}`.slice(0, 200), position: Math.max(0, ...sections.map((y) => y.position)) + 1, intention: x.intention, hashtags: await tagNames(sectionTags.map((t) => t.id)), coursePageId: course.notionPageId }, { kind: "copie", content: x.content, lessonTitles: own.map((l) => l.title) });
-      const row = await syncSectionPage(await getPage(page.id), course);
-      for (const l of own) {
-        const tags = await db.select({ id: courseLessonHashtags.hashtagId }).from(courseLessonHashtags).where(eq(courseLessonHashtags.lessonId, l.id));
-        const copy = await createLessonPage({ title: l.title, position: l.position, type: l.type, status: "brouillon", intention: l.intention, durationMin: l.durationMin, videoUrl: l.videoUrl, testUrl: l.testUrl, hashtags: await tagNames(tags.map((t) => t.id)), sectionPageId: page.id }, { kind: "copie", content: l.content });
-        await syncLessonPage(await getPage(copy.id), row);
-      }
-      await logAdmin(ctx.member, { action: "Section dupliquée", targetType: "section", targetId: row.id, label: x.title, detail: `${own.length} leçon(s)` });
-      return { id: row.id };
-    } catch (e) { throw asTrpcError(e); }
-  }),
-
-  /** Retirer une section : elle et ses leçons vont à la corbeille de Notion. La progression et le journal des membres restent. */
-  archiveSection: buildProc.input(z.object({ id: z.number().int() })).mutation(async ({ ctx, input }) => {
-    assertNotionReady();
-    const db = getDb();
-    const x = await requireSection(input.id);
-    const own = await db.select().from(courseLessons).where(and(eq(courseLessons.sectionId, x.id), isNull(courseLessons.archivedAt)));
-    const now = new Date();
-    try {
-      for (const l of own) {
-        await updatePage(l.notionPageId, { in_trash: true });
-        await db.update(courseLessons).set({ archivedAt: now, updatedAt: new Date() }).where(eq(courseLessons.id, l.id));
-      }
-      await updatePage(x.notionPageId, { in_trash: true });
-    } catch (e) { throw asTrpcError(e); }
-    await db.update(courseSections).set({ archivedAt: now, updatedAt: new Date() }).where(eq(courseSections.id, x.id));
-    await logAdmin(ctx.member, { action: "Section retirée", targetType: "section", targetId: x.id, label: x.title, detail: `${own.length} leçon(s) à la corbeille de Notion` });
-    return { ok: true };
-  }),
 
   /* ───────────── Leçons ───────────── */
 
-  /** Créer une leçon : structure de la base, ou modèle de Notion. La liste de la page de section suit. */
+  /** Créer une expérience dans une brique, à la fin d'une partie : structure de la base, ou modèle de Notion. */
   createLesson: buildProc
-    .input(z.object({ sectionId: z.number().int(), title: z.string().trim().min(1, "Indiquez un titre.").max(200), type: z.enum(LESSON_TYPES).default("contenu"), intention: z.string().trim().max(600).default(""), source: z.discriminatedUnion("kind", [z.object({ kind: z.literal("structure") }), z.object({ kind: z.literal("notion"), templateId: z.string().max(64) })]) }))
+    .input(z.object({ moduleId: z.number().int(), part: partSchema, title: z.string().trim().min(1, "Indiquez un titre.").max(200), type: z.enum(LESSON_TYPES).default("contenu"), intention: z.string().trim().max(600).default(""), source: z.discriminatedUnion("kind", [z.object({ kind: z.literal("structure") }), z.object({ kind: z.literal("notion"), templateId: z.string().max(64) })]) }))
     .mutation(async ({ ctx, input }) => {
       assertNotionReady();
-      const section = await requireSection(input.sectionId);
-      const [{ n }] = await getDb().select({ n: sql<number>`coalesce(max(${courseLessons.position}), 0)::int` }).from(courseLessons).where(and(eq(courseLessons.sectionId, section.id), isNull(courseLessons.archivedAt)));
+      const m = await requireModule(input.moduleId);
+      const [{ n }] = await getDb().select({ n: sql<number>`coalesce(max(${courseLessons.position}), 0)::int` }).from(courseLessons).where(and(eq(courseLessons.moduleId, m.id), eq(courseLessons.experiencePart, input.part), isNull(courseLessons.archivedAt)));
       try {
-        const page = await createLessonPage({ title: input.title, position: n + 1, type: input.type, status: "brouillon", intention: input.intention, durationMin: null, videoUrl: "", testUrl: "", hashtags: [], sectionPageId: section.notionPageId }, input.source);
-        const row = await syncLessonPage(await getPage(page.id), section);
-        await refreshLessonList(section.id);
-        await logAdmin(ctx.member, { action: "Leçon créée", targetType: "lecon", targetId: row.id, label: row.title, detail: section.title });
+        const page = await createLessonPage({ title: input.title, position: n + 1, type: input.type, status: "brouillon", intention: input.intention, durationMin: null, videoUrl: "", testUrl: "", hashtags: [], modulePageId: m.notionPageId, part: input.part }, input.source);
+        const row = await syncLessonPage(await getPage(page.id), m);
+        await logAdmin(ctx.member, { action: "Expérience créée", targetType: "lecon", targetId: row.id, label: row.title, detail: m.title });
         return { id: row.id };
       } catch (e) { throw asTrpcError(e); }
     }),
 
   lesson: buildProc.input(z.object({ id: z.number().int() })).query(async ({ input }) => {
     const l = await requireLesson(input.id);
-    const section = await requireSection(l.sectionId);
-    const [tags, course] = await Promise.all([
+    const [tags, m] = await Promise.all([
       getDb().select({ id: courseLessonHashtags.hashtagId }).from(courseLessonHashtags).where(eq(courseLessonHashtags.lessonId, l.id)),
-      requireCourse(section.courseId),
+      l.moduleId ? requireModule(l.moduleId) : Promise.resolve(null),
     ]);
     const r = l.content.rubrics ?? {};
     return {
-      id: l.id, sectionId: l.sectionId, sectionTitle: section.title, courseId: section.courseId, courseTitle: course.title, title: l.title, position: l.position, type: l.type, status: l.status, intention: l.intention, durationMin: l.durationMin, videoUrl: l.videoUrl, testUrl: l.testUrl,
+      id: l.id, moduleId: l.moduleId, moduleCode: m?.code ?? "", moduleTitle: m?.title ?? "", part: l.experiencePart, title: l.title, position: l.position, type: l.type, status: l.status, intention: l.intention, durationMin: l.durationMin, videoUrl: l.videoUrl, testUrl: l.testUrl,
       rubrics: { intention: r.intention ?? [], contenu: r.contenu ?? [], exercice: r.exercice ?? [], defi: r.defi ?? [], plusLoin: r.plusLoin ?? [] }, headings: l.content.headings ?? {}, before: l.content.before ?? [], hashtagIds: tags.map((t) => t.id), issues: l.issues, notionPageId: l.notionPageId, notionEditedAt: l.notionEditedAt, archived: !!l.archivedAt,
     };
   }),
@@ -553,33 +517,36 @@ export const buildRouter = createRouter({
         throw asTrpcError(e);
       }
       const row = await refreshLesson(l);
-      if (row.title !== l.title || row.position !== l.position) await refreshLessonList(l.sectionId);
-      await logAdmin(ctx.member, { action: "Leçon modifiée", targetType: "lecon", targetId: row.id, label: row.title });
+      await logAdmin(ctx.member, { action: "Expérience modifiée", targetType: "lecon", targetId: row.id, label: row.title });
       return { ok: true, issues: row.issues };
     }),
 
-  /** Réordonner les leçons d'une section. Une leçon peut venir d'une autre section de la formation : sa relation change aussi dans Notion. */
-  reorderLessons: buildProc.input(z.object({ sectionId: z.number().int(), lessonIds: z.array(z.number().int()).max(500) })).mutation(async ({ ctx, input }) => {
+  /**
+   * L'ordre d'une partie de brique (Présentation, L'expérience, Pour prolonger). Une expérience peut venir d'une autre
+   * partie, ou d'un autre module : sa partie et son module changent aussi dans Notion.
+   */
+  reorderLessons: buildProc.input(z.object({ moduleId: z.number().int(), part: partSchema, lessonIds: z.array(z.number().int()).max(200) })).mutation(async ({ ctx, input }) => {
     assertNotionReady();
     const db = getDb();
-    const target = await requireSection(input.sectionId);
-    const { sections, lessons } = await outline(target.courseId);
-    const own = lessons.filter((l) => l.sectionId === target.id);
-    const moved = input.lessonIds.map((id) => lessons.find((l) => l.id === id));
-    if (moved.some((l) => !l) || !own.every((l) => input.lessonIds.includes(l.id))) throw badRequest("Cette liste ne correspond plus aux leçons de la formation : rechargez la page.");
-    const touched = new Set<number>([target.id]);
+    const target = await requireModule(input.moduleId);
+    const moved = input.lessonIds.length ? await db.select().from(courseLessons).where(and(inArray(courseLessons.id, input.lessonIds), isNull(courseLessons.archivedAt))) : [];
+    if (moved.length !== input.lessonIds.length) throw badRequest("Cette liste ne correspond plus aux expériences : rechargez la page.");
     try {
-      for (const [i, l] of (moved as CourseLesson[]).entries()) {
-        const changesSection = l.sectionId !== target.id;
-        if (l.position === i + 1 && !changesSection) continue;
+      for (const [i, id] of input.lessonIds.entries()) {
+        const l = moved.find((x) => x.id === id)!;
+        const changesModule = l.moduleId !== target.id;
+        const changesPart = l.experiencePart !== input.part;
+        if (l.position === i + 1 && !changesModule && !changesPart) continue;
         await assertUnchanged(l.notionPageId, l.notionEditedAt);
-        const page = await updatePage(l.notionPageId, { properties: { Ordre: { number: i + 1 }, ...(changesSection ? { Section: { relation: [{ id: target.notionPageId }] } } : {}) } });
-        await db.update(courseLessons).set({ position: i + 1, sectionId: target.id, notionEditedAt: new Date(page.last_edited_time), updatedAt: new Date() }).where(eq(courseLessons.id, l.id));
-        touched.add(l.sectionId);
+        const page = await updatePage(l.notionPageId, { properties: {
+          Ordre: { number: i + 1 },
+          ...(changesPart ? { "Partie de l'expérience": { select: input.part ? { name: PART_LABEL[input.part as PartKey] } : null } } : {}),
+          ...(changesModule ? { Module: { relation: [{ id: target.notionPageId }] } } : {}),
+        } });
+        await db.update(courseLessons).set({ position: i + 1, experiencePart: input.part, moduleId: target.id, notionEditedAt: new Date(page.last_edited_time), updatedAt: new Date() }).where(eq(courseLessons.id, l.id));
       }
     } catch (e) { throw asTrpcError(e); }
-    for (const id of touched) if (sections.some((x) => x.id === id)) await refreshLessonList(id);
-    await logAdmin(ctx.member, { action: "Ordre des leçons modifié", targetType: "section", targetId: target.id, label: target.title });
+    await logAdmin(ctx.member, { action: "Ordre des expériences modifié", targetType: "module", targetId: target.id, label: target.title });
     return { ok: true };
   }),
 
@@ -592,23 +559,23 @@ export const buildRouter = createRouter({
       await updatePage(l.notionPageId, { properties: { Statut: { status: { name: LESSON_STATUS[input.status] } } } });
       await refreshLesson(l);
     } catch (e) { throw asTrpcError(e); }
-    await logAdmin(ctx.member, { action: input.status === "publie" ? "Leçon publiée" : "Leçon dépubliée", targetType: "lecon", targetId: l.id, label: l.title });
+    await logAdmin(ctx.member, { action: input.status === "publie" ? "Expérience publiée" : "Expérience dépubliée", targetType: "lecon", targetId: l.id, label: l.title });
     return { ok: true };
   }),
 
-  /** Dupliquer une leçon : « Copie de… », en brouillon, à la fin de sa section. */
+  /** Dupliquer une expérience : « Copie de… », en brouillon, à la fin de sa partie. */
   duplicateLesson: buildProc.input(z.object({ id: z.number().int() })).mutation(async ({ ctx, input }) => {
     assertNotionReady();
     const db = getDb();
     const l = await requireLesson(input.id);
-    const section = await requireSection(l.sectionId);
-    const [{ n }] = await db.select({ n: sql<number>`coalesce(max(${courseLessons.position}), 0)::int` }).from(courseLessons).where(and(eq(courseLessons.sectionId, section.id), isNull(courseLessons.archivedAt)));
+    if (!l.moduleId) throw badRequest("Cette expérience n’est rattachée à aucun module.");
+    const m = await requireModule(l.moduleId);
+    const [{ n }] = await db.select({ n: sql<number>`coalesce(max(${courseLessons.position}), 0)::int` }).from(courseLessons).where(and(eq(courseLessons.moduleId, m.id), eq(courseLessons.experiencePart, l.experiencePart), isNull(courseLessons.archivedAt)));
     const tags = await db.select({ id: courseLessonHashtags.hashtagId }).from(courseLessonHashtags).where(eq(courseLessonHashtags.lessonId, l.id));
     try {
-      const page = await createLessonPage({ title: `Copie de ${l.title}`.slice(0, 200), position: n + 1, type: l.type, status: "brouillon", intention: l.intention, durationMin: l.durationMin, videoUrl: l.videoUrl, testUrl: l.testUrl, hashtags: await tagNames(tags.map((t) => t.id)), sectionPageId: section.notionPageId }, { kind: "copie", content: l.content });
-      const row = await syncLessonPage(await getPage(page.id), section);
-      await refreshLessonList(section.id);
-      await logAdmin(ctx.member, { action: "Leçon dupliquée", targetType: "lecon", targetId: row.id, label: l.title });
+      const page = await createLessonPage({ title: `Copie de ${l.title}`.slice(0, 200), position: n + 1, type: l.type, status: "brouillon", intention: l.intention, durationMin: l.durationMin, videoUrl: l.videoUrl, testUrl: l.testUrl, hashtags: await tagNames(tags.map((t) => t.id)), modulePageId: m.notionPageId, part: (l.experiencePart || "") as PartKey | "" }, { kind: "copie", content: l.content });
+      const row = await syncLessonPage(await getPage(page.id), m);
+      await logAdmin(ctx.member, { action: "Expérience dupliquée", targetType: "lecon", targetId: row.id, label: l.title });
       return { id: row.id };
     } catch (e) { throw asTrpcError(e); }
   }),
@@ -619,17 +586,15 @@ export const buildRouter = createRouter({
     const l = await requireLesson(input.id);
     try { await updatePage(l.notionPageId, { in_trash: true }); } catch (e) { throw asTrpcError(e); }
     await getDb().update(courseLessons).set({ archivedAt: new Date(), updatedAt: new Date() }).where(eq(courseLessons.id, l.id));
-    await refreshLessonList(l.sectionId);
-    await logAdmin(ctx.member, { action: "Leçon retirée", targetType: "lecon", targetId: l.id, label: l.title });
+    await logAdmin(ctx.member, { action: "Expérience retirée", targetType: "lecon", targetId: l.id, label: l.title });
     return { ok: true };
   }),
 
   /** Aperçu comme un membre : même affichage, quel que soit le statut, sans rien enregistrer. */
   preview: buildProc.input(z.object({ id: z.number().int() })).query(async ({ input }) => {
     const l = await requireLesson(input.id);
-    const section = await requireSection(l.sectionId);
-    const course = await requireCourse(section.courseId);
-    return { ...(await lessonView(l, section, course)), preview: true, status: l.status, courseStatus: course.status };
+    const m = l.moduleId ? await requireModule(l.moduleId) : null;
+    return { ...(await lessonView(l, m, null)), preview: true, status: l.status };
   }),
 
   setCourseStatus: buildProc.input(z.object({ id: z.number().int(), status: statusSchema })).mutation(async ({ ctx, input }) => {
@@ -644,25 +609,13 @@ export const buildRouter = createRouter({
     return { ok: true };
   }),
 
-  /** Supprimer une formation : elle, ses sections et ses leçons vont à la corbeille de Notion. Le journal des membres reste. */
+  /** Supprimer une formation : sa page va à la corbeille de Notion. Ses modules restent dans la bibliothèque (ils servent ailleurs). */
   archiveCourse: buildProc.input(z.object({ id: z.number().int() })).mutation(async ({ ctx, input }) => {
     assertNotionReady();
     const c = await requireCourse(input.id);
-    const { sections, lessons } = await outline(c.id);
-    const now = new Date();
-    try {
-      for (const l of lessons) {
-        await updatePage(l.notionPageId, { in_trash: true });
-        await getDb().update(courseLessons).set({ archivedAt: now, updatedAt: new Date() }).where(eq(courseLessons.id, l.id));
-      }
-      for (const x of sections) {
-        await updatePage(x.notionPageId, { in_trash: true });
-        await getDb().update(courseSections).set({ archivedAt: now, updatedAt: new Date() }).where(eq(courseSections.id, x.id));
-      }
-      await updatePage(c.notionPageId, { in_trash: true });
-    } catch (e) { throw asTrpcError(e); }
-    await getDb().update(courses).set({ archivedAt: now, updatedAt: new Date() }).where(eq(courses.id, c.id));
-    await logAdmin(ctx.member, { action: "Formation supprimée", targetType: "formation", targetId: c.id, label: c.title, detail: `${sections.length} section(s) et ${lessons.length} leçon(s) à la corbeille de Notion` });
+    try { await updatePage(c.notionPageId, { in_trash: true }); } catch (e) { throw asTrpcError(e); }
+    await getDb().update(courses).set({ archivedAt: new Date(), updatedAt: new Date() }).where(eq(courses.id, c.id));
+    await logAdmin(ctx.member, { action: "Formation supprimée", targetType: "formation", targetId: c.id, label: c.title, detail: "Ses modules restent dans la bibliothèque" });
     return { ok: true };
   }),
 
@@ -674,7 +627,7 @@ export const buildRouter = createRouter({
       const course = await requireCourse(input.courseId);
       const [row] = await getDb().insert(courseAssignments).values({ courseId: input.courseId, memberId: input.memberId ?? null, accessType: input.accessType ?? null, tagId: input.tagId ?? null, createdBy: ctx.memberId }).onConflictDoNothing().returning();
       if (row) {
-        if (input.memberId && course.status === "publie") await notify([input.memberId], { title: `Une formation vous est ouverte : ${course.title}`, href: `/parcours/${course.id}` }, "formations");
+        if (input.memberId && course.status === "publie") await notify([input.memberId], { title: `Un parcours vous est ouvert : ${course.title}`, href: "/parcours/formations" }, "formations");
         await logAdmin(ctx.member, { action: "Formation attribuée", targetType: "formation", targetId: course.id, label: course.title, detail: input.memberId ? `Membre n° ${input.memberId}` : input.accessType ? `Accès ${input.accessType}` : `Étiquette n° ${input.tagId}` });
       }
       return { ok: true };
@@ -728,7 +681,12 @@ export const buildRouter = createRouter({
       db.select({ id: memberTags.id, name: memberTags.name }).from(memberTagLinks).innerJoin(memberTags, eq(memberTags.id, memberTagLinks.tagId)).where(eq(memberTagLinks.memberId, input.memberId)),
       db.select().from(memberActivity).where(eq(memberActivity.memberId, input.memberId)).orderBy(desc(memberActivity.createdAt), desc(memberActivity.id)).limit(40),
     ]);
-    const published = await db.select({ id: courseLessons.id, courseId: courseSections.courseId }).from(courseLessons).innerJoin(courseSections, eq(courseSections.id, courseLessons.sectionId)).where(and(eq(courseLessons.status, "publie"), isNull(courseLessons.archivedAt), isNull(courseSections.archivedAt)));
+    const allModules = await db.select({ id: methodModules.id, notionPageId: methodModules.notionPageId }).from(methodModules).where(isNull(methodModules.archivedAt));
+    const lessons = await db.select({ id: courseLessons.id, moduleId: courseLessons.moduleId }).from(courseLessons).where(and(eq(courseLessons.status, "publie"), isNull(courseLessons.archivedAt)));
+    const published = list.flatMap((c) => {
+      const ids = new Set(c.moduleNotionIds.map((id) => allModules.find((m) => notionKey(m.notionPageId) === notionKey(id))?.id).filter((x) => x !== undefined));
+      return lessons.filter((l) => l.moduleId !== null && ids.has(l.moduleId)).map((l) => ({ id: l.id, courseId: c.id }));
+    });
     const progress = await db.select({ lessonId: lessonProgress.lessonId }).from(lessonProgress).where(and(eq(lessonProgress.memberId, input.memberId), isNotNull(lessonProgress.completedAt)));
     const [prefs, sends] = await Promise.all([memberPreferences(input.memberId), db.select().from(emailSends).where(eq(emailSends.memberId, input.memberId)).orderBy(desc(emailSends.createdAt)).limit(10)]);
     return {
@@ -781,7 +739,7 @@ export const buildRouter = createRouter({
     const [model] = await getDb().select().from(workflows).where(eq(workflows.key, input.key)).limit(1);
     if (!model) throw new TRPCError({ code: "NOT_FOUND", message: "Modèle introuvable." });
     if (!emailReady()) throw new TRPCError({ code: "PRECONDITION_FAILED", message: SKIP_LABEL.sans_cle });
-    const values = { prenom: ctx.member.firstName, section: "Exemple de section", lecon: "Exemple de leçon", formation: "Exemple de formation" };
+    const values = { prenom: ctx.member.firstName, brique: "Exemple de brique", section: "Exemple de brique", experience: "Exemple d’expérience", lecon: "Exemple d’expérience", formation: "Exemple de parcours" };
     const r = await sendMemberEmail(ctx.member, { category: "formations", kind: "essai", template: model.key, subject: `[Essai] ${fillTemplate(model.emailSubject, values)}`, body: fillTemplate(model.emailBody, values), cta: { label: "Voir mes parcours", href: `${env.appUrl}/parcours/formations` } });
     if (r.status !== "envoye") throw new TRPCError({ code: "BAD_GATEWAY", message: SKIP_LABEL[r.reason] ?? "L’envoi a échoué." });
     return { to: ctx.member.email };

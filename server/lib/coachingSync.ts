@@ -1,11 +1,11 @@
 import { and, desc, eq, isNull, notInArray } from "drizzle-orm";
 import { getDb } from "../queries/connection";
-import { coachingEngagements, coachingLinks, coachingMeetings, coachingOffers, coachingSyncRuns, members, type CoachingEngagement } from "../../db/schema";
+import { coachingEngagements, coachingLinks, coachingMeetings, coachingOffers, coachingSyncRuns, courses, members, type CoachingEngagement } from "../../db/schema";
 import { env } from "./env";
 import { listPages, NotionError, notionMessage, updatePage, type NotionPage, type NotionProperty } from "./notion";
 import { richTextToPlain } from "./notionBlocks";
 import { open, seal } from "./privateBox";
-import { opensPresence } from "./courseAccess";
+import { notionKey, opensPresence } from "./courseAccess";
 import { isMoment, type Moment } from "./coachingBooking";
 import { awardFor } from "./honey";
 
@@ -99,8 +99,8 @@ async function read(db: ReturnType<typeof getDb>, finish: Finish): Promise<{ ok:
   for (const p of offerPages) {
     const formats = (prop(p, "format")?.multi_select ?? []).map((o) => o.name);
     const values = { title: text(prop(p, "Titre")), sessions: num(prop(p, "Nombre de sessions")), individual: !formats.length || formats.includes("individuel"), presenceAccess: !!prop(p, "Accès Présence inclus")?.checkbox, courseNotionIds: allRel(prop(p, "Formations Présence")),
-      // Mon parcours en expériences : le parcours type et la règle d'ouverture
-      moduleNotionIds: allRel(prop(p, "Modules du parcours")), experienceOpening: openingOf(choice(prop(p, "Ouverture des expériences"))),
+      // Mon parcours : la règle d'ouverture des briques (la formation de l'offre est « Formations Présence »)
+      experienceOpening: openingOf(choice(prop(p, "Ouverture des expériences"))),
       archivedAt: null, updatedAt: new Date() };
     const [row] = await db.insert(coachingOffers).values({ notionPageId: p.id, ...values }).onConflictDoUpdate({ target: coachingOffers.notionPageId, set: values }).returning();
     offerIds.set(p.id, row);
@@ -119,6 +119,9 @@ async function read(db: ReturnType<typeof getDb>, finish: Finish): Promise<{ ok:
   const kept: string[] = [];
   const byNotion = new Map<string, CoachingEngagement>();
   const before = new Map((await db.select({ notionPageId: coachingEngagements.notionPageId, modulesPrefilledAt: coachingEngagements.modulesPrefilledAt }).from(coachingEngagements)).map((e) => [e.notionPageId, e.modulesPrefilledAt]));
+  // Le parcours type d'une offre : les modules de sa formation (« Formations Présence »), dans l'ordre
+  const courseModules = new Map((await db.select({ notionPageId: courses.notionPageId, moduleNotionIds: courses.moduleNotionIds }).from(courses).where(isNull(courses.archivedAt))).map((c) => [notionKey(c.notionPageId), c.moduleNotionIds]));
+  const formationModules = (offer: { courseNotionIds: string[] } | undefined) => (offer?.courseNotionIds?.[0] ? courseModules.get(notionKey(offer.courseNotionIds[0])) ?? [] : []);
   let unmatched = 0;
   let prefilled = 0;
   const prefillErrors: string[] = [];
@@ -136,8 +139,7 @@ async function read(db: ReturnType<typeof getDb>, finish: Finish): Promise<{ ok:
       inscriptionDone: !!prop(p, "Inscription terminée")?.checkbox,
       startsOn: dateOf(prop(p, "Date début"))?.start.slice(0, 10) ?? null, plannedEndOn: dateOf(prop(p, "Date de fin prévue"))?.start.slice(0, 10) ?? null,
       sessionsPlanned: num(prop(p, "Séances prévues")) ?? num(prop(p, "Nombre de sessions")) ?? offer?.sessions ?? null,
-      extraCourseNotionIds: allRel(prop(p, "Formations Présence en plus")),
-      ...(await prefillModules(p, before.get(p.id) ?? null, offer?.moduleNotionIds ?? [], () => prefilled++, (m) => prefillErrors.push(m))),
+      ...(await prefillModules(p, before.get(p.id) ?? null, formationModules(offer), () => prefilled++, (m) => prefillErrors.push(m))),
       notionEditedAt: new Date(p.last_edited_time), archivedAt: null, updatedAt: new Date(),
     };
     const [row] = await db.insert(coachingEngagements).values({ notionPageId: p.id, ...values }).onConflictDoUpdate({ target: coachingEngagements.notionPageId, set: values }).returning();
@@ -188,7 +190,7 @@ async function read(db: ReturnType<typeof getDb>, finish: Finish): Promise<{ ok:
 
 /**
  * Parcours personnalisé (point 8 de Laura) : une inscription dont « Modules du parcours » est vide reçoit, une seule
- * fois, les modules de son offre dans le même ordre, écrits dans Notion. Ensuite Présence n'y touche plus : c'est le
+ * fois, les modules de la formation de son offre dans le même ordre, écrits dans Notion. Ensuite Présence n'y touche plus : c'est le
  * parcours de la personne. Une inscription déjà remplie dans Notion est marquée aussi, pour ne jamais être remplie après coup.
  */
 async function prefillModules(p: NotionPage, prefilledAt: Date | null, offerModules: string[], onPrefill: () => void, onError: (m: string) => void) {

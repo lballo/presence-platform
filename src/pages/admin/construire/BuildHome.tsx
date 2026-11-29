@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Link, useNavigate } from "react-router";
 import { ArrowRight, Eye, Leaf, Plus, RefreshCw, Search } from "lucide-react";
+import { AXES, axisColor } from "@/lib/experiences";
 import { toast } from "sonner";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { useUpload } from "@/lib/upload";
@@ -16,7 +17,7 @@ type Flow = RouterOutputs["build"]["workflows"][number];
 
 type Filter = "tous" | "publies" | "brouillons";
 
-/** Mes formations : tout ce que vous transmettez, au même endroit. */
+/** Formations et modules : les formations (des listes ordonnées de modules), puis la bibliothèque des modules, par axe. */
 export default function BuildHome() {
   const list = trpc.build.courses.useQuery();
   const status = trpc.build.status.useQuery();
@@ -31,7 +32,7 @@ export default function BuildHome() {
   const shown = all.filter((c) => (filter === "tous" || (filter === "publies") === isOn(c)) && folded(`${c.title} ${c.tagline}`).includes(folded(search.trim())));
   const canCreate = !!status.data?.notionReady;
   return (
-    <CreatorShell crumbs={[{ label: "Mes formations" }]} actions={<button type="button" className="cr-btn cr-btn-primary" disabled={!canCreate} onClick={() => setCreating(true)}><Plus size={16} /> Nouvelle formation</button>}>
+    <CreatorShell crumbs={[{ label: "Formations et modules" }]} actions={<button type="button" className="cr-btn cr-btn-primary" disabled={!canCreate} onClick={() => setCreating(true)}><Plus size={16} /> Nouvelle formation</button>}>
       <main className="w-full max-w-[1350px] mx-auto px-4 lg:px-10 pt-8 pb-14">
         <div className="mb-7"><p className="m-0 mb-2 text-[12px] font-medium" style={{ color: "var(--p-accent)" }}>VOTRE ESPACE DE TRANSMISSION</p><h1 className="m-0 text-[30px] leading-9">Vos formations.</h1><p className="m-0 mt-2 text-[14px] p-muted">Tous vos savoirs au même endroit, prêts à être transmis.</p></div>
         <NotionBar />
@@ -55,10 +56,10 @@ export default function BuildHome() {
                 <span className="flex items-center gap-1.5 text-[11px] font-medium p-muted"><Leaf size={12} style={{ color: "var(--p-accent)" }} />{PUBLIC_LABEL[c.public]} · {RHYTHM_LABEL[c.rhythm]}</span>
                 <h2 className="m-0 text-[17px] leading-[1.35]">{c.title}</h2>
                 {c.tagline && <p className="m-0 text-[13px] leading-relaxed p-muted">{c.tagline}</p>}
-                <p className="m-0 mt-1 text-[11px] p-muted">{c.sectionCount} section{c.sectionCount > 1 ? "s" : ""} · {c.lessonCount} leçon{c.lessonCount > 1 ? "s" : ""}{c.totalMin ? ` · ${c.totalMin} min` : ""} · {c.publishedCount} publiée{c.publishedCount > 1 ? "s" : ""} · {c.participants} participant{c.participants > 1 ? "s" : ""}{c.issueCount ? ` · ${c.issueCount} point${c.issueCount > 1 ? "s" : ""} à regarder` : ""}</p>
+                <p className="m-0 mt-1 text-[11px] p-muted">{c.moduleCount} module{c.moduleCount > 1 ? "s" : ""} · {c.lessonCount} expérience{c.lessonCount > 1 ? "s" : ""}{c.totalMin ? ` · ${c.totalMin} min` : ""} · {c.publishedCount} publiée{c.publishedCount > 1 ? "s" : ""} · {c.participants} participant{c.participants > 1 ? "s" : ""}{c.issueCount ? ` · ${c.issueCount} point${c.issueCount > 1 ? "s" : ""} à regarder` : ""}</p>
                 <div className="mt-auto pt-3 flex items-center gap-1 border-t" style={{ borderColor: "var(--p-surface-2)" }}>
                   <Link to={`/admin/createur/${c.id}`} className="flex-1 flex items-center gap-1.5 text-[13px] font-medium no-underline" style={{ color: "var(--p-accent)" }}>Ouvrir l’éditeur <ArrowRight size={14} /></Link>
-                  {c.firstLessonId && <Link to={`/admin/createur/${c.id}/apercu/${c.firstLessonId}`} aria-label={`Aperçu de ${c.title}`} title="Aperçu comme un membre" className="cr-icon w-8 h-8"><Eye size={16} /></Link>}
+                  {c.firstModuleId && <Link to={`/parcours/briques/${c.firstModuleId}`} aria-label={`Aperçu de la première brique de ${c.title}`} title="Aperçu de la première brique" className="cr-icon w-8 h-8"><Eye size={16} /></Link>}
                 </div>
               </div>
             </article>
@@ -67,12 +68,77 @@ export default function BuildHome() {
           <button type="button" disabled={!canCreate} className="min-h-[340px] rounded-2xl border border-dashed flex flex-col items-center justify-center gap-2.5 p-6 disabled:opacity-60" style={{ borderColor: "var(--p-line-2)" }} onClick={() => setCreating(true)}>
             <span className="w-11 h-11 rounded-full flex items-center justify-center" style={{ background: "var(--p-surface-2)", color: "var(--p-accent)" }}><Plus size={20} /></span>
             <span className="text-[14px] font-semibold">Créer une nouvelle formation</span>
-            <span className="text-[12px] leading-relaxed p-muted max-w-[220px] text-center">{canCreate ? "Commencez par un titre, vous construirez le parcours ensuite." : "Possible quand la clé Notion sera configurée."}</span>
+            <span className="text-[12px] leading-relaxed p-muted max-w-[220px] text-center">{canCreate ? "Commencez par un titre, vous choisirez ses modules ensuite." : "Possible quand la clé Notion sera configurée."}</span>
           </button>
         </section>
+        <Library canCreate={canCreate} />
       </main>
       <CreateCourse open={creating} onClose={() => setCreating(false)} />
     </CreatorShell>
+  );
+}
+
+type Axis = "Enracinement" | "Souveraineté" | "Expression";
+
+/** La bibliothèque des modules, rangée par axe : chaque module est une brique, avec ses expériences en trois parties. */
+function Library({ canCreate }: { canCreate: boolean }) {
+  const lib = trpc.build.modules.useQuery();
+  const [creating, setCreating] = useState<Axis | null>(null);
+  const axes = [...AXES, ...new Set((lib.data ?? []).map((m) => m.axis).filter((a) => !AXES.includes(a)))];
+  return (
+    <section aria-labelledby="bibliotheque" className="mt-14 flex flex-col gap-6">
+      <div><h2 id="bibliotheque" className="m-0 text-[24px] leading-8">La bibliothèque des modules</h2><p className="m-0 mt-1.5 text-[14px] p-muted">Chaque module est une brique : une fiche, puis ses expériences (présentation, l’expérience principale, pour prolonger).</p></div>
+      {lib.isLoading && <p className="m-0 p-muted">Chargement…</p>}
+      {axes.map((a) => {
+        const list = (lib.data ?? []).filter((m) => m.axis === a);
+        return (
+          <div key={a || "sans-axe"} className="flex flex-col gap-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 className="m-0 text-[16px] flex items-center gap-2"><span aria-hidden="true" className="w-3 h-3 rounded-[3px]" style={{ background: axisColor(a) }} />{a || "Sans axe"}<span className="text-[12px] font-normal p-muted">{list.length} module{list.length > 1 ? "s" : ""}</span></h3>
+              {AXES.includes(a) && <button type="button" className="cr-btn h-8 px-3 text-[13px]" disabled={!canCreate} onClick={() => setCreating(a as Axis)}><Plus size={14} /> Nouveau module</button>}
+            </div>
+            <div className="grid gap-3" style={{ gridTemplateColumns: "repeat(auto-fill, minmax(min(280px, 100%), 1fr))" }}>
+              {list.map((m) => (
+                <Link key={m.id} to={`/admin/createur/modules/${m.id}`} className="rounded-2xl border bg-[var(--p-surface)] p-4 flex flex-col gap-1.5 no-underline" style={{ borderColor: "var(--p-line)", color: "var(--p-ink)", borderTop: `3px solid ${axisColor(m.axis)}` }}>
+                  <span className="text-[11px] font-semibold p-muted">{m.code}</span>
+                  <span className="text-[15px] font-semibold leading-snug">{m.name}</span>
+                  {m.name !== m.title && <span className="text-[12px] p-muted leading-snug">{m.title}</span>}
+                  <span className="mt-1 text-[11.5px] p-muted">{m.lessonCount} expérience{m.lessonCount > 1 ? "s" : ""} · {m.publishedCount} publiée{m.publishedCount > 1 ? "s" : ""}{!m.hasMain && m.lessonCount > 0 ? " · pas d’expérience principale publiée" : ""}</span>
+                  <span className="text-[11.5px] p-muted">{m.formations.length ? m.formations.map((f) => f.title).join(", ") : "Dans aucune formation"}</span>
+                </Link>
+              ))}
+              {!list.length && <p className="m-0 text-[13px] p-muted">Aucun module dans cet axe.</p>}
+            </div>
+          </div>
+        );
+      })}
+      <CreateModule axis={creating} onClose={() => setCreating(null)} />
+    </section>
+  );
+}
+
+function CreateModule({ axis, onClose }: { axis: Axis | null; onClose: () => void }) {
+  const utils = trpc.useUtils();
+  const navigate = useNavigate();
+  const [f, setF] = useState({ code: "", title: "" });
+  const create = trpc.build.createModule.useMutation({
+    onSuccess: (r) => { utils.build.invalidate(); setF({ code: "", title: "" }); onClose(); toast.success("Module créé dans Notion"); navigate(`/admin/createur/modules/${r.id}`); },
+    onError: (e) => toast.error(e.message),
+  });
+  return (
+    <Dialog open={!!axis} onOpenChange={(o) => { if (!o) onClose(); }}>
+      <DialogContent className="sm:max-w-[480px]" aria-describedby={undefined}>
+        <DialogTitle className="serif text-[28px] font-normal">Nouveau module</DialogTitle>
+        <p className="m-0 text-[14px] p-muted">Axe {axis}</p>
+        <form className="flex flex-col gap-3.5" onSubmit={(e) => { e.preventDefault(); if (axis && f.title.trim()) create.mutate({ axis, ...f }); }}>
+          <div className="grid gap-3 grid-cols-[100px_1fr]">
+            <label className="flex flex-col gap-1 text-[13px] p-muted"><span>Code</span><input className="p-field" value={f.code} placeholder="E4" onChange={(e) => setF({ ...f, code: e.target.value })} /></label>
+            <label className="flex flex-col gap-1 text-[13px] p-muted"><span>Nom</span><input className="p-field" autoFocus value={f.title} onChange={(e) => setF({ ...f, title: e.target.value })} /></label>
+          </div>
+          <span className="flex justify-end gap-2 pt-1"><button type="button" className="p-btn-outline p-btn-sm" onClick={onClose}>Annuler</button><button type="submit" className="p-btn-primary p-btn-sm" disabled={!f.title.trim() || create.isPending}>{create.isPending ? "Création dans Notion…" : "Créer le module"}</button></span>
+        </form>
+      </DialogContent>
+    </Dialog>
   );
 }
 
@@ -81,7 +147,7 @@ export function BuildWorkflows() {
   return (
     <CreatorShell crumbs={[{ label: "Relances" }]}>
       <main className="w-full max-w-[1350px] mx-auto px-4 lg:px-10 pt-8 pb-14 flex flex-col gap-6">
-        <div><p className="m-0 mb-2 text-[12px] font-medium" style={{ color: "var(--p-accent)" }}>VOTRE ESPACE DE TRANSMISSION</p><h1 className="m-0 text-[30px] leading-9">Vos relances.</h1><p className="m-0 mt-2 text-[14px] p-muted">Ce que vos membres reçoivent quand une section s’ouvre, ou quand ils s’éloignent.</p></div>
+        <div><p className="m-0 mb-2 text-[12px] font-medium" style={{ color: "var(--p-accent)" }}>VOTRE ESPACE DE TRANSMISSION</p><h1 className="m-0 text-[30px] leading-9">Vos relances.</h1><p className="m-0 mt-2 text-[14px] p-muted">Ce que vos membres reçoivent quand une brique s’ouvre, ou quand ils s’éloignent.</p></div>
         <Workflows />
       </main>
     </CreatorShell>
@@ -165,7 +231,7 @@ function Workflows() {
   return (
     <section className="flex flex-col gap-3" aria-label="Relances automatiques">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-col min-w-0 flex-[1_1_300px]"><h2 className="m-0 text-[20px]">Relances automatiques</h2><span className="text-[14px] p-muted">Une notification dans l’application, et un e-mail si vous l’activez. Pour relancer vous-même, passez par les participants d’une formation. Variables : {"{{prenom}}"}, {"{{section}}"}, {"{{lecon}}"}, {"{{formation}}"}.</span></div>
+        <div className="flex flex-col min-w-0 flex-[1_1_300px]"><h2 className="m-0 text-[20px]">Relances automatiques</h2><span className="text-[14px] p-muted">Une notification dans l’application, et un e-mail si vous l’activez. Pour relancer vous-même, passez par les participants d’une formation. Variables : {"{{prenom}}"}, {"{{brique}}"}, {"{{experience}}"}, {"{{formation}}"}.</span></div>
         <button type="button" className="p-btn-outline p-btn-sm" disabled={run.isPending} onClick={() => run.mutate()}>Lancer maintenant</button>
       </div>
       <div className="grid gap-3 lg:grid-cols-2">{flows.data?.map((w) => <FlowCard key={`${w.key}${+new Date(w.updatedAt)}`} w={w} emailReady={!!status.data?.emailReady} />)}</div>
@@ -193,7 +259,7 @@ function FlowCard({ w, emailReady }: { w: Flow; emailReady: boolean }) {
         {w.emailEnabled && !emailReady && <span className="text-[13px]" style={{ color: "var(--p-accent-text)" }}>Activé, mais rien ne partira tant que la clé d’envoi n’est pas configurée.</span>}
         <input className="p-field h-10 py-0 text-[14px]" value={f.emailSubject} aria-label="Objet de l’e-mail" placeholder="Objet" onChange={(e) => setF({ ...f, emailSubject: e.target.value })} />
         <textarea className="p-field text-[14px] leading-relaxed" rows={6} value={f.emailBody} aria-label="Texte de l’e-mail" onChange={(e) => setF({ ...f, emailBody: e.target.value })} />
-        <span className="text-[12.5px] p-muted leading-snug">Le lien vers la formation et le lien de désinscription sont ajoutés tout seuls. Activer l’e-mail n’envoie rien à ceux qui ont déjà reçu la notification.</span>
+        <span className="text-[12.5px] p-muted leading-snug">Le lien vers le parcours et le lien de désinscription sont ajoutés tout seuls. Activer l’e-mail n’envoie rien à ceux qui ont déjà reçu la notification.</span>
       </fieldset>
       <span className="flex flex-wrap items-center justify-between gap-2 text-[12.5px] p-muted">
         <span>{w.sent} relance{w.sent > 1 ? "s" : ""}{w.lastSent ? ` · dernière le ${dateTime(w.lastSent)}` : ""}</span>

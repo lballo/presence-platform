@@ -5,7 +5,7 @@ import { createRouter, procFor } from "../middleware";
 import { getDb } from "../queries/connection";
 import {
   adminLog, coachMemory, exerciseStates, coachMessages, coachSettings, courseAssignments, courseEnrollments, emailPreferences, emailSends, eventRegistrations, events, forumDrafts, forumPosts, forumReplies, hiveMembers, hivePosts, hives,
-  eventSeries, honeyLedger, invitations, journalEntries, lessonProgress, memberActivity, memberTagLinks, members, messages, moduleProgress, notifications, profileThemeShares, reports, sectionProgress, swipes, talks, testResults, workflowRuns, type Member,
+  eventSeries, honeyLedger, invitations, journalEntries, lessonProgress, memberActivity, memberTagLinks, members, messages, moduleProgress, notifications, profileThemeShares, reports, swipes, talks, testResults, workflowRuns, type Member,
   coachingAssignments, coachingEngagements, coachingJournal,
 } from "../../db/schema";
 import { logAdmin } from "../lib/adminLog";
@@ -102,7 +102,6 @@ export async function anonymize(m: Member) {
     db.delete(coachSettings).where(eq(coachSettings.memberId, m.id)),
     db.delete(moduleProgress).where(eq(moduleProgress.memberId, m.id)),
     db.delete(lessonProgress).where(eq(lessonProgress.memberId, m.id)),
-    db.delete(sectionProgress).where(eq(sectionProgress.memberId, m.id)),
     db.delete(courseEnrollments).where(eq(courseEnrollments.memberId, m.id)),
     db.delete(courseAssignments).where(eq(courseAssignments.memberId, m.id)),
     db.delete(memberTagLinks).where(eq(memberTagLinks.memberId, m.id)),

@@ -7,10 +7,10 @@ import { trpc, type RouterOutputs } from "@/providers/trpc";
 import { LESSON_RUBRICS, type CourseBlock, type LessonType } from "../../../../server/lib/courseBlocks";
 import { ConfirmButton } from "../shared";
 import { BlockEditor, DocProvider, DocToolbar, focusBlock, HashtagPicker, makeText, PageAdd, remapIds, sendableBlocks, type PageItem } from "./BlockEditor";
-import { CoursePanel, lessonPlace } from "./CoursePanel";
+import { ModulePanel, lessonPlace } from "./CoursePanel";
 import { CreatorShell } from "./CreatorShell";
 import { IssueList, NotionConflict, SaveStatus, useDocSaver, useLeaveGuard, useLeaveWarning } from "./EditorParts";
-import { LESSON_STATUS_LABEL, notionUrl } from "./labels";
+import { LESSON_STATUS_LABEL, notionUrl, partLabel } from "./labels";
 
 type Lesson = RouterOutputs["build"]["lesson"];
 type RubricKey = (typeof LESSON_RUBRICS)[number]["key"];
@@ -56,20 +56,21 @@ export const hasBlocks = (list: CourseBlock[]) => list.some((b) => b.type !== "u
 
 const focusFirstBlock = () => (document.querySelector("[data-doc-root] .ProseMirror") as HTMLElement | null)?.focus();
 
-/** Modifier une leçon, comme un document : chaque enregistrement écrit dans Notion. */
+/** Modifier une expérience, comme un document : chaque enregistrement écrit dans Notion. */
 export default function BuildLesson() {
-  const { id, lessonId } = useParams();
+  const { lessonId } = useParams();
   // Une saisie en cours ne doit jamais être écrasée : la fiche ne se recharge que si on le demande.
   // Rien n'est gardé en mémoire : une fiche rouverte sur une ancienne copie remettrait son ancien statut à l'enregistrement.
   const q = trpc.build.lesson.useQuery({ id: Number(lessonId) }, { retry: false, refetchOnWindowFocus: false, refetchOnReconnect: false, gcTime: 0 });
-  const course = trpc.build.course.useQuery({ id: Number(id) }, { retry: false, refetchOnWindowFocus: false });
+  const moduleId = q.data?.moduleId ?? 0;
+  const mod = trpc.build.module.useQuery({ id: moduleId }, { enabled: !!moduleId, retry: false, refetchOnWindowFocus: false });
   const [revision, setRevision] = useState(0);
-  const crumbs = [{ label: "Mes formations", to: "/admin/createur" }, { label: course.data?.title ?? "Formation", to: `/admin/createur/${id}` }];
-  if (!q.data) return <CreatorShell wide aside={<CoursePanel c={course.data} currentLesson={Number(lessonId)} />} crumbs={crumbs}><p className="p-muted text-center py-16 m-0">{q.isLoading ? "Chargement…" : (q.error?.message ?? "Leçon introuvable")}</p></CreatorShell>;
-  return <Editor key={`${q.data.id}-${revision}`} l={q.data} course={course.data} crumbs={crumbs} reload={() => setRevision((r) => r + 1)} refetch={() => q.refetch()} />;
+  const crumbs = [{ label: "Formations et modules", to: "/admin/createur" }, ...(moduleId ? [{ label: mod.data?.name ?? q.data?.moduleTitle ?? "Module", to: `/admin/createur/modules/${moduleId}` }] : [])];
+  if (!q.data) return <CreatorShell wide aside={<ModulePanel m={mod.data} currentLesson={Number(lessonId)} />} crumbs={crumbs}><p className="p-muted text-center py-16 m-0">{q.isLoading ? "Chargement…" : (q.error?.message ?? "Expérience introuvable")}</p></CreatorShell>;
+  return <Editor key={`${q.data.id}-${revision}`} l={q.data} module={mod.data} crumbs={crumbs} reload={() => setRevision((r) => r + 1)} refetch={() => q.refetch()} />;
 }
 
-function Editor({ l, course, crumbs, reload, refetch }: { l: Lesson; course: RouterOutputs["build"]["course"] | undefined; crumbs: { label: string; to?: string }[]; reload: () => void; refetch: () => Promise<unknown> }) {
+function Editor({ l, module, crumbs, reload, refetch }: { l: Lesson; module: RouterOutputs["build"]["module"] | undefined; crumbs: { label: string; to?: string }[]; reload: () => void; refetch: () => Promise<unknown> }) {
   const utils = trpc.useUtils();
   const navigate = useNavigate();
   const tags = trpc.hashtags.list.useQuery();
@@ -118,7 +119,8 @@ function Editor({ l, course, crumbs, reload, refetch }: { l: Lesson; course: Rou
     live.current = { ...live.current, rubrics: next };
     setRubrics(next);
     setIssues(fresh.issues);
-    utils.build.course.invalidate({ id: l.courseId });
+    if (l.moduleId) utils.build.module.invalidate({ id: l.moduleId });
+    utils.build.course.invalidate();
     utils.build.courses.invalidate();
   };
   const auto = f.status !== "publie";
@@ -150,7 +152,7 @@ function Editor({ l, course, crumbs, reload, refetch }: { l: Lesson; course: Rou
   const offered: (PageItem & { block: PageBlock })[] = [
     { block: "video", id: "b-video", label: "Vidéo principale", desc: "Un lien vers la vidéo", icon: <Video size={14} />, add: () => addLink("video") },
     { block: "test", id: "b-test", label: "Test intégré", desc: "Un lien vers le test", icon: <CircleCheck size={14} />, add: () => addLink("test") },
-    { block: "intention", id: "b-intention", label: "Intention", desc: "Ce que la leçon permet", icon: <Target size={14} />, add: () => { flushSync(() => reveal("intention")); (document.querySelector('[data-page-field="intention"]') as HTMLElement | null)?.focus(); } },
+    { block: "intention", id: "b-intention", label: "Intention", desc: "Ce que l’expérience permet", icon: <Target size={14} />, add: () => { flushSync(() => reveal("intention")); (document.querySelector('[data-page-field="intention"]') as HTMLElement | null)?.focus(); } },
     { block: "contenu", id: "b-contenu", label: "Contenu", desc: "Texte, titres, couleurs, liens", icon: <Type size={14} />, add: () => addRubric("contenu", "paragraph") },
     { block: "exercice", id: "b-exercice", label: "Questions clés", desc: "Réponses dans le journal privé", icon: <CircleHelp size={14} />, add: () => addRubric("exercice", "bullet") },
     { block: "defi", id: "b-defi", label: "Défi dans le réseau", desc: "Avec le bouton « J’ai relevé ce défi »", icon: <Flag size={14} />, add: () => addRubric("defi", "paragraph") },
@@ -158,8 +160,9 @@ function Editor({ l, course, crumbs, reload, refetch }: { l: Lesson; course: Rou
   ];
   const setStatus = (status: Lesson["status"]) => { live.current = { ...live.current, f: { ...live.current.f, status } }; setF((x) => ({ ...x, status })); saver.touchAndSave(); };
 
-  const archive = trpc.build.archiveLesson.useMutation({ onSuccess: () => { utils.build.invalidate(); toast.success("Leçon supprimée, à la corbeille de Notion"); navigate(`/admin/createur/${l.courseId}`); }, onError: (e) => toast.error(e.message) });
-  const duplicate = trpc.build.duplicateLesson.useMutation({ onSuccess: (r) => { utils.build.invalidate(); toast.success("Leçon copiée dans Notion, en brouillon"); navigate(`/admin/createur/${l.courseId}/lecon/${r.id}`); }, onError: (e) => toast.error(e.message, { duration: 8000 }) });
+  const home = l.moduleId ? `/admin/createur/modules/${l.moduleId}` : "/admin/createur";
+  const archive = trpc.build.archiveLesson.useMutation({ onSuccess: () => { utils.build.invalidate(); toast.success("Expérience supprimée, à la corbeille de Notion"); navigate(home); }, onError: (e) => toast.error(e.message) });
+  const duplicate = trpc.build.duplicateLesson.useMutation({ onSuccess: (r) => { utils.build.invalidate(); toast.success("Expérience copiée dans Notion, en brouillon"); navigate(`/admin/createur/experiences/${r.id}`); }, onError: (e) => toast.error(e.message, { duration: 8000 }) });
   useLeaveWarning(saver.state !== "saved");
   const leave = useLeaveGuard({ pending: saver.pending, auto, save: saver.saveNow });
   useEffect(() => {
@@ -168,14 +171,14 @@ function Editor({ l, course, crumbs, reload, refetch }: { l: Lesson; course: Rou
     return () => window.removeEventListener("keydown", onKey);
   }, [saver.saveNow]);
 
-  const place = lessonPlace(course, l.id);
+  const place = lessonPlace(module, l.id);
   const prev = place?.prev;
   const next = place?.next;
   return (
-    <CreatorShell wide={panel} aside={panel ? <CoursePanel c={course} currentLesson={l.id} onHide={() => setPanel(false)} /> : <div className="flex flex-col items-center pt-7 w-[60px]"><button type="button" aria-label="Afficher le parcours" title="Afficher le parcours" className="cr-icon w-9 h-9" style={{ background: "var(--p-accent-soft)", color: "var(--p-accent)" }} onClick={() => setPanel(true)}><PanelLeftOpen size={17} /></button></div>} crumbs={[...crumbs, { label: f.title || "Sans titre" }]} actions={
+    <CreatorShell wide={panel} aside={panel ? <ModulePanel m={module} currentLesson={l.id} onHide={() => setPanel(false)} /> : <div className="flex flex-col items-center pt-7 w-[60px]"><button type="button" aria-label="Afficher la brique" title="Afficher la brique" className="cr-icon w-9 h-9" style={{ background: "var(--p-accent-soft)", color: "var(--p-accent)" }} onClick={() => setPanel(true)}><PanelLeftOpen size={17} /></button></div>} crumbs={[...crumbs, { label: f.title || "Sans titre" }]} actions={
       <>
         <SaveStatus state={saver.state} auto={auto} />
-        <Link to={`/admin/createur/${l.courseId}/apercu/${l.id}`} className="cr-btn"><Eye size={16} /> Aperçu</Link>
+        <Link to={`/admin/createur/experiences/${l.id}/apercu`} className="cr-btn"><Eye size={16} /> Aperçu</Link>
         <button type="button" className="cr-btn cr-btn-primary" disabled={!f.title.trim() || saver.state === "saving" || conflict} title="Ctrl ou Cmd + S" onClick={() => void saver.saveNow()}><Check size={16} /> Enregistrer</button>
       </>
     }>
@@ -185,14 +188,14 @@ function Editor({ l, course, crumbs, reload, refetch }: { l: Lesson; course: Rou
           <article className="cr-doc p-card px-4 py-6 sm:px-8 sm:py-9 lg:pl-[88px] lg:pr-16 lg:pt-12 lg:pb-11 flex flex-col">
             {conflict && <div className="mb-5"><NotionConflict onResolved={() => { setConflict(false); void refetch().then(reload); }} /></div>}
             <div className="flex flex-wrap justify-between gap-4 mb-5 px-2">
-              <p className="m-0 text-[11px] tracking-[0.22em]" style={{ color: "var(--p-accent)" }}>{place?.section ?? l.sectionTitle.toUpperCase()}</p>
+              <p className="m-0 text-[11px] tracking-[0.22em]" style={{ color: "var(--p-accent)" }}>{place?.part ?? (l.moduleTitle ? l.moduleTitle.toUpperCase() : "SANS MODULE")}</p>
               {place && <p className="m-0 text-[12px] p-muted">{place.position}</p>}
             </div>
-            <div className="px-2 mb-3"><AutoGrow label="Titre de la leçon" className="cr-doc-title" placeholder="Titre de la leçon" value={f.title} onChange={(title) => set({ title })} onEnter={focusFirstBlock} /></div>
+            <div className="px-2 mb-3"><AutoGrow label="Titre de l’expérience" className="cr-doc-title" placeholder="Titre de l’expérience" value={f.title} onChange={(title) => set({ title })} onEnter={focusFirstBlock} /></div>
             <div className="flex flex-col mb-4">
               {shown.has("video") && <PropRow icon={<Video size={15} strokeWidth={1.6} />} label="Vidéo principale" onRemove={() => removeLink("video")}><input type="url" data-page-field="video" aria-label="Vidéo principale" className="cr-prop" placeholder="Coller un lien…" value={f.videoUrl} onChange={(e) => set({ videoUrl: e.target.value })} /></PropRow>}
               {shown.has("test") && <PropRow icon={<CircleCheck size={15} strokeWidth={1.6} />} label="Test intégré" onRemove={() => removeLink("test")}><input type="url" data-page-field="test" aria-label="Test intégré" className="cr-prop" placeholder="Coller un lien…" value={f.testUrl} onChange={(e) => set({ testUrl: e.target.value })} /></PropRow>}
-              {shown.has("intention") && <PropRow icon={<Target size={15} strokeWidth={1.6} />} label="Intention" onRemove={() => { set({ intention: "" }); conceal("intention"); }}><AutoGrow field="intention" label="Intention" className="cr-prop" placeholder="Ce que la leçon permet…" value={f.intention} onChange={(intention) => set({ intention })} /></PropRow>}
+              {shown.has("intention") && <PropRow icon={<Target size={15} strokeWidth={1.6} />} label="Intention" onRemove={() => { set({ intention: "" }); conceal("intention"); }}><AutoGrow field="intention" label="Intention" className="cr-prop" placeholder="Ce que l’expérience permet…" value={f.intention} onChange={(intention) => set({ intention })} /></PropRow>}
             </div>
             <DocToolbar />
             {shown.has("contenu") && (
@@ -222,24 +225,29 @@ function Editor({ l, course, crumbs, reload, refetch }: { l: Lesson; course: Rou
 
             {shown.has("plusLoin") && (
               <section className="cr-removable flex flex-col mt-7" aria-labelledby="plus-loin">
-                <div className="px-2 flex flex-wrap items-start justify-between gap-x-3"><h2 id="plus-loin" className="cr-doc-h flex-1">Pour aller plus loin</h2><RemoveBlock label="Pour aller plus loin" filled={hasWritten(rubrics.plusLoin)} onRemove={() => removeRubric("plusLoin")} /><p className="m-0 mt-0.5 mb-2 basis-full text-[12px] p-muted">Des pistes complémentaires pour prolonger la leçon.</p></div>
+                <div className="px-2 flex flex-wrap items-start justify-between gap-x-3"><h2 id="plus-loin" className="cr-doc-h flex-1">Pour aller plus loin</h2><RemoveBlock label="Pour aller plus loin" filled={hasWritten(rubrics.plusLoin)} onRemove={() => removeRubric("plusLoin")} /><p className="m-0 mt-0.5 mb-2 basis-full text-[12px] p-muted">Des pistes complémentaires pour prolonger l’expérience.</p></div>
                 <BlockEditor label="Pour aller plus loin" marker="→" addKind="bullet" addLabel="Ajouter une piste" placeholder="Une ressource ou une piste…" blocks={rubrics.plusLoin} onChange={(b) => setBlocks("plusLoin", b)} />
               </section>
             )}
 
             <PageAdd items={offered.filter((o) => !shown.has(o.block))} onInsert={insertInContent} />
 
-            <nav aria-label="Leçons voisines" className="mt-9 pt-4 border-t flex flex-wrap justify-between gap-4 text-[13px]" style={{ borderColor: "var(--p-line)" }}>
-              {prev ? <Link to={`/admin/createur/${l.courseId}/lecon/${prev.id}`} className="flex items-center gap-2 no-underline p-muted"><ArrowLeft size={14} /> {prev.title}</Link> : <span className="flex items-center gap-2 p-muted opacity-50"><ArrowLeft size={14} /> Début du parcours</span>}
-              {next ? <Link to={`/admin/createur/${l.courseId}/lecon/${next.id}`} className="flex items-center gap-2 no-underline font-medium text-right" style={{ color: "var(--p-accent)" }}>{next.title} <ArrowRight size={14} /></Link> : <span className="flex items-center gap-2 p-muted opacity-50">Fin du parcours <ArrowRight size={14} /></span>}
+            <nav aria-label="Expériences voisines" className="mt-9 pt-4 border-t flex flex-wrap justify-between gap-4 text-[13px]" style={{ borderColor: "var(--p-line)" }}>
+              {prev ? <Link to={`/admin/createur/experiences/${prev.id}`} className="flex items-center gap-2 no-underline p-muted"><ArrowLeft size={14} /> {prev.title}</Link> : <span className="flex items-center gap-2 p-muted opacity-50"><ArrowLeft size={14} /> Début de la brique</span>}
+              {next ? <Link to={`/admin/createur/experiences/${next.id}`} className="flex items-center gap-2 no-underline font-medium text-right" style={{ color: "var(--p-accent)" }}>{next.title} <ArrowRight size={14} /></Link> : <span className="flex items-center gap-2 p-muted opacity-50">Fin de la brique <ArrowRight size={14} /></span>}
             </nav>
           </article>
         </DocProvider>
 
-        <aside aria-label="Réglages de la leçon" className="flex-[1_1_200px] lg:max-w-[235px] lg:border-l lg:pl-6 pt-1 w-full" style={{ borderColor: "var(--p-line)" }}>
-          <h3 className="m-0 text-[14px]">Réglages de la leçon</h3>
+        <aside aria-label="Réglages de l’expérience" className="flex-[1_1_200px] lg:max-w-[235px] lg:border-l lg:pl-6 pt-1 w-full" style={{ borderColor: "var(--p-line)" }}>
+          <h3 className="m-0 text-[14px]">Réglages de l’expérience</h3>
           <div className="mt-4 flex flex-col gap-[18px]">
             <IssueList issues={issues} />
+            <div className="flex flex-col gap-1">
+              <span className="text-[12px] font-medium">Partie de la brique</span>
+              <span className="text-[14px]">{partLabel(l.part)}</span>
+              {l.moduleId && <Link to={`/admin/createur/modules/${l.moduleId}`} className="text-[11px] p-muted no-underline hover:underline">Changer de partie depuis la fiche du module</Link>}
+            </div>
             <div className="flex flex-col gap-2">
               <span className="text-[12px] font-medium">Statut du contenu</span>
               <div role="radiogroup" aria-label="Statut du contenu" className="flex flex-wrap gap-1 rounded-[10px] border p-[3px]" style={{ background: "var(--p-surface)", borderColor: "var(--p-line)" }}>
@@ -254,8 +262,8 @@ function Editor({ l, course, crumbs, reload, refetch }: { l: Lesson; course: Rou
             <div className="flex flex-col gap-2"><span className="text-[12px] font-medium">Hashtags</span><HashtagPicker all={tags.data ?? []} value={f.hashtagIds} onChange={(hashtagIds) => set({ hashtagIds })} /></div>
             <div className="flex flex-col items-start gap-1.5 text-[12px]">
               <a href={notionUrl(l.notionPageId)} target="_blank" rel="noopener noreferrer" className="flex items-center gap-1.5 no-underline py-1 p-muted"><ExternalLink size={14} /> Ouvrir dans Notion</a>
-              <button type="button" className="flex items-center gap-1.5 py-1 p-muted" disabled={duplicate.isPending} onClick={() => duplicate.mutate({ id: l.id })}><Copy size={14} /> {duplicate.isPending ? "Copie dans Notion…" : "Dupliquer la leçon"}</button>
-              <ConfirmButton label={<span className="flex items-center gap-1.5"><Trash2 size={14} /> Supprimer la leçon</span>} className="py-1 p-muted" question="Mettre cette leçon à la corbeille de Notion ? Elle disparaît pour les membres, leurs réponses restent dans leur journal." confirm="Supprimer" danger disabled={archive.isPending} onConfirm={() => archive.mutate({ id: l.id })} />
+              <button type="button" className="flex items-center gap-1.5 py-1 p-muted" disabled={duplicate.isPending} onClick={() => duplicate.mutate({ id: l.id })}><Copy size={14} /> {duplicate.isPending ? "Copie dans Notion…" : "Dupliquer l’expérience"}</button>
+              <ConfirmButton label={<span className="flex items-center gap-1.5"><Trash2 size={14} /> Supprimer l’expérience</span>} className="py-1 p-muted" question="Mettre cette expérience à la corbeille de Notion ? Elle disparaît pour les membres, leurs réponses restent dans leur journal." confirm="Supprimer" danger disabled={archive.isPending} onConfirm={() => archive.mutate({ id: l.id })} />
             </div>
           </div>
         </aside>

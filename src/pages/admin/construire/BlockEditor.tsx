@@ -7,6 +7,7 @@ import { ArrowDown, ArrowUp, ChevronRight, Copy, FileUp, GripVertical, Heading3,
 import { toast } from "sonner";
 import { EmojiGrid } from "@/components/forum/EmojiGrid";
 import { VideoEmbed } from "@/components/VideoEmbed";
+import { isAudio } from "@/lib/audio";
 import { useUpload } from "@/lib/upload";
 import { plainOf, type CourseBlock } from "../../../../server/lib/courseBlocks";
 import { HIGHLIGHTS, isChartClass, TEXT_COLORS } from "../../../../server/lib/textColors";
@@ -280,7 +281,12 @@ function MediaFields({ b, set }: { b: CourseBlock; set: (p: Partial<CourseBlock>
         <input className="border-0 outline-none bg-transparent text-[13px] p-muted" value={b.caption} onChange={(e) => set({ caption: e.target.value })} placeholder="Légende (facultative)" aria-label="Légende" />
       </div>
     );
-    case "file": return <div className="cr-drop"><FileUp size={18} className="flex-none" /><input className={line} value={b.name} onChange={(e) => set({ name: e.target.value })} placeholder={b.url ? "Nom affiché" : "Joindre un fichier (PDF, audio, Word…)"} aria-label="Nom du fichier" /><FilePick kind="courseFile" accept="*/*" maxMb={50} label={b.url ? "Changer" : "Choisir"} onDone={(url, name) => set({ url, name: b.name || name })} /></div>;
+    case "file": return (
+      <div className="flex flex-col gap-2">
+        <div className="cr-drop"><FileUp size={18} className="flex-none" /><input className={line} value={b.name} onChange={(e) => set({ name: e.target.value })} placeholder={b.url ? "Nom affiché" : "Joindre un fichier (PDF, audio, Word…)"} aria-label="Nom du fichier" /><FilePick kind="courseFile" accept="*/*" maxMb={50} label={b.url ? "Changer" : "Choisir"} onDone={(url, name) => set({ url, name: b.name || name })} /></div>
+        {b.url && isAudio(b) && <audio controls preload="metadata" src={b.url} className="w-full" aria-label={`Écouter ${b.name || "le fichier son"}`} />}
+      </div>
+    );
     case "link": return <div className="cr-drop flex-wrap"><Link2 size={18} className="flex-none" /><input className={line} value={b.url} onChange={(e) => set({ url: e.target.value })} placeholder="https://…" aria-label="Adresse du lien" /><input className={line} value={b.title} onChange={(e) => set({ title: e.target.value })} placeholder="Texte affiché" aria-label="Texte du lien" /></div>;
     case "divider": return <hr className="my-3 border-0 border-t" style={{ borderColor: "var(--p-line)" }} />;
     case "unknown": return <p className="m-0 text-[13px] p-muted">Bloc Notion de type « {b.notionType} » : les membres ne le voient pas. Il reste tel quel dans Notion.</p>;

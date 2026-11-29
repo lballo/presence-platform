@@ -25,15 +25,7 @@ export const LESSON_RUBRICS = [
   { key: "plusLoin", title: "Pour aller plus loin" },
 ] as const;
 
-/** Les rubriques d'une page de section. « Leçons » est tenue par l'application : ignorée à la lecture, réécrite quand les leçons changent. */
-export const SECTION_RUBRICS = [
-  { key: "intention", title: "Intention" },
-  { key: "objectifs", title: "Objectifs" },
-  { key: "lecons", title: "Leçons" },
-  { key: "defi", title: "Défi dans le réseau" },
-] as const;
-
-export type RubricKey = (typeof LESSON_RUBRICS)[number]["key"] | (typeof SECTION_RUBRICS)[number]["key"];
+export type RubricKey = (typeof LESSON_RUBRICS)[number]["key"];
 export type Rubric = { key: RubricKey; title: string };
 export type Rubrics = Partial<Record<RubricKey, CourseBlock[]>>;
 

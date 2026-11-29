@@ -1,5 +1,5 @@
 /**
- * Les règles d'accès aux formations et le calendrier d'ouverture des sections.
+ * Les règles d'accès aux formations et le calendrier d'ouverture des modules.
  * Pur : testé dans courseAccess.test.ts.
  */
 type AccessType = "collectif" | "individuel" | "les_deux";
@@ -21,37 +21,13 @@ export function parisAt(y: number, m: number, d: number, h = 0, min = 0): Date {
 
 export const parisMidnight = (y: number, m: number, d: number) => parisAt(y, m, d);
 
-/** La section n s'ouvre n−1 semaines après le démarrage, à minuit heure de Paris. La première, le jour même. */
-export function sectionOpensAt(startedAt: Date, position: number): Date {
+/** Le module n d'une formation « Un module par semaine » s'ouvre n−1 semaines après le démarrage, à minuit heure de Paris. Le premier, le jour même. */
+export function moduleOpensAt(startedAt: Date, position: number): Date {
   if (position <= 1) return startedAt;
   const p = parisFields(startedAt);
   const day = new Date(Date.UTC(p.y, p.m - 1, p.d + 7 * (position - 1)));
   return parisMidnight(day.getUTCFullYear(), day.getUTCMonth() + 1, day.getUTCDate());
 }
-
-export type OpenInput = {
-  startedAt: Date | null;
-  position: number;
-  rhythm: "hebdo" | "complet";
-  fullAccess: boolean;
-  openedAt?: Date | null;
-  openedViaFullAccess?: boolean;
-};
-
-/**
- * Une section est ouverte si sa date est passée, si la formation est en accès complet, ou si elle a déjà été ouverte
- * selon le calendrier : changer l'ordre ne la referme pas. Ouverte seulement grâce à l'accès complet, elle se referme avec lui.
- * Toutes les leçons d'une section s'ouvrent ensemble.
- */
-export function sectionIsOpen(i: OpenInput, now = new Date()): boolean {
-  if (!i.startedAt) return false;
-  if (i.rhythm === "complet" || i.fullAccess) return true;
-  if (sectionOpensAt(i.startedAt, i.position) <= now) return true;
-  return !!i.openedAt && !i.openedViaFullAccess;
-}
-
-/** Une section est terminée quand toutes ses leçons publiées le sont. */
-export const sectionIsDone = (lessons: { done: boolean }[]) => lessons.length > 0 && lessons.every((l) => l.done);
 
 export type Assignment = { memberId: number | null; accessType: AccessType | null; tagId: number | null };
 
@@ -73,19 +49,6 @@ export const notionKey = (id: string) => id.replace(/-/g, "").toLowerCase();
  * Terminé, Abandonné) : il n'ouvre rien, seul « Abandonné » referme.
  */
 export const opensPresence = (e: { inscriptionDone: boolean; status: string }) => e.inscriptionDone && e.status !== "Abandonné";
-
-/**
- * Les formations qu'ouvrent les accompagnements d'un membre : celles de son offre (« Formations Présence »)
- * et celles ajoutées sur son inscription (« Formations Présence en plus »), pour une inscription terminée.
- */
-export function coachingCourseKeys(engagements: { inscriptionDone: boolean; status: string; offerCourseNotionIds: string[] | null; extraCourseNotionIds: string[] }[]): Set<string> {
-  const keys = new Set<string>();
-  for (const e of engagements) {
-    if (!opensPresence(e)) continue;
-    for (const id of [...(e.offerCourseNotionIds ?? []), ...e.extraCourseNotionIds]) keys.add(notionKey(id));
-  }
-  return keys;
-}
 
 /** Qui voit une formation publiée : tous les membres, sinon sur attribution ou accès complet donné. */
 export function courseIsVisible(course: { public: "tous" | "attribution" }, assigned: boolean, fullAccess: boolean): boolean {

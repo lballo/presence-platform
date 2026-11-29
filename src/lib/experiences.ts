@@ -18,9 +18,10 @@ export function splitTitle(title: string): { eyebrow: string; title: string } {
 export const sessionDay = (d: Date | string | null | undefined) =>
   d ? new Date(d).toLocaleDateString("fr-FR", { day: "numeric", month: "long", timeZone: "Europe/Paris" }) : "";
 
-/** Quand s'ouvre une expérience à venir, avec les mots du parcours. */
-export function opensLine(mode: "seance" | "precedente", afterSession: number | null, on: Date | string | null | undefined) {
+/** Quand s'ouvre une brique à venir, avec les mots du parcours. */
+export function opensLine(mode: "seance" | "precedente" | "semaine" | "complet", afterSession: number | null, on: Date | string | null | undefined) {
   if (mode === "precedente") return "S’ouvre quand vous aurez vécu la précédente";
   const day = sessionDay(on);
-  return `S’ouvre après votre séance ${afterSession ?? ""}${day ? `, le ${day}` : ""}`;
+  if (mode === "seance") return `S’ouvre après votre séance ${afterSession ?? ""}${day ? `, le ${day}` : ""}`;
+  return day ? `S’ouvre le ${day}` : "S’ouvre bientôt";
 }

@@ -3,27 +3,27 @@ import { ArrowRight, Check } from "lucide-react";
 import { trpc } from "@/providers/trpc";
 import { FirstSteps } from "@/components/onboarding/FirstSteps";
 import { useInNetwork } from "@/lib/network";
-import { WeekSection } from "@/components/course/WeekSection";
+import { CurrentBrick } from "@/components/course/CurrentBrick";
 import { FIRST_STEPS_CARD } from "@/content/accueil";
 import { ago } from "@/lib/format";
 
 const HONEY_LABEL: Record<string, string> = { ...Object.fromEntries(Object.entries(FIRST_STEPS_CARD.steps).map(([k, v]) => [k, v.label])), presentation_video: "Me présenter en vidéo", seance_reservee: "Réserver une séance avec Laura", defi_releve: "Relever un défi ou un exercice de coaching" };
 
-/** Ma progression : la section de la semaine, mon miel, mes formations et mes premiers pas. */
+/** Ma progression : la brique en cours, mon miel, mes parcours et mes premiers pas. */
 export default function Progression() {
-  const courses = trpc.courses.list.useQuery();
+  const paths = trpc.courses.paths.useQuery().data?.paths;
   const honey = trpc.honey.history.useQuery();
   const inNetwork = useInNetwork() === true; // les premiers pas du réseau : pas pour un espace personnel seul
-  const started = (courses.data ?? []).filter((c) => c.startedAt && c.next);
+  const lived = (paths ?? []).reduce((n, p) => n + p.done, 0);
   return (
     <section className="p-panel" aria-label="Ma progression">
-      <div className="p-panel-head"><h2 className="p-panel-title">Ma progression</h2><span className="text-[13px] p-muted">Vos formations, vos premiers pas et votre miel.</span></div>
+      <div className="p-panel-head"><h2 className="p-panel-title">Ma progression</h2><span className="text-[13px] p-muted">Votre parcours, vos premiers pas et votre miel.</span></div>
       <div className="flex flex-wrap gap-6 items-start">
         <div className="flex-[1_1_380px] min-w-0 flex flex-col gap-3">
-          <WeekSection />
+          <CurrentBrick />
           <div className="grid grid-cols-2 gap-3">
             <Stat label="Mon miel" n={honey.data?.total ?? 0} />
-            <Stat label="Formations en cours" n={started.length} />
+            <Stat label="Briques vécues" n={lived} />
           </div>
         </div>
         {inNetwork && <div className="flex-[1_1_380px] min-w-0"><FirstSteps /></div>}
@@ -32,19 +32,19 @@ export default function Progression() {
       <div className="flex flex-wrap gap-6 items-start mt-6">
         <div className="flex-[2_1_420px] min-w-0 flex flex-col gap-3" aria-label="Mes parcours">
           <h3 className="m-0 font-['Newsreader'] font-normal text-[24px]" style={{ color: "var(--p-ink)" }}>Mes parcours</h3>
-          {courses.data?.length === 0 && <div className="p-soft p-7 text-center p-muted">Votre première formation arrive bientôt.</div>}
-          {courses.data?.map((c) => {
-            const pct = c.total ? Math.round((c.done / c.total) * 100) : 0;
+          {paths?.length === 0 && <div className="p-soft p-7 text-center p-muted">Votre parcours arrive bientôt.</div>}
+          {paths?.map((p) => {
+            const pct = p.total ? Math.round((p.done / p.total) * 100) : 0;
             return (
-              <Link key={c.id} to={`/parcours/${c.id}`} className="rounded-[20px] border p-5 flex flex-col gap-2.5 no-underline" style={{ borderColor: "var(--p-line)", color: "var(--p-ink)" }}>
-                <span className="flex items-center justify-between gap-3"><span className="font-['Newsreader'] text-[21px] leading-tight">{c.title}</span><ArrowRight size={16} className="p-faint flex-none" /></span>
-                {c.startedAt ? (
+              <Link key={p.key} to="/parcours/formations" className="rounded-[20px] border p-5 flex flex-col gap-2.5 no-underline" style={{ borderColor: "var(--p-line)", color: "var(--p-ink)" }}>
+                <span className="flex items-center justify-between gap-3"><span className="font-['Newsreader'] text-[21px] leading-tight">{p.title}</span><ArrowRight size={16} className="p-faint flex-none" /></span>
+                {p.started ? (
                   <>
-                    <span className="flex items-center justify-between text-[13px] p-muted"><span>{c.done} leçon{c.done > 1 ? "s" : ""} sur {c.total}</span><span>{pct} %</span></span>
+                    <span className="flex items-center justify-between text-[13px] p-muted"><span>{p.done} brique{p.done > 1 ? "s" : ""} vécue{p.done > 1 ? "s" : ""} sur {p.total}</span><span>{pct} %</span></span>
                     <span className="h-[3px] rounded-full overflow-hidden" style={{ background: "var(--p-track)" }} role="img" aria-label={`Progression : ${pct} %`}><span className="block h-full rounded-full" style={{ width: `${pct}%`, background: "var(--p-accent)" }} /></span>
-                    {!c.next && c.total > 0 && <span className="flex items-center gap-1.5 text-[13.5px] font-medium"><Check size={14} style={{ color: "var(--p-accent-text)" }} /> Formation terminée</span>}
+                    {p.total > 0 && p.done === p.total && <span className="flex items-center gap-1.5 text-[13.5px] font-medium"><Check size={14} style={{ color: "var(--p-accent-text)" }} /> Parcours vécu en entier</span>}
                   </>
-                ) : <span className="text-[13.5px] p-muted">Pas encore commencée.</span>}
+                ) : <span className="text-[13.5px] p-muted">Pas encore commencé.</span>}
               </Link>
             );
           })}

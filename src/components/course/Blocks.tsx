@@ -1,6 +1,7 @@
-import { Download, ExternalLink } from "lucide-react";
+import { Download, ExternalLink, Headphones } from "lucide-react";
 import { ExerciseFrame } from "./ExerciseFrame";
 import { exercisePath } from "@/lib/exercises";
+import { isAudio } from "@/lib/audio";
 import type { ReactNode } from "react";
 import { VideoEmbed } from "@/components/VideoEmbed";
 import type { CourseBlock } from "../../../server/lib/courseBlocks";
@@ -22,7 +23,15 @@ function One({ b }: { b: CourseBlock }) {
     case "divider": return <hr />;
     case "image": return <figure className="m-0"><img src={b.url} alt={b.caption} loading="lazy" />{b.caption && <figcaption className="text-[13.5px] p-muted mt-1.5">{b.caption}</figcaption>}</figure>;
     case "video": return <figure className="m-0"><VideoEmbed url={b.url} title={b.caption || "Vidéo"} />{b.caption && <figcaption className="text-[13.5px] p-muted mt-1.5">{b.caption}</figcaption>}</figure>;
-    case "file": return <a href={b.url} target="_blank" rel="noopener noreferrer" className="p-btn-outline p-btn-sm no-underline inline-flex" style={{ color: "var(--p-ink)" }}><Download size={15} /> {b.name}</a>;
+    case "file":
+      // Un fichier son se lit dans la page, avec un lecteur ; le téléchargement reste possible
+      if (isAudio(b)) return (
+        <figure className="not-prose m-0 flex flex-col gap-2 p-3.5 rounded-2xl border" style={{ borderColor: "var(--p-line)" }}>
+          <figcaption className="flex items-center gap-2 text-[14.5px] font-medium"><Headphones size={16} className="flex-none" style={{ color: "var(--p-accent-text)" }} /><span className="min-w-0 flex-1 break-words">{b.name}</span><a href={b.url} download className="p-faint flex-none" aria-label={`Télécharger ${b.name}`} title="Télécharger"><Download size={15} /></a></figcaption>
+          <audio controls preload="metadata" src={b.url} className="w-full">Votre navigateur ne lit pas ce fichier : <a href={b.url}>téléchargez-le</a>.</audio>
+        </figure>
+      );
+      return <a href={b.url} target="_blank" rel="noopener noreferrer" className="p-btn-outline p-btn-sm no-underline inline-flex" style={{ color: "var(--p-ink)" }}><Download size={15} /> {b.name}</a>;
     case "link": {
       // Un lien vers un exercice de Présence (…/parcours/exercices/constellation) : l'exercice s'ouvre
       // ici même, au fil de la leçon, et fait partie du programme ; il peut aussi s'agrandir en plein écran.

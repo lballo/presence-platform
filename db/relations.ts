@@ -22,10 +22,9 @@ import {
   messages,
   forumReplies,
   courses,
-  courseSections,
+  methodModules,
   courseLessons,
   courseHashtags,
-  courseSectionHashtags,
   courseLessonHashtags,
 } from "./schema";
 
@@ -138,29 +137,17 @@ export const invitationsRelations = relations(invitations, ({ one }) => ({
 }));
 
 export const coursesRelations = relations(courses, ({ many }) => ({
-  sections: many(courseSections),
   hashtags: many(courseHashtags),
 }));
 
-export const courseSectionsRelations = relations(courseSections, ({ one, many }) => ({
-  course: one(courses, { fields: [courseSections.courseId], references: [courses.id] }),
-  lessons: many(courseLessons),
-  hashtags: many(courseSectionHashtags),
-}));
-
 export const courseLessonsRelations = relations(courseLessons, ({ one, many }) => ({
-  section: one(courseSections, { fields: [courseLessons.sectionId], references: [courseSections.id] }),
+  module: one(methodModules, { fields: [courseLessons.moduleId], references: [methodModules.id] }),
   hashtags: many(courseLessonHashtags),
 }));
 
 export const courseHashtagsRelations = relations(courseHashtags, ({ one }) => ({
   course: one(courses, { fields: [courseHashtags.courseId], references: [courses.id] }),
   hashtag: one(hashtags, { fields: [courseHashtags.hashtagId], references: [hashtags.id] }),
-}));
-
-export const courseSectionHashtagsRelations = relations(courseSectionHashtags, ({ one }) => ({
-  section: one(courseSections, { fields: [courseSectionHashtags.sectionId], references: [courseSections.id] }),
-  hashtag: one(hashtags, { fields: [courseSectionHashtags.hashtagId], references: [hashtags.id] }),
 }));
 
 export const courseLessonHashtagsRelations = relations(courseLessonHashtags, ({ one }) => ({

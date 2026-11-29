@@ -16,7 +16,7 @@ export const EMAIL_CATEGORIES = {
   ruches: { label: "Annonces de ruche", description: "Les annonces des ruches dont vous faites partie.", byDefault: true, soon: true },
   resume: { label: "Résumé hebdomadaire", description: "Une fois par semaine, ce qui s’est passé dans le réseau.", byDefault: true, soon: true },
   coaching: { label: "Mon coaching", description: "Pour les clients du coaching individuel : l’invitation à réserver la séance de mi-parcours.", byDefault: true, soon: false },
-  formations: { label: "Relances de formation", description: "Une nouvelle section ouverte, ou un rappel quand votre formation est en pause.", byDefault: true, soon: false },
+  formations: { label: "Relances de parcours", description: "Une nouvelle brique ouverte, ou un rappel quand votre parcours est en pause.", byDefault: true, soon: false },
   marketing: { label: "Actualités et offres", description: "Les nouveautés et les propositions de Laura.", byDefault: false, soon: false },
 } as const;
 
@@ -72,7 +72,7 @@ export async function unsubscribeFromLink(m: string | undefined, c: string | und
 
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
-/** Remplace {{prenom}}, {{section}}, {{lecon}}, {{formation}}. Une variable inconnue disparaît. */
+/** Remplace {{prenom}}, {{brique}}, {{experience}}, {{formation}} (et les anciens {{section}}, {{lecon}}). Une variable inconnue disparaît. */
 export const fillTemplate = (t: string, values: Record<string, string>) => t.replace(/\{\{(\w+)\}\}/g, (_m, k: string) => values[k] ?? "");
 
 export function renderEmail(i: { body: string; cta?: { label: string; href: string }; reason: string; unsubscribeUrl: string }): { html: string; text: string } {

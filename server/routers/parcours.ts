@@ -2,7 +2,7 @@ import { TRPCError } from "@trpc/server";
 import { and, desc, eq, isNotNull } from "drizzle-orm";
 import { z } from "zod";
 import { getDb } from "../queries/connection";
-import { courseLessons, courseSections, courses, lessonProgress, sectionProgress } from "../../db/schema";
+import { courseLessons, lessonProgress, methodModules } from "../../db/schema";
 import { createRouter, procFor } from "../middleware";
 import { EXERCISES, MAX_STATE_BYTES, constellationSummary, exerciseItems, exerciseSrc, isExerciseKey, saveExerciseItems } from "../lib/exerciseHost";
 
@@ -40,28 +40,18 @@ export const parcoursRouter = createRouter({
   /** Le tableau de bord : valeurs clés et besoins (constellation), défis relevés. */
   dashboard: proc.query(async ({ ctx }) => {
     const db = getDb();
-    const [constellation, lessons, sections] = await Promise.all([
+    const [constellation, lessons] = await Promise.all([
       // Sans la table (migration 0026 pas encore passée), le reste du tableau de bord s'affiche quand même.
       exerciseItems(ctx.memberId, "constellation").catch(() => ({ items: {} as Record<string, string>, updatedAt: null })),
-      db.select({ doneAt: lessonProgress.challengeDoneAt, title: courseLessons.title, lessonId: courseLessons.id, sectionTitle: courseSections.title, courseId: courses.id, courseTitle: courses.title })
+      db.select({ doneAt: lessonProgress.challengeDoneAt, title: courseLessons.title, lessonId: courseLessons.id, moduleId: methodModules.id, moduleTitle: methodModules.title, moduleName: methodModules.displayName })
         .from(lessonProgress)
         .innerJoin(courseLessons, eq(courseLessons.id, lessonProgress.lessonId))
-        .innerJoin(courseSections, eq(courseSections.id, courseLessons.sectionId))
-        .innerJoin(courses, eq(courses.id, courseSections.courseId))
+        .innerJoin(methodModules, eq(methodModules.id, courseLessons.moduleId))
         .where(and(eq(lessonProgress.memberId, ctx.memberId), isNotNull(lessonProgress.challengeDoneAt)))
         .orderBy(desc(lessonProgress.challengeDoneAt)),
-      db.select({ doneAt: sectionProgress.challengeDoneAt, title: courseSections.title, courseId: courses.id, courseTitle: courses.title })
-        .from(sectionProgress)
-        .innerJoin(courseSections, eq(courseSections.id, sectionProgress.sectionId))
-        .innerJoin(courses, eq(courses.id, courseSections.courseId))
-        .where(and(eq(sectionProgress.memberId, ctx.memberId), isNotNull(sectionProgress.challengeDoneAt)))
-        .orderBy(desc(sectionProgress.challengeDoneAt)),
     ]);
     const { values, total } = constellationSummary(constellation.items[EXERCISES.constellation.storageKey]);
-    const challenges = [
-      ...lessons.map((l) => ({ title: l.title, where: `${l.courseTitle} · ${l.sectionTitle}`, doneAt: l.doneAt!, href: `/parcours/${l.courseId}/lecon/${l.lessonId}` })),
-      ...sections.map((s) => ({ title: s.title, where: s.courseTitle, doneAt: s.doneAt!, href: `/parcours/${s.courseId}` })),
-    ].sort((a, b) => b.doneAt.getTime() - a.doneAt.getTime());
+    const challenges = lessons.map((l) => ({ title: l.title, where: l.moduleName || l.moduleTitle, doneAt: l.doneAt!, href: `/parcours/briques/${l.moduleId}/${l.lessonId}` }));
     return {
       values: values.slice(0, 3),
       needs: values.filter((v) => v.need).slice(0, 6).map((v) => ({ value: v.name, need: v.need })),

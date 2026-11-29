@@ -2,10 +2,11 @@ import { and, eq, isNull, sql } from "drizzle-orm";
 import { getDb } from "../queries/connection";
 import { courseEnrollments, courses, members, workflowRuns, workflows } from "../../db/schema";
 import { logActivity } from "./activity";
-import { memberCourses } from "./courseState";
+import { moduleOpensAt } from "./courseAccess";
+import { memberPaths } from "./experiencePath";
 import { fillTemplate as fill } from "./email";
 import { notify } from "./notify";
-import { reminderPlan, sendCourseReminder, sectionPath } from "./reminders";
+import { brickPath, reminderPlan, sendCourseReminder } from "./reminders";
 
 const DAY = 86400000;
 
@@ -36,18 +37,19 @@ export async function runWorkflows(now = new Date()) {
     counts[fresh.key] = 0;
     for (const { enrollment: e, course, member } of enrollments) {
       if (course.rhythm === "complet" || e.fullAccessAt) continue; // tout est déjà ouvert
-      const [state] = await memberCourses(member, course.id);
-      for (const s of state?.sections ?? []) {
-        if (s.position <= 1 || !s.opensAt) continue; // la première s'ouvre au démarrage : le membre est déjà là
-        // Seulement la section qui vient de s'ouvrir : pas de rattrapage en rafale après une longue absence
-        if (s.opensAt > now || now.getTime() - s.opensAt.getTime() > 8 * DAY) continue;
-        if (s.opened) continue;
-        if (!(await once(fresh.key, e.memberId, `section:${s.id}`))) continue;
-        const values = { section: s.title, formation: course.title };
-        await notify([e.memberId], { title: fill(fresh.title, values), body: fill(fresh.body, values), href: sectionPath(course.id, s.id) }, "formations");
-        await logActivity(e.memberId, "section_disponible", { courseId: course.id, sectionId: s.id, label: s.title });
+      const path = (await memberPaths(member)).find((p) => p.kind === "reseau" && p.courseId === course.id);
+      for (const b of path?.bricks ?? []) {
+        if (b.position <= 1 || !b.moduleId || !b.open) continue; // la première s'ouvre au démarrage : le membre est déjà là
+        // Seulement la brique qui vient de s'ouvrir, pas encore commencée : pas de rattrapage en rafale après une longue absence
+        const opensAt = moduleOpensAt(e.startedAt, b.position);
+        if (opensAt > now || now.getTime() - opensAt.getTime() > 8 * DAY) continue;
+        if (b.state !== "a_vivre") continue;
+        if (!(await once(fresh.key, e.memberId, `module:${b.moduleId}`))) continue;
+        const values = { brique: b.name, section: b.name, formation: course.title };
+        await notify([e.memberId], { title: fill(fresh.title, values), body: fill(fresh.body, values), href: brickPath(b.moduleId) }, "formations");
+        await logActivity(e.memberId, "brique_disponible", { courseId: course.id, moduleId: b.moduleId, label: b.name });
         counts[fresh.key]++;
-        if (fresh.emailEnabled) await sendCourseReminder(member, course, { template: "nouvelle_section", sectionId: s.id, sectionTitle: s.title, lessonId: null, lessonTitle: "" }, { kind: "auto" });
+        if (fresh.emailEnabled) await sendCourseReminder(member, course, { template: "nouvelle_section", moduleId: b.moduleId, brick: b.name, lessonId: null, lessonTitle: "" }, { kind: "auto" });
       }
     }
   }
@@ -58,13 +60,12 @@ export async function runWorkflows(now = new Date()) {
     const limit = new Date(now.getTime() - pause.delayDays * DAY);
     for (const { enrollment: e, course, member } of enrollments) {
       if (e.lastActivityAt > limit) continue;
-      // Accès retiré entre-temps (par exemple dans Notion) : pas de relance vers une formation fermée.
-      const [state] = await memberCourses(member, course.id);
-      if (!state) continue;
+      // Accès retiré entre-temps (par exemple dans Notion) : pas de relance vers un parcours fermé.
+      if (!(await memberPaths(member)).some((p) => p.courseId === course.id)) continue;
       // Une relance par période d'inactivité : reprendre puis s'arrêter à nouveau en redéclenche une
       if (!(await once(pause.key, e.memberId, `pause:${course.id}:${e.lastActivityAt.toISOString().slice(0, 10)}`))) continue;
       const values = { formation: course.title };
-      await notify([e.memberId], { title: fill(pause.title, values), body: fill(pause.body, values), href: `/parcours/${course.id}` }, "formations");
+      await notify([e.memberId], { title: fill(pause.title, values), body: fill(pause.body, values), href: "/parcours/formations" }, "formations");
       await logActivity(e.memberId, "formation_en_pause", { courseId: course.id, label: course.title });
       counts[pause.key]++;
       if (pause.emailEnabled) {

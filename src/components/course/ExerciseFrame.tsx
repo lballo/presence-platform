@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link } from "react-router";
-import { Check, Loader2, Lock, RotateCcw, Sparkles } from "lucide-react";
+import { Check, Loader2, Lock, Maximize2, RotateCcw, Sparkles } from "lucide-react";
 import { trpc } from "@/providers/trpc";
 import { FullscreenBar, FullscreenButton } from "./Fullscreen";
 import { useFullscreen } from "@/lib/fullscreen";
@@ -18,6 +18,9 @@ function readStorage(data: unknown, key: string): Record<string, string> | null 
 type Status = "idle" | "saving" | "saved" | "retry" | "error" | "conflict";
 const RETRY_MS = [5000, 15000, 60000];
 
+/** Le ciel de la maquette, derrière l'exercice. */
+const STAGE = "radial-gradient(70% 80% at 40% 40%, #2A2420 0%, #141211 70%)";
+
 /**
  * Un exercice intégré (la constellation de valeurs…) : il s'ouvre dans un cadre isolé, comme les tests,
  * et chacune de ses modifications est enregistrée, chiffrée, dans l'espace du membre. En page entière
@@ -25,7 +28,8 @@ const RETRY_MS = [5000, 15000, 60000];
  * état ; après une coupure, de nouveaux essais espacés ; si l'exercice a été modifié ailleurs entre-temps
  * (une autre page, un autre appareil), rien n'est écrasé.
  */
-export function ExerciseFrame({ exerciseKey: key, inline, leading }: { exerciseKey: string; inline?: boolean; leading?: ReactNode }) {
+/** `stage` : au cœur d'une brique, l'exercice occupe un grand panneau sombre (maquette « Une expérience · la constellation »). */
+export function ExerciseFrame({ exerciseKey: key, inline, stage, leading }: { exerciseKey: string; inline?: boolean; stage?: boolean; leading?: ReactNode }) {
   // Jamais relue en cours de route : une nouvelle adresse signée rechargerait le cadre. Rien n'est gardé
   // d'une ouverture à l'autre (gcTime 0) : la version de départ est toujours la dernière enregistrée,
   // par exemple après un passage en plein écran.
@@ -126,7 +130,7 @@ export function ExerciseFrame({ exerciseKey: key, inline, leading }: { exerciseK
     const missing = q.error.data?.code === "NOT_FOUND";
     return <div className="flex flex-col gap-4">{leading}<p className="p-soft p-8 text-center p-muted m-0">{missing ? "Cet exercice n’existe pas." : "Cet exercice ne peut pas s’ouvrir pour l’instant. Réessayez dans quelques minutes."}</p></div>;
   }
-  if (!q.data) return <p className={`p-muted text-center m-0 ${inline ? "py-8" : "py-20"}`}>Chargement…</p>;
+  if (!q.data) return stage ? <div className="rounded-[26px] min-h-[520px] flex items-center justify-center text-white/70" style={{ background: STAGE }}>Chargement de l’exercice…</div> : <p className={`p-muted text-center m-0 ${inline ? "py-8" : "py-20"}`}>Chargement…</p>;
 
   const alert = status === "conflict" ? "Cet exercice a été modifié dans un autre onglet ou sur un autre appareil. Rechargez la page pour reprendre la version la plus récente : vos dernières modifications ici ne sont pas enregistrées."
     : status === "error" ? "Vos réponses ne peuvent pas être enregistrées. Exportez-les depuis « Mes données » pour en garder une copie, et écrivez à Laura."
@@ -135,6 +139,42 @@ export function ExerciseFrame({ exerciseKey: key, inline, leading }: { exerciseK
     : status === "saved" ? <><Check size={14} /> Enregistré dans votre espace</>
     : status === "retry" ? <><Loader2 size={14} className="animate-spin" /> Connexion interrompue : nouvel essai dans un instant</>
     : <><Lock size={14} /> Vos réponses restent privées</>;
+  const alertBox = (
+    <div role="alert">
+      {alert && (
+        <div className="p-soft p-4 flex flex-wrap items-center justify-between gap-3 text-[14.5px]" style={{ borderLeft: "3px solid var(--p-accent)", color: "var(--p-ink)" }}>
+          <span className="flex-[1_1_300px]">{alert}</span>
+          {status === "conflict" && <button type="button" className="p-btn-primary p-btn-sm" onClick={() => window.location.reload()}><RotateCcw size={14} /> Recharger</button>}
+        </div>
+      )}
+    </div>
+  );
+  if (stage) return (
+    <div className="rounded-[26px] overflow-hidden flex flex-col text-white" style={{ background: STAGE }}>
+      <div ref={fsRef} style={fsStyle} className="flex flex-col">
+        {full && <FullscreenBar title={q.data.title} status={statusLine} onLeave={leaveFullscreen} />}
+        <div className={full ? "flex-1 min-h-0 flex flex-col gap-2 p-2 sm:p-3" : "flex flex-col"}>
+          {alertBox}
+          <iframe
+            ref={frame}
+            src={q.data.src}
+            title={q.data.title}
+            className="w-full border-0 block"
+            style={full ? { flex: "1 1 auto", minHeight: 0, background: "#141211" } : { height: "min(76vh, 720px)", minHeight: 520, background: "#141211" }}
+            sandbox="allow-scripts allow-forms allow-modals allow-downloads"
+            referrerPolicy="no-referrer"
+          />
+        </div>
+      </div>
+      <div className="flex flex-wrap items-center justify-between gap-3 px-6 sm:px-7 py-4" style={{ borderTop: "1px solid rgba(255,255,255,.08)", background: "rgba(255,255,255,.04)" }}>
+        <span className="flex flex-col gap-0.5 min-w-0">
+          <span className="text-[13px] text-white/70">Exercice « {q.data.title} »</span>
+          <span className="text-[12.5px] text-white/60 flex items-center gap-1.5">{statusLine}</span>
+        </span>
+        <button type="button" onClick={enterFullscreen} title="Agrandir jusqu’à masquer le menu de Présence" className="h-11 px-4 rounded-[14px] inline-flex items-center gap-2 text-[14px] text-white bg-transparent" style={{ border: "1px solid rgba(255,255,255,.3)" }}><Maximize2 size={14} /> Plein écran</button>
+      </div>
+    </div>
+  );
   return (
     <div className="flex flex-col gap-3">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -151,14 +191,7 @@ export function ExerciseFrame({ exerciseKey: key, inline, leading }: { exerciseK
         {full && <FullscreenBar title={q.data.title} status={statusLine} onLeave={leaveFullscreen} />}
         <div className={`flex flex-col gap-3 ${full ? "flex-1 min-h-0 p-2 sm:p-3" : ""}`}>
           {/* Seuls les problèmes sont annoncés aux lecteurs d'écran : l'enregistrement courant ne les interrompt pas. */}
-          <div role="alert">
-            {alert && (
-              <div className="p-soft p-4 flex flex-wrap items-center justify-between gap-3 text-[14.5px]" style={{ borderLeft: "3px solid var(--p-accent)" }}>
-                <span className="flex-[1_1_300px]">{alert}</span>
-                {status === "conflict" && <button type="button" className="p-btn-primary p-btn-sm" onClick={() => window.location.reload()}><RotateCcw size={14} /> Recharger</button>}
-              </div>
-            )}
-          </div>
+          {alertBox}
           <iframe
             ref={frame}
             src={q.data.src}

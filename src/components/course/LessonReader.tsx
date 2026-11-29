@@ -4,7 +4,6 @@ import { ArrowLeft, ArrowRight, Check, Clock, Lock, Share2 } from "lucide-react"
 import { toast } from "sonner";
 import { trpc, type RouterOutputs } from "@/providers/trpc";
 import { VideoEmbed } from "@/components/VideoEmbed";
-import { parisLongDate } from "@/lib/format";
 import type { TestResult } from "@/lib/courseTest";
 import { LESSON_TYPE_LABEL, type CourseBlock } from "../../../server/lib/courseBlocks";
 import { BlockList } from "./Blocks";
@@ -26,17 +25,14 @@ export function Rubric({ title, children, id }: { title: string; children: React
 
 const hasContent = (blocks: CourseBlock[]) => blocks.length > 0;
 
-/** Où mènent les liens de fin de leçon : la formation, ou l'expérience d'où l'on vient (sans leçons voisines). */
-export type LessonBase = { lessonHref: (id: number) => string; home: string; homeLabel: string; hideNav?: boolean };
-
-/** La lecture d'une leçon. En aperçu : le même affichage, sans rien enregistrer. */
-export function LessonReader({ m, base }: { m: Live | Preview; base?: LessonBase }) {
+/** La lecture d'une expérience. En aperçu : le même affichage, sans rien enregistrer. */
+export function LessonReader({ m }: { m: Live | Preview }) {
   const live = m.preview ? null : (m as Live);
   const [tag, setTag] = useState<Tag | null>(null);
   return (
     <article className="max-w-[760px] mx-auto flex flex-col gap-8">
       <header className="flex flex-col gap-3">
-        <span className="p-eyebrow">{m.course.emoji ? `${m.course.emoji} ` : ""}{m.course.title} · {m.section.title}</span>
+        {m.module && <span className="p-eyebrow">{m.module.title}</span>}
         <h1 className="text-[clamp(34px,5vw,48px)] leading-[1.08] m-0">{m.title}</h1>
         <div className="flex flex-wrap items-center gap-2 text-[14px] p-muted">
           <span>{LESSON_TYPE_LABEL[m.type]}</span>
@@ -46,7 +42,7 @@ export function LessonReader({ m, base }: { m: Live | Preview; base?: LessonBase
       </header>
       <HashtagPanel tag={tag} onClose={() => setTag(null)} />
       <LessonBody m={m} />
-      {live && <Finish m={live} base={base} />}
+      {live && <Finish m={live} />}
     </article>
   );
 }
@@ -160,7 +156,7 @@ function TestRubric({ m, live }: { m: Live | Preview; live: Live | null }) {
           </span>
         </div>
       )}
-      {taking && <TestEmbed url={m.testUrl} title={`Test de la leçon ${m.title}`} onResult={onResult} />}
+      {taking && <TestEmbed url={m.testUrl} title={`Test : ${m.title}`} onResult={onResult} />}
     </Rubric>
   );
 }
@@ -174,7 +170,7 @@ function Challenge({ m }: { m: Live }) {
   return <ChallengeForm doneAt={m.challengeDoneAt} savedNote={m.challengeNote} pending={save.isPending} onSave={(done, note) => save.mutate({ lessonId: m.id, done, note })} />;
 }
 
-/** « J'ai relevé ce défi », avec une note facultative : le même geste pour une leçon et pour une section. */
+/** « J'ai relevé ce défi », avec une note facultative : le même geste dans chaque expérience. */
 export function ChallengeForm({ doneAt, savedNote, pending, onSave }: { doneAt: Date | string | null; savedNote: string; pending: boolean; onSave: (done: boolean, note: string) => void }) {
   const [note, setNote] = useState(savedNote);
   const [open, setOpen] = useState(false);
@@ -193,28 +189,29 @@ export function ChallengeForm({ doneAt, savedNote, pending, onSave }: { doneAt: 
   );
 }
 
-function Finish({ m, base }: { m: Live; base?: LessonBase }) {
+/** « J'ai vécu cette expérience », puis les expériences voisines dans la brique, ou le retour à la brique. */
+function Finish({ m }: { m: Live }) {
   const utils = trpc.useUtils();
   const memory = trpc.coachMemory.state.useQuery();
   const complete = trpc.courses.complete.useMutation({
-    onSuccess: (r, v) => { utils.courses.invalidate(); if (v.done) toast.success(r.finished ? "Bravo, vous avez terminé cette formation" : r.sectionDone ? "Bravo, section terminée" : "Leçon terminée"); },
+    onSuccess: (r, v) => { utils.courses.invalidate(); if (v.done) toast.success(r.brickDone ? "Bravo, brique vécue" : "Expérience vécue"); },
     onError: (e) => toast.error(e.message),
   });
   const done = !!m.completedAt;
   return (
     <footer className="flex flex-col gap-4 pt-6 border-t" style={{ borderColor: "var(--p-line)" }}>
       {done
-        ? <div className="flex flex-wrap items-center justify-between gap-3"><span className="flex items-center gap-2 font-semibold"><Check size={18} style={{ color: "var(--p-accent-text)" }} /> Leçon terminée</span><button type="button" className="p-btn-ghost" disabled={complete.isPending} onClick={() => complete.mutate({ lessonId: m.id, done: false })}>Marquer comme non terminée</button></div>
-        : <button type="button" className="p-btn-primary self-center" disabled={complete.isPending} onClick={() => complete.mutate({ lessonId: m.id, done: true })}><Check size={18} /> J’ai terminé cette leçon</button>}
+        ? <div className="flex flex-wrap items-center justify-between gap-3"><span className="flex items-center gap-2 font-semibold"><Check size={18} style={{ color: "var(--p-accent-text)" }} /> Expérience vécue</span><button type="button" className="p-btn-ghost" disabled={complete.isPending} onClick={() => complete.mutate({ lessonId: m.id, done: false })}>Marquer comme non terminée</button></div>
+        : <button type="button" className="p-btn-primary self-center" disabled={complete.isPending} onClick={() => complete.mutate({ lessonId: m.id, done: true })}><Check size={18} /> J’ai vécu cette expérience</button>}
       {memory.data?.active && <p className="m-0 text-[14px] p-muted text-center">Le coach garde le fil de votre chemin. <Link to="/parametres/confidentialite/memoire" className="p-link">Voir ce qu’il retient de vous</Link></p>}
-      {base?.hideNav ? <Link to={base.home} className="p-btn-outline self-center no-underline" style={{ color: "var(--p-ink)" }}><ArrowLeft size={15} /> {base.homeLabel}</Link> : <nav className="flex flex-wrap items-stretch justify-between gap-3" aria-label="Leçons voisines">
-        {m.prev
-          ? <Link to={`/parcours/${m.course.id}/lecon/${m.prev.id}`} className="no-underline flex items-center gap-2 min-w-0 flex-[1_1_220px]" style={{ color: "var(--p-ink)" }}><ArrowLeft size={16} className="flex-none" /><span className="flex flex-col min-w-0"><span className="text-[12.5px] p-muted">Leçon précédente</span><span className="font-medium leading-snug">{m.prev.title}</span></span></Link>
-          : <Link to={`/parcours/${m.course.id}`} className="p-btn-ghost no-underline"><ArrowLeft size={15} /> La formation</Link>}
-        {m.next && (m.next.open
-          ? <Link to={`/parcours/${m.course.id}/lecon/${m.next.id}`} className="no-underline flex items-center justify-end gap-2 min-w-0 flex-[1_1_220px] text-right" style={{ color: "var(--p-ink)" }}><span className="flex flex-col min-w-0"><span className="text-[12.5px] p-muted">Leçon suivante</span><span className="font-medium leading-snug">{m.next.title}</span></span><ArrowRight size={16} className="flex-none" /></Link>
-          : <span className="text-[14px] p-muted flex items-center">Prochaine section, « {m.next.sectionTitle} » : {m.next.opensAt ? parisLongDate(new Date(m.next.opensAt)).toLowerCase() : "bientôt"}</span>)}
-      </nav>}
+      <nav className="flex flex-wrap items-stretch justify-between gap-3" aria-label="Expériences voisines">
+        {m.prev && m.module
+          ? <Link to={`/parcours/briques/${m.module.id}/${m.prev.id}`} className="no-underline flex items-center gap-2 min-w-0 flex-[1_1_220px]" style={{ color: "var(--p-ink)" }}><ArrowLeft size={16} className="flex-none" /><span className="flex flex-col min-w-0"><span className="text-[12.5px] p-muted">Expérience précédente</span><span className="font-medium leading-snug">{m.prev.title}</span></span></Link>
+          : <Link to={m.module ? `/parcours/briques/${m.module.id}` : "/parcours"} className="p-btn-ghost no-underline"><ArrowLeft size={15} /> La brique</Link>}
+        {m.next && m.module
+          ? <Link to={`/parcours/briques/${m.module.id}/${m.next.id}`} className="no-underline flex items-center justify-end gap-2 min-w-0 flex-[1_1_220px] text-right" style={{ color: "var(--p-ink)" }}><span className="flex flex-col min-w-0"><span className="text-[12.5px] p-muted">Expérience suivante</span><span className="font-medium leading-snug">{m.next.title}</span></span><ArrowRight size={16} className="flex-none" /></Link>
+          : m.prev && <Link to={m.module ? `/parcours/briques/${m.module.id}` : "/parcours"} className="p-btn-outline no-underline self-center" style={{ color: "var(--p-ink)" }}>Retour à la brique</Link>}
+      </nav>
     </footer>
   );
 }
