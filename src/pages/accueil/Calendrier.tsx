@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useInNetwork } from "@/lib/network";
 import { Link } from "react-router";
 import { ChevronLeft, ChevronRight, MapPin } from "lucide-react";
 import { AddToCalendar, feedOptions } from "@/components/events/AddToCalendar";
@@ -13,7 +14,9 @@ const DOT: Record<Kind, string> = { reseau: "var(--p-accent)", ruche: "var(--p-i
 
 /** Mon calendrier, d'après la piste E : le mois en petit, avec un point par rendez-vous, et mes rendez-vous à côté. */
 export default function Calendrier() {
-  const agenda = trpc.events.agenda.useQuery();
+  // Les événements du réseau ; pour un accès « individuel », seulement ses séances de coaching
+  const inNetwork = useInNetwork() === true;
+  const agenda = trpc.events.agenda.useQuery(undefined, { enabled: inNetwork });
   const me = trpc.members.me.useQuery().data;
   const coaching = trpc.coaching.mine.useQuery(undefined, { enabled: !!me?.coachingClient }).data;
   const links = trpc.account.agendaLinks.useQuery(undefined, { staleTime: Infinity }).data;

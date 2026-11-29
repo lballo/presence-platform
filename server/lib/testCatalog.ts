@@ -24,20 +24,30 @@ export function testIssues(t: Pick<Test, "htmlPath" | "linkUrl" | "savesResult" 
   const out = [...t.issues];
   if (!t.htmlPath && !t.linkUrl) out.push("Aucun fichier HTML ni lien : les membres ne peuvent pas l’ouvrir.");
   if (!t.htmlPath && t.linkUrl) { const problem = testUrlProblem(t.linkUrl, env.appUrl); if (problem) out.push(`Lien : ${problem}`); }
-  if (!themeCount) out.push("Aucun thème : ce test n’apparaît dans aucune rubrique.");
+  if (!themeCount) out.push("Aucun thème : publié, ce test apparaît dans « Autres tests ».");
   if (t.htmlPath && t.savesResult && !t.htmlHasResultBlock) out.push("« Résultat enregistré » est coché dans Notion, mais le fichier n’envoie aucun résultat.");
   if (t.htmlPath && !t.savesResult && t.htmlHasResultBlock) out.push("Le fichier envoie son résultat : cochez « Résultat enregistré » dans Notion.");
   return out;
 }
 
-/** Les thèmes publiés, dans l'ordre de Notion, avec leurs tests publiés qui peuvent s'ouvrir. */
-export async function publishedCatalog(): Promise<{ theme: TestTheme; tests: Test[] }[]> {
+/**
+ * Le catalogue que voient les membres. Un test et un thème se publient chacun de leur côté (règle de Laura, 29 nov. 2026) :
+ * un test publié qui peut s'ouvrir est visible, quel que soit l'état de ses thèmes. Un thème publié lui donne une
+ * rubrique (titre, introduction) ; sans thème publié, il rejoint « Autres tests ».
+ */
+export async function publishedCatalog(): Promise<{ themes: { theme: TestTheme; tests: Test[] }[]; others: Test[] }> {
   const db = getDb();
-  const [themes, links] = await Promise.all([
+  const [themes, list, links] = await Promise.all([
     db.select().from(testThemes).where(and(eq(testThemes.status, "publie"), isNull(testThemes.archivedAt))).orderBy(asc(testThemes.position), asc(testThemes.id)),
-    db.select({ test: tests, themeId: testThemeLinks.themeId }).from(testThemeLinks).innerJoin(tests, eq(tests.id, testThemeLinks.testId)).where(and(eq(tests.status, "publie"), isNull(tests.archivedAt))).orderBy(asc(tests.title)),
+    db.select().from(tests).where(and(eq(tests.status, "publie"), isNull(tests.archivedAt))).orderBy(asc(tests.title)),
+    db.select().from(testThemeLinks),
   ]);
-  return themes.map((theme) => ({ theme, tests: links.filter((l) => l.themeId === theme.id && testOpens(l.test)).map((l) => l.test) }));
+  const visible = list.filter(testOpens);
+  const inTheme = (t: Test, themeId: number) => links.some((l) => l.testId === t.id && l.themeId === themeId);
+  return {
+    themes: themes.map((theme) => ({ theme, tests: visible.filter((t) => inTheme(t, theme.id)) })),
+    others: visible.filter((t) => !themes.some((theme) => inTheme(t, theme.id))),
+  };
 }
 
 export const isStressTheme = (t: Pick<TestTheme, "name">) => /stress/i.test(t.name);

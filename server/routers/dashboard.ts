@@ -1,10 +1,12 @@
-import { eq, and, asc, desc, gte, isNotNull, isNull } from "drizzle-orm";
+import { eq, and, asc, desc, gte, inArray, isNotNull, isNull } from "drizzle-orm";
 import { createRouter, procFor } from "../middleware";
 import { getDb } from "../queries/connection";
-import { events, talks, forumPosts, hivePosts } from "../../db/schema";
+import { events, talks, forumPosts, hiveMembers, hivePosts } from "../../db/schema";
+import { inNetwork } from "../lib/permissions";
 import { publicMember } from "../lib/format";
 import { isLive } from "../lib/forumAccess";
-import { env } from "../lib/env";
+import { bookingFor } from "../lib/coachingBooking";
+import { bookingLinks } from "../lib/coachingSync";
 import { clientView } from "./coaching";
 
 const dashProc = procFor("dashboard.read");
@@ -18,17 +20,22 @@ export const dashboardRouter = createRouter({
       isCoached: !!c,
       next: c?.next ? { title: c.next.number ? `${c.next.kind || "Séance"} n° ${c.next.number}` : c.next.kind || "Séance", startsAt: c.next.startsAt, durationMin, format: "Visio", number: c.next.number ?? 0 } : null,
       done: c?.done ?? 0, total: c?.planned ?? 0, remaining: c?.remaining ?? 0,
-      calendlyUrl: env.calendlyUrl, calendlyExploUrl: env.calendlyExploUrl,
+      // Coaché : le rendez-vous du moment (diagnostic, séance, bilan…) ; sinon la session exploratoire
+      bookings: c ? c.bookings : [bookingFor("Avant l'achat", await bookingLinks())].filter((b) => !!b),
     };
   }),
 
   /** « Cette semaine dans Présence » : actualités du cercle. */
-  news: dashProc.query(async () => {
+  news: dashProc.query(async ({ ctx }) => {
+    // Les actualités du réseau : rien pour un accès « individuel » (espace personnel seul)
+    if (!inNetwork(ctx.member)) return [];
     const db = getDb();
     const now = new Date();
     const talk = await db.query.talks.findFirst({ where: eq(talks.status, "published"), with: { speaker: true }, orderBy: [desc(talks.publishedAt)] });
     const post = await db.query.forumPosts.findFirst({ where: and(isNotNull(forumPosts.spaceId), isLive(), eq(forumPosts.audience, "tous")), with: { author: true }, orderBy: [desc(forumPosts.likes)] });
-    const hivePost = await db.query.hivePosts.findFirst({ with: { author: true, hive: true }, orderBy: [desc(hivePosts.createdAt)] });
+    // Ruches : seulement celles dont je fais partie, et jamais un message masqué par la modération
+    const myHives = db.select({ id: hiveMembers.hiveId }).from(hiveMembers).where(and(eq(hiveMembers.memberId, ctx.memberId), inArray(hiveMembers.role, ["founder", "leader", "member"])));
+    const hivePost = await db.query.hivePosts.findFirst({ where: and(inArray(hivePosts.hiveId, myHives), isNull(hivePosts.hiddenAt)), with: { author: true, hive: true }, orderBy: [desc(hivePosts.createdAt)] });
     const live = await db.query.events.findFirst({ where: and(eq(events.kind, "salon"), eq(events.status, "published"), isNull(events.hiveId), isNull(events.cancelledAt), gte(events.startsAt, new Date(now.getTime() - 60 * 60 * 1000))), with: { host: true, registrations: true }, orderBy: [asc(events.startsAt)] });
     const upcomingNetwork = and(eq(events.status, "published"), isNull(events.hiveId), isNull(events.cancelledAt), gte(events.startsAt, now));
     // À la une : l'événement mis en avant, sinon le prochain du réseau

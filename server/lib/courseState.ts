@@ -26,7 +26,7 @@ export async function memberCourses(member: Pick<Member, "id" | "accessType">, c
     db.select().from(courseAssignments).where(inArray(courseAssignments.courseId, ids)),
     db.select({ tagId: memberTagLinks.tagId }).from(memberTagLinks).where(eq(memberTagLinks.memberId, member.id)),
     // Les formations ouvertes par ses accompagnements (Notion : offre + inscription)
-    db.select({ status: coachingEngagements.status, offerCourseNotionIds: coachingOffers.courseNotionIds, extraCourseNotionIds: coachingEngagements.extraCourseNotionIds })
+    db.select({ status: coachingEngagements.status, inscriptionDone: coachingEngagements.inscriptionDone, offerCourseNotionIds: coachingOffers.courseNotionIds, extraCourseNotionIds: coachingEngagements.extraCourseNotionIds })
       .from(coachingEngagements).leftJoin(coachingOffers, eq(coachingOffers.id, coachingEngagements.offerId))
       .where(and(eq(coachingEngagements.memberId, member.id), isNull(coachingEngagements.archivedAt))),
   ]);

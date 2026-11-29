@@ -19,7 +19,11 @@ export default function TableauDeBord() {
   const d = dash.data;
   // En cas d'erreur, chaque bloc le dit au lieu de rester sur « Chargement… ».
   const wait = (failed: boolean) => (failed ? <p className="m-0 text-[14px] p-muted">Indisponible pour l’instant. Rechargez la page dans quelques minutes.</p> : <Loading />);
-  const results = profile.data?.themes.filter((t) => t.result) ?? [];
+  // Un résultat par thème publié, puis ceux des tests publiés sans thème publié
+  const results = [
+    ...(profile.data?.themes ?? []).flatMap((t) => (t.result ? [{ key: `t${t.id}`, label: `${t.emoji ? `${t.emoji} ` : ""}${t.profileLabel}`, title: t.result.title, summary: t.result.summary }] : [])),
+    ...(profile.data?.otherResults ?? []).map((r) => ({ key: `x${r.testId}`, label: r.testTitle, title: r.title, summary: r.summary })),
+  ];
 
   return (
     <>
@@ -93,11 +97,11 @@ export default function TableauDeBord() {
         <Panel icon={<Layers size={17} />} title="Mes résultats de tests" wide action={<Link to="/parcours/tests" className="p-btn-ghost text-[13.5px] no-underline">Mes tests <ArrowRight size={14} /></Link>}>
           {!profile.data ? wait(profile.isError) : results.length ? (
             <div className="grid gap-3" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(min(240px, 100%), 1fr))" }}>
-              {results.map((t) => (
-                <article key={t.id} className="p-soft p-4 flex flex-col gap-1">
-                  <span className="text-[12.5px] p-muted">{t.emoji ? `${t.emoji} ` : ""}{t.profileLabel}</span>
-                  <span className="serif text-[21px] leading-tight">{t.result!.title}</span>
-                  {t.result!.summary && <p className="m-0 text-[13.5px] p-muted leading-relaxed line-clamp-3">{t.result!.summary}</p>}
+              {results.map((r) => (
+                <article key={r.key} className="p-soft p-4 flex flex-col gap-1">
+                  <span className="text-[12.5px] p-muted">{r.label}</span>
+                  <span className="serif text-[21px] leading-tight">{r.title || "Test passé"}</span>
+                  {r.summary && <p className="m-0 text-[13.5px] p-muted leading-relaxed line-clamp-3">{r.summary}</p>}
                 </article>
               ))}
             </div>

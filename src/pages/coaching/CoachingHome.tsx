@@ -44,6 +44,7 @@ export default function CoachingHome() {
             <Link key={c.id} to={`/admin/coaching/${c.id}`} className="p-card p-4 flex flex-wrap items-center gap-x-4 gap-y-2 no-underline" style={{ color: "var(--p-ink)" }}>
               <span className="flex-[1_1_260px] min-w-0 flex flex-col"><span className="font-semibold">{c.clientName}</span><span className="text-[13px] p-muted truncate">{c.title}</span></span>
               <span className="p-pill">{c.status || "Sans statut"}</span>
+              {!c.inscriptionDone && <span className="text-[12.5px] font-medium" style={{ color: "var(--p-accent-text)" }}>Inscription à finaliser</span>}
               <span className="text-[13.5px] p-muted">{c.done}{c.planned ? ` / ${c.planned}` : ""} séance{c.done > 1 ? "s" : ""}</span>
               <span className="text-[13.5px] p-muted">{c.next ? `Prochaine : ${parisLongDate(new Date(c.next.startsAt)).toLowerCase()}` : "Aucune séance planifiée"}</span>
               {!c.member && <span className="text-[12.5px]" style={{ color: "var(--p-accent-text)" }}>Pas de compte Présence à cette adresse</span>}

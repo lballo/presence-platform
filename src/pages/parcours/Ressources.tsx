@@ -9,7 +9,7 @@ import { parisLongDate } from "@/lib/format";
 
 type Theme = RouterOutputs["resources"]["catalog"]["themes"][number];
 
-/** Mes tests (anciennement Mes ressources) : une rubrique par thème publié, avec ses tests. Plus tard, d'autres ressources viendront ici. */
+/** Mes tests (anciennement Mes ressources) : une rubrique par thème publié, puis « Autres tests » pour les tests publiés sans thème publié. */
 export default function Ressources() {
   const q = trpc.resources.catalog.useQuery();
   const [params, setParams] = useSearchParams();

@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from "react";
 import { Link, useParams } from "react-router";
 import { ArrowLeft, ArrowRight, Check, Clock, Lock, RotateCcw, Share2, Stethoscope } from "lucide-react";
 import { toast } from "sonner";
+import { FullscreenBar, FullscreenButton } from "@/components/course/Fullscreen";
+import { useFullscreen } from "@/lib/fullscreen";
 import { HostedTest, TestEmbed } from "@/components/course/TestEmbed";
 import type { TestResult } from "@/lib/courseTest";
 import { trpc, type RouterOutputs } from "@/providers/trpc";
@@ -34,6 +36,9 @@ function Test({ t }: { t: Data }) {
     onError: (e) => { received.current = false; toast.error(e.message); },
   });
   const done = trpc.resources.markDone.useMutation({ onSuccess: refresh, onError: (e) => toast.error(e.message) });
+  // Plein écran pour passer le test sans le menu ; à la fin, on en sort pour lire le résultat
+  const { ref: fsRef, full, enter: enterFullscreen, leave: leaveFullscreen, style: fsStyle } = useFullscreen();
+  useEffect(() => { if (mode === "finished") leaveFullscreen(); }, [mode, leaveFullscreen]);
   // Un test peut envoyer plusieurs fois son résultat : seul le premier de ce passage compte
   const onResult = (result: TestResult) => {
     if (received.current) return;
@@ -51,7 +56,7 @@ function Test({ t }: { t: Data }) {
   return (
     <>
       <header className="flex flex-col gap-2">
-        <span className="p-eyebrow">{t.themes.map((x) => x.name).join(" · ")}</span>
+        <span className="p-eyebrow">{t.themes.map((x) => x.name).join(" · ") || "Test"}</span>
         <h1 className="m-0 text-[clamp(32px,4.5vw,44px)] leading-[1.06]">{t.title}</h1>
         {t.description && <p className="m-0 text-[16px] leading-relaxed p-muted">{t.description}</p>}
         <span className="text-[13.5px] p-muted flex flex-wrap items-center gap-x-4 gap-y-1">
@@ -61,16 +66,27 @@ function Test({ t }: { t: Data }) {
       </header>
       {t.medicalNotice && <p role="note" className="p-soft m-0 p-3.5 flex items-start gap-2.5 text-[14.5px] font-medium"><Stethoscope size={17} className="flex-none mt-0.5" /> Ce test n’est pas un outil médical.</p>}
 
-      {showFrame && (t.frame.kind === "hosted"
-        ? (t.frame.src ? <HostedTest key={run} src={t.frame.src} title={t.title} onResult={onResult} /> : <p className="p-soft m-0 p-6 text-center p-muted">Ce test ne peut pas s’ouvrir pour l’instant.</p>)
-        : <TestEmbed key={run} url={t.frame.url} title={t.title} onResult={onResult} />)}
-      {save.isPending && <p className="m-0 text-[14px] p-muted" role="status">Enregistrement de votre résultat…</p>}
-      {showFrame && !t.sendsResult && mode !== "finished" && (
-        <div className="p-soft p-4 flex flex-wrap items-center justify-between gap-3 text-[14.5px]">
-          <span className="flex-[1_1_260px]">Ce test ne transmet pas de résultat à Présence : vous seul·e le voyez. Indiquez simplement quand vous l’avez terminé.</span>
-          <button type="button" className="p-btn-primary p-btn-sm" disabled={done.isPending} onClick={() => done.mutate({ testId: t.id })}><Check size={15} /> J’ai terminé ce test</button>
-        </div>
+      {showFrame && (
+        <>
+          <FullscreenButton onClick={enterFullscreen} className="self-end -mb-2" />
+          {/* Toujours le même élément : passer en plein écran ne recharge pas le test */}
+          <div ref={fsRef} style={fsStyle}>
+            {full && <FullscreenBar title={t.title} status={save.isPending ? "Enregistrement de votre résultat…" : undefined} onLeave={leaveFullscreen} />}
+            <div className={`flex flex-col gap-3 ${full ? "w-full max-w-[1100px] mx-auto px-3 sm:px-6 py-4" : ""}`}>
+              {t.frame.kind === "hosted"
+                ? (t.frame.src ? <HostedTest key={run} src={t.frame.src} title={t.title} onResult={onResult} /> : <p className="p-soft m-0 p-6 text-center p-muted">Ce test ne peut pas s’ouvrir pour l’instant.</p>)
+                : <TestEmbed key={run} url={t.frame.url} title={t.title} onResult={onResult} />}
+              {!t.sendsResult && mode !== "finished" && (
+                <div className="p-soft p-4 flex flex-wrap items-center justify-between gap-3 text-[14.5px]">
+                  <span className="flex-[1_1_260px]">Ce test ne transmet pas de résultat à Présence : vous êtes la seule personne à le voir. Indiquez simplement quand vous l’avez terminé.</span>
+                  <button type="button" className="p-btn-primary p-btn-sm" disabled={done.isPending} onClick={() => done.mutate({ testId: t.id })}><Check size={15} /> J’ai terminé ce test</button>
+                </div>
+              )}
+            </div>
+          </div>
+        </>
       )}
+      {save.isPending && <p className="m-0 text-[14px] p-muted" role="status">Enregistrement de votre résultat…</p>}
 
       <div ref={resultAnchor} className="scroll-mt-20 flex flex-col">{showResult && <Result p={latest} canRetake={t.canRetake} onRetake={retake} />}</div>
       {showResult && t.lessons.length > 0 && (

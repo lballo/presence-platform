@@ -77,20 +77,20 @@ function Pills({ items, accent }: { items: string[]; accent?: boolean }) {
 
 const Empty = () => <span className="text-[14px] p-faint">À compléter</span>;
 
-/** Réserver avec Laura : une séance pour les clients du coaching, la session exploratoire pour les autres. */
+/** Réserver avec Laura : le rendez-vous du moment pour les clients du coaching (diagnostic, séance, bilan…), la session exploratoire pour les autres. */
 function Book() {
   const c = trpc.dashboard.coaching.useQuery().data;
-  if (!c) return null;
-  const url = c.isCoached ? c.calendlyUrl : c.calendlyExploUrl;
-  if (!url) return null;
+  const book = c?.bookings[0];
+  if (!c || !book) return null;
   return (
     <section className="p-band p-6 flex flex-wrap items-center gap-4" aria-label="Réserver avec Laura">
       <span className="flex-[1_1_260px] flex flex-col gap-1">
-        <span className="font-['Newsreader'] text-[26px] leading-tight">{c.isCoached ? "Votre prochaine séance" : "Envie d’aller plus loin ?"}</span>
-        <span className="text-[14px] text-white/75">{c.isCoached ? (c.total ? `${c.remaining} séance${c.remaining > 1 ? "s" : ""} restante${c.remaining > 1 ? "s" : ""} sur ${c.total}.` : "Réservez votre prochaine séance avec Laura.") : "Une session exploratoire avec Laura, pour voir si le coaching individuel vous convient."}</span>
+        <span className="font-['Newsreader'] text-[26px] leading-tight">{c.isCoached ? book.title : "Envie d’aller plus loin ?"}</span>
+        <span className="text-[14px] text-white/75">{!c.isCoached ? "Une session exploratoire avec Laura, pour voir si le coaching individuel vous convient."
+          : book.moment === "Pendant le parcours" && c.total ? `${c.remaining} séance${c.remaining > 1 ? "s" : ""} restante${c.remaining > 1 ? "s" : ""} sur ${c.total}.` : "Avec Laura Ballo, en visio."}</span>
       </span>
       <span className="flex flex-col gap-1.5">
-        <a href={url} target="_blank" rel="noopener" className="p-btn-white no-underline"><CalendarPlus size={18} /> {c.isCoached ? "Réserver une séance" : "Réserver ma session exploratoire"}</a>
+        <a href={book.url} target="_blank" rel="noopener" className="p-btn-white no-underline"><CalendarPlus size={18} /> {book.label}</a>
         <span className="text-[12px] text-white/65 flex items-center justify-center gap-1.5"><ExternalLink size={12} /> Ouvre l’agenda de Laura sur Calendly</span>
       </span>
     </section>

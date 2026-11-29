@@ -2,16 +2,18 @@ import { Link } from "react-router";
 import { ArrowRight, Check } from "lucide-react";
 import { trpc } from "@/providers/trpc";
 import { FirstSteps } from "@/components/onboarding/FirstSteps";
+import { useInNetwork } from "@/lib/network";
 import { WeekSection } from "@/components/course/WeekSection";
 import { FIRST_STEPS_CARD } from "@/content/accueil";
 import { ago } from "@/lib/format";
 
-const HONEY_LABEL: Record<string, string> = { ...Object.fromEntries(Object.entries(FIRST_STEPS_CARD.steps).map(([k, v]) => [k, v.label])), presentation_video: "Me présenter en vidéo" };
+const HONEY_LABEL: Record<string, string> = { ...Object.fromEntries(Object.entries(FIRST_STEPS_CARD.steps).map(([k, v]) => [k, v.label])), presentation_video: "Me présenter en vidéo", seance_reservee: "Réserver une séance avec Laura" };
 
 /** Ma progression : la section de la semaine, mon miel, mes formations et mes premiers pas. */
 export default function Progression() {
   const courses = trpc.courses.list.useQuery();
   const honey = trpc.honey.history.useQuery();
+  const inNetwork = useInNetwork() === true; // les premiers pas du réseau : pas pour un espace personnel seul
   const started = (courses.data ?? []).filter((c) => c.startedAt && c.next);
   return (
     <section className="p-panel" aria-label="Ma progression">
@@ -24,7 +26,7 @@ export default function Progression() {
             <Stat label="Formations en cours" n={started.length} />
           </div>
         </div>
-        <div className="flex-[1_1_380px] min-w-0"><FirstSteps /></div>
+        {inNetwork && <div className="flex-[1_1_380px] min-w-0"><FirstSteps /></div>}
       </div>
 
       <div className="flex flex-wrap gap-6 items-start mt-6">

@@ -2,6 +2,7 @@ import { z } from "zod";
 import { and, eq, or, desc, asc, isNull, sql, inArray } from "drizzle-orm";
 import { TRPCError } from "@trpc/server";
 import { createRouter, procFor } from "../middleware";
+import { inNetwork } from "../lib/permissions";
 import { getDb } from "../queries/connection";
 import { messages, members } from "../../db/schema";
 import { publicMember } from "../lib/format";
@@ -102,6 +103,8 @@ export const messagesRouter = createRouter({
     const db = getDb();
     const peer = await db.query.members.findFirst({ where: eq(members.id, input.toId) });
     if (!peer || peer.deletedAt) throw new TRPCError({ code: "NOT_FOUND", message: "Membre introuvable" });
+    // Un accès « individuel » n'est pas dans le réseau : l'historique reste, plus de nouveau message
+    if (!inNetwork(peer)) throw new TRPCError({ code: "FORBIDDEN", message: "Ce membre n’est pas dans le réseau : vous ne pouvez pas lui écrire." });
     if (input.replyToId) {
       const q = await db.query.messages.findFirst({ where: eq(messages.id, input.replyToId) });
       const sameThread = q && ((q.fromId === ctx.memberId && q.toId === input.toId) || (q.fromId === input.toId && q.toId === ctx.memberId));

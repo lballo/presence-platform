@@ -1,4 +1,5 @@
 import { Navigate, Routes, Route, useLocation } from "react-router";
+import { NetworkOnly } from "@/components/NetworkOnly";
 import { Toaster } from "sonner";
 import Layout from "@/components/Layout";
 import Parcours from "@/pages/Parcours";
@@ -96,8 +97,10 @@ export default function App() {
       <Route path="/documents/:doc" element={<DocumentPage />} />
       <Route path="/compte-supprime" element={<CompteSupprime />} />
       <Route element={<OnboardingGate />}>
-        <Route path="/e/:slug" element={<EventPage />} />
-        <Route path="/e/:slug/confirmation" element={<EventPage />} />
+        <Route element={<NetworkOnly />}>
+          <Route path="/e/:slug" element={<EventPage />} />
+          <Route path="/e/:slug/confirmation" element={<EventPage />} />
+        </Route>
       </Route>
       <Route element={<RequireAuth />}>
       {/* L'espace créateur : une pleine page pour écrire, sans le menu du réseau */}
@@ -122,7 +125,7 @@ export default function App() {
           <Route path="/profil" element={<MonProfil />} />
           <Route path="/profil/progression" element={<Progression />} />
           <Route path="/profil/calendrier" element={<Calendrier />} />
-          <Route path="/profil/localisation" element={<Localisation />} />
+          <Route element={<NetworkOnly />}><Route path="/profil/localisation" element={<Localisation />} /></Route>
           <Route path="/profil/coaching" element={<Coaching />} />
         </Route>
         {/* Mon parcours (29 nov. 2026) : tableau de bord, Mes parcours, Mes tests, Coach IA, Entraînement direct, Analyse vidéo */}
@@ -151,10 +154,13 @@ export default function App() {
         <Route path="/parcours/:courseId/lecon/:lessonId" element={<LessonPage />} />
         <Route path="/parcours/:courseId/module/:moduleId" element={<LegacyModuleRedirect />} />
         <Route path="/presence-ia/*" element={<Moved from="/presence-ia" to="/parcours/presence-ia" />} />
-        <Route path="/talk-show" element={<TalkShow />} />
-        <Route path="/forum" element={<Forum />} />
-        <Route path="/forum/publication/:id" element={<Forum />} />
-        <Route path="/forum/:slug" element={<Forum />} />
+        {/* Le réseau : fermé à un accès « individuel » (espace personnel seul) */}
+        <Route element={<NetworkOnly />}>
+          <Route path="/talk-show" element={<TalkShow />} />
+          <Route path="/forum" element={<Forum />} />
+          <Route path="/forum/publication/:id" element={<Forum />} />
+          <Route path="/forum/:slug" element={<Forum />} />
+        </Route>
         <Route path="/admin" element={<AdminLayout />}>
           <Route index element={<AdminHome />} />
           <Route path="membres" element={<AdminMembers />} />
@@ -168,13 +174,15 @@ export default function App() {
           <Route path="journal" element={<AdminLog />} />
         </Route>
         <Route path="/admin/construire/*" element={<Moved from="/admin/construire" to="/admin/createur" />} />
-        <Route path="/gestion/evenements" element={<MesEvenements />} />
-        <Route path="/matching" element={<Navigate to="/membres/binome" replace />} />
-        <Route path="/membres" element={<MembresLayout />}>
-          <Route index element={<Membres />} />
-          <Route path="binome" element={<Matching />} />
+        <Route element={<NetworkOnly />}>
+          <Route path="/gestion/evenements" element={<MesEvenements />} />
+          <Route path="/matching" element={<Navigate to="/membres/binome" replace />} />
+          <Route path="/membres" element={<MembresLayout />}>
+            <Route index element={<Membres />} />
+            <Route path="binome" element={<Matching />} />
+          </Route>
+          <Route path="/membres/:id" element={<Profil />} />
         </Route>
-        <Route path="/membres/:id" element={<Profil />} />
         <Route path="/parametres" element={<ParametresLayout />}>
           <Route index element={<Identite />} />
           <Route path="notifications" element={<Notifications />} />
@@ -183,11 +191,13 @@ export default function App() {
           <Route path="confidentialite/memoire" element={<CoachMemoryPage />} />
           <Route path="documents" element={<Documents />} />
         </Route>
-        <Route path="/ruches" element={<Ruches />} />
-        <Route path="/ruches/:id" element={<Ruche />} />
-        <Route path="/evenements" element={<Evenements />} />
-        <Route path="/e/:slug/gerer" element={<EventManage />} />
-        <Route path="/messages" element={<Messages />} />
+        <Route element={<NetworkOnly />}>
+          <Route path="/ruches" element={<Ruches />} />
+          <Route path="/ruches/:id" element={<Ruche />} />
+          <Route path="/evenements" element={<Evenements />} />
+          <Route path="/e/:slug/gerer" element={<EventManage />} />
+          <Route path="/messages" element={<Messages />} />
+        </Route>
         <Route path="*" element={<div className="py-20 text-center p-muted">Cette page n’existe pas.</div>} />
       </Route>
       </Route>

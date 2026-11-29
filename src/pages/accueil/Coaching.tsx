@@ -14,7 +14,7 @@ export default function Coaching() {
   const c = q.data;
   return (
     <section className="p-panel" aria-label="Coaching">
-      <div className="p-panel-head"><h2 className="p-panel-title">Coaching</h2><span className="text-[13px] p-muted flex items-center gap-1.5"><Lock size={13} /> Visible de vous seul·e, jamais des autres membres.</span></div>
+      <div className="p-panel-head"><h2 className="p-panel-title">Coaching</h2><span className="text-[13px] p-muted flex items-center gap-1.5"><Lock size={13} /> Visible de vous seulement, jamais des autres membres.</span></div>
       <p className="m-0 mb-6 text-[15px]">{c ? `Votre accompagnement « ${c.title} » avec Laura.` : "Votre accompagnement individuel avec Laura."}</p>
       {c && (
         <>
@@ -26,12 +26,15 @@ export default function Coaching() {
           <section className="p-band p-6 flex flex-wrap items-center gap-4 mb-7" aria-label="Prochaine séance">
             <span className="flex-[1_1_260px] flex flex-col gap-1">
               <span className="text-[11px] font-semibold uppercase tracking-[0.22em] text-white/70">Ma prochaine séance</span>
-              <span className="serif text-[26px] leading-tight">{c.next ? `${parisLongDate(new Date(c.next.startsAt))} · ${parisHour(new Date(c.next.startsAt))}` : "À réserver"}</span>
+              <span className="serif text-[26px] leading-tight">{c.next ? `${parisLongDate(new Date(c.next.startsAt))} · ${parisHour(new Date(c.next.startsAt))}` : c.bookings[0]?.title ?? "Rien à réserver pour l’instant"}</span>
               {c.next && <span className="text-[13.5px] text-white/75">{c.next.kind || "Séance"}{c.next.number ? ` n° ${c.next.number}` : ""} · avec Laura Ballo</span>}
             </span>
-            {c.calendlyUrl && (
+            {/* Le rendez-vous du moment : diagnostic, séance, bilan de mi-parcours ou point final */}
+            {c.bookings.length > 0 && (
               <span className="flex flex-col gap-1.5">
-                <a href={c.calendlyUrl} target="_blank" rel="noopener" className="p-btn-white no-underline"><CalendarPlus size={18} /> Réserver une séance</a>
+                {c.bookings.map((b, i) => (
+                  <a key={b.moment} href={b.url} target="_blank" rel="noopener" className={i === 0 ? "p-btn-white no-underline" : "text-[13.5px] text-white underline underline-offset-2 text-center"}>{i === 0 && <CalendarPlus size={18} />} {b.label}</a>
+                ))}
                 <span className="text-[12px] text-white/65 flex items-center justify-center gap-1.5"><ExternalLink size={12} /> Ouvre l’agenda de Laura sur Calendly</span>
               </span>
             )}

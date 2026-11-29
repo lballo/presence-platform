@@ -2,7 +2,7 @@ import { z } from "zod";
 import { eq, and, ne, or, inArray, isNull, desc, asc, gte } from "drizzle-orm";
 import { TRPCError } from "@trpc/server";
 import { createRouter, procFor } from "../middleware";
-import { can } from "../lib/permissions";
+import { can, inNetwork } from "../lib/permissions";
 import { isListed } from "../lib/listed";
 import { getDb } from "../queries/connection";
 import { members, swipes, messages, hiveMembers, talks, events } from "../../db/schema";
@@ -23,6 +23,15 @@ async function requireMember(id: number) {
 }
 
 const profileProc = procFor("profile.use");
+// Les autres membres : le réseau, fermé à un accès « individuel »
+const networkProc = procFor("network.use");
+
+/** La fiche d'un autre membre, si le réseau peut la voir : un accès « individuel » n'y apparaît jamais (sauf pour un administrateur). */
+async function requireVisibleMember(id: number, viewer: { role: string }) {
+  const m = await requireMember(id);
+  if (!inNetwork(m) && viewer.role !== "administrateur") throw new TRPCError({ code: "NOT_FOUND", message: "Membre introuvable" });
+  return m;
+}
 
 export const membersRouter = createRouter({
   /** Le membre "connecté" et son profil complet. */
@@ -107,7 +116,7 @@ export const membersRouter = createRouter({
    * Mes relations : membres avec qui j'ai matché (hors Espace Rencontre, qui reste privé)
    * ou avec qui une conversation est engagée dans les deux sens.
    */
-  relations: profileProc.query(async ({ ctx }) => {
+  relations: networkProc.query(async ({ ctx }) => {
     const db = getDb();
     const me = ctx.memberId;
     const GOALS: Record<string, string> = { mentorat: "Mentorat", pairs: "Pairs", associe: "Associé", invest: "Investissement", recrut: "Recrutement", amitie: "Amitié", parole: "Prise de parole" };
@@ -144,8 +153,8 @@ export const membersRouter = createRouter({
     }
     const ids = [...rel.keys()];
     if (!ids.length) return [];
-    // Un membre supprimé du réseau n'apparaît plus dans mes relations.
-    const people = await db.select().from(members).where(and(inArray(members.id, ids), isNull(members.deletedAt)));
+    // Un membre supprimé, ou passé en espace personnel seul, n'apparaît plus dans mes relations.
+    const people = (await db.select().from(members).where(and(inArray(members.id, ids), isNull(members.deletedAt)))).filter((m) => inNetwork(m));
     return people
       .map((m) => {
         const r = rel.get(m.id)!;
@@ -163,7 +172,7 @@ export const membersRouter = createRouter({
       .sort((a, b) => +(b.lastMessageAt ?? b.since) - +(a.lastMessageAt ?? a.since));
   }),
 
-  directory: profileProc.query(async ({ ctx }) => {
+  directory: networkProc.query(async ({ ctx }) => {
     const db = getDb();
     const list = await db.query.members.findMany({
       where: and(eq(members.visibleInDirectory, true), ne(members.id, ctx.memberId), isListed()),
@@ -176,15 +185,15 @@ export const membersRouter = createRouter({
     }));
   }),
 
-  byId: profileProc.input(z.object({ id: z.number() })).query(async ({ input }) => {
-    const m = await requireMember(input.id);
+  byId: networkProc.input(z.object({ id: z.number() })).query(async ({ ctx, input }) => {
+    const m = await requireVisibleMember(input.id, ctx.member);
     return { ...publicMember(m), tags: m.intents.map((code) => ({ code, label: intentLabel(code, m.gender) })) };
   }),
 
   /** Profil complet d'un membre : présentation, ruches, talks, événements animés, et notre lien éventuel. */
-  profile: profileProc.input(z.object({ id: z.number() })).query(async ({ ctx, input }) => {
+  profile: networkProc.input(z.object({ id: z.number() })).query(async ({ ctx, input }) => {
     const db = getDb();
-    const m = await requireMember(input.id);
+    const m = await requireVisibleMember(input.id, ctx.member);
     const [memberships, myTalks, hosted, liked, msgs] = await Promise.all([
       db.query.hiveMembers.findMany({ where: eq(hiveMembers.memberId, m.id), with: { hive: true } }),
       db.query.talks.findMany({ where: and(eq(talks.speakerId, m.id), eq(talks.status, "published")), orderBy: [desc(talks.publishedAt)] }),

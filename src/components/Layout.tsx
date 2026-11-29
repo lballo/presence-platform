@@ -11,6 +11,7 @@ import { NotificationBell } from "@/components/NotificationBell";
 import { MessagesBubble } from "@/components/MessagesBubble";
 import { Tour } from "@/components/onboarding/Tour";
 import { HoneyToast } from "@/components/onboarding/HoneyToast";
+import { isNetworkPath, useInNetwork } from "@/lib/network";
 
 // Le menu d'un membre. Présence IA est dans Mon parcours, le matching dans Membres, les messages en haut à droite.
 const NAV = [
@@ -126,12 +127,13 @@ type Signals = { dots: Record<string, boolean>; live: { title: string } | null |
 /** Contenu du menu : utilisé dans la barre latérale (ordinateur, réductible) et dans le tiroir (mobile). */
 function MenuContent({ dots, live, theme, setTheme, collapsed = false, onCollapse }: Signals & { theme: Theme; setTheme: (t: Theme) => void; collapsed?: boolean; onCollapse?: () => void }) {
   const me = trpc.members.me.useQuery();
+  const inNetwork = useInNetwork() === true;
   const { signOut } = useAuth();
   const { pathname } = useLocation();
   return (
     <>
       <nav aria-label="Menu principal" className={`flex flex-col gap-[3px] pt-[34px] pb-4 ${collapsed ? "px-3.5" : "px-5"}`}>
-        {NAV.map(({ to, label, icon }) => (
+        {NAV.filter((n) => inNetwork || !isNetworkPath(n.to)).map(({ to, label, icon }) => (
           <Item key={to} to={to} label={label} icon={icon} collapsed={collapsed} end={to === "/"} tour={to} active={to === "/" ? isHome(pathname) : undefined}
             badge={to === "/evenements" && live ? <LiveDot title={live.title} /> : dots[to] ? <UnreadDot label="Annonces non lues" /> : null} />
         ))}
@@ -192,9 +194,12 @@ export default function Layout() {
   const [collapsed, setCollapsed] = useState(readCollapsed);
   const toggleCollapsed = () => setCollapsed((c) => { try { localStorage.setItem(COLLAPSE_KEY, c ? "deplie" : "reduit"); } catch { /* ignore */ } return !c; });
   const me = trpc.members.me.useQuery();
-  const unread = trpc.messages.unreadCount.useQuery(undefined, { refetchInterval: 8000 });
-  const announcements = trpc.forum.unread.useQuery(undefined, { refetchInterval: 60000 });
-  const live = trpc.events.liveNow.useQuery(undefined, { refetchInterval: 60000 }).data;
+  // Un accès « individuel » ne voit pas le réseau : ni ses rubriques, ni ses signaux (messages, annonces, direct)
+  const inNetwork = useInNetwork() === true;
+  const unread = trpc.messages.unreadCount.useQuery(undefined, { refetchInterval: 8000, enabled: inNetwork });
+  const announcements = trpc.forum.unread.useQuery(undefined, { refetchInterval: 60000, enabled: inNetwork });
+  const live = trpc.events.liveNow.useQuery(undefined, { refetchInterval: 60000, enabled: inNetwork }).data;
+  const tabs = TABS.filter((t) => inNetwork || !isNetworkPath(t.to));
   const dots = { "/forum": !!announcements.data?.annonces, "/ruches": Object.keys(announcements.data?.hives ?? {}).length > 0 };
   const [drawer, setDrawer] = useState(false);
   const { pathname } = useLocation();
@@ -223,7 +228,7 @@ export default function Layout() {
         <NavLink to="/" end title="Retour à l’accueil" className="no-underline min-w-0" style={{ color: "var(--p-ink)" }}>{theme === "douceur" ? <img src="/logo-presence.png" alt="Présence" className="h-[30px] w-auto" /> : <Brand compact />}</NavLink>
         <span className="flex-1" />
         <CalendarButton />
-        <MessagesBubble unread={unread.data ?? 0} />
+        {inNetwork && <MessagesBubble unread={unread.data ?? 0} />}
         <NotificationBell />
         {me.data && <NavLink to="/profil" aria-label="Mon profil" className="ml-1"><Avatar m={me.data} size={34} /></NavLink>}
       </header>
@@ -246,7 +251,7 @@ export default function Layout() {
         {/* Ordinateur : en haut à droite, la bulle des messages et la cloche, comme sur Facebook */}
         <header className="hidden lg:flex sticky top-0 z-30 h-14 items-center justify-end gap-2.5 px-6" style={{ background: "var(--p-bg)" }}>
           <CalendarButton />
-          <MessagesBubble unread={unread.data ?? 0} />
+          {inNetwork && <MessagesBubble unread={unread.data ?? 0} />}
           <NotificationBell />
         </header>
 
@@ -260,7 +265,7 @@ export default function Layout() {
 
       {/* Mobile : barre d'onglets en bas */}
       <nav className="lg:hidden fixed bottom-0 inset-x-0 z-30 flex border-t" style={{ background: "var(--p-menu-bg)", borderColor: "var(--p-menu-line)", paddingBottom: "env(safe-area-inset-bottom)" }} aria-label="Navigation principale">
-        {TABS.map(({ to, label, icon: Icon }) => (
+        {tabs.map(({ to, label, icon: Icon }) => (
           <NavLink key={to} to={to} end={to === "/"} data-tour={to} className="flex-1 flex flex-col items-center justify-center gap-0.5 h-16 no-underline text-[11px] relative" style={({ isActive }) => ({ color: isActive ? "var(--p-accent-text)" : "var(--p-menu-ink)", fontWeight: isActive ? 600 : 400 })}>
             <span className="relative"><Icon size={21} strokeWidth={1.7} />{to === "/evenements" && live && <span className="absolute -top-1 -right-1.5 flex"><LiveDot title={live.title} /></span>}{to === "/forum" && dots["/forum"] && <span className="absolute -top-0.5 -right-1 flex"><UnreadDot label="Annonces non lues" /></span>}</span>
             {label}
@@ -270,7 +275,7 @@ export default function Layout() {
       </nav>
 
       <CoachBubble />
-      <Tour />
+      {inNetwork && <Tour />}
       <HoneyToast />
     </div>
   );

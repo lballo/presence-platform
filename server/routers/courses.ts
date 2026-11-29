@@ -9,8 +9,8 @@ import { answerMemory, challengeMemory, testMemory } from "../lib/coach";
 import { consentNeeded, forget, memoryLabel, memoryOrigin, memorySettings, remember } from "../lib/coachMemory";
 import { isQuestion, memberBlocks, plainOf, type CourseBlock } from "../lib/courseBlocks";
 import { lessonView, memberCourses, readableLesson, readableSection } from "../lib/courseState";
-import { env } from "../lib/env";
 import { isCoachingClient } from "../lib/coachingClient";
+import { bookingLinks } from "../lib/coachingSync";
 import { notify } from "../lib/notify";
 import { open, seal } from "../lib/privateBox";
 
@@ -259,7 +259,7 @@ export const coursesRouter = createRouter({
         answer: open(ctx.memberId, e.answerEnc), sharedAt: e.sharedAt, discussedAt: e.coachingDiscussedAt, createdAt: e.createdAt, updatedAt: e.updatedAt,
       })),
       // « À travailler en coaching » : pour les clients du coaching individuel ; les autres se voient proposer l'appel découverte
-      coaching: { active: client, discoveryUrl: env.calendlyExploUrl },
+      coaching: { active: client, discoveryUrl: (await bookingLinks())["Avant l'achat"] ?? "" },
     };
   }),
 

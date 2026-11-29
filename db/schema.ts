@@ -1146,7 +1146,8 @@ export const coachingEngagements = pgTable(
     clientEmail: varchar("client_email", { length: 255 }).notNull().default(""),
     offerId: integer("offer_id").references(() => coachingOffers.id, { onDelete: "set null" }),
     title: varchar("title", { length: 300 }).notNull().default(""),
-    status: varchar("status", { length: 20 }).notNull().default(""),
+    status: varchar("status", { length: 20 }).notNull().default(""), // la vie de l'accompagnement : En attente, En cours, Terminé, Abandonné
+    inscriptionDone: boolean("inscription_done").notNull().default(false), // « Inscription terminée » : ouvre Présence
     startsOn: date("starts_on", { mode: "string" }),
     plannedEndOn: date("planned_end_on", { mode: "string" }),
     sessionsPlanned: integer("sessions_planned"),
@@ -1164,6 +1165,14 @@ export const coachingEngagements = pgTable(
   (t) => ({ memberIdx: index("coaching_engagements_member_idx").on(t.memberId) })
 );
 export type CoachingEngagement = typeof coachingEngagements.$inferSelect;
+
+/** Les liens Calendly de la base Notion « 📅 Liens Calendly » : un par moment du parcours (diagnostic, séances…). */
+export const coachingLinks = pgTable("coaching_links", {
+  moment: varchar("moment", { length: 40 }).primaryKey(),
+  title: varchar("title", { length: 200 }).notNull().default(""),
+  url: text("url").notNull().default(""),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+});
 
 export const coachingMeetings = pgTable(
   "coaching_meetings",

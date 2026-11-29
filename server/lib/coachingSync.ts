@@ -1,10 +1,13 @@
-import { and, desc, eq, inArray, isNull, notInArray } from "drizzle-orm";
+import { and, desc, eq, isNull, notInArray } from "drizzle-orm";
 import { getDb } from "../queries/connection";
-import { coachingEngagements, coachingMeetings, coachingOffers, coachingSyncRuns, members, type CoachingEngagement } from "../../db/schema";
+import { coachingEngagements, coachingLinks, coachingMeetings, coachingOffers, coachingSyncRuns, members, type CoachingEngagement } from "../../db/schema";
 import { env } from "./env";
 import { listPages, NotionError, notionMessage, updatePage, type NotionPage, type NotionProperty } from "./notion";
 import { richTextToPlain } from "./notionBlocks";
 import { open, seal } from "./privateBox";
+import { opensPresence } from "./courseAccess";
+import { isMoment, type Moment } from "./coachingBooking";
+import { awardFor } from "./honey";
 
 /**
  * Le suivi du coaching individuel lit les bases Notion de Laura (Notion fait foi) :
@@ -25,23 +28,26 @@ export const scope = (engagementId: number) => `coaching:${engagementId}`;
 export const reveal = (engagementId: number, sealed: string) => (sealed ? open(scope(engagementId), sealed) ?? "" : "");
 export const hide = (engagementId: number, plain: string) => (plain.trim() ? seal(scope(engagementId), plain.trim()) : "");
 
-/** Seules les « Séance » terminées sont décomptées du forfait, comme dans Notion. */
-export const counted = (m: { kind: string; state: string }) => m.kind === "Séance" && m.state === "Terminé";
+export { counted } from "./coachingBooking";
 
 const ACCESS_MONTHS = 6;
 const plusMonths = (d: Date, n: number) => { const x = new Date(d); x.setMonth(x.getMonth() + n); return x; };
 
 /**
- * La fin de l'accompagnement : la fin de parcours si elle a eu lieu, sinon la dernière séance terminée d'un accompagnement terminé,
- * sinon la date de fin prévue. Un accompagnement abandonné n'ouvre aucun accès.
+ * La fin de l'accompagnement, d'où part la fin d'accès au réseau (6 mois après) : la séance de fin de parcours si elle
+ * a eu lieu ; pour un accompagnement « Terminé », sa dernière séance faite (à défaut, la fin prévue) ; sinon la fin
+ * prévue, ou la dernière séance faite si elle la dépasse. Une inscription non terminée ou abandonnée n'ouvre aucun accès.
  */
-export function accompanimentEnd(e: Pick<CoachingEngagement, "status" | "plannedEndOn">, meetings: Pick<typeof coachingMeetings.$inferSelect, "kind" | "state" | "startsAt">[]): Date | null {
-  if (e.status === "Abandonné") return null;
+export function accompanimentEnd(e: Pick<CoachingEngagement, "status" | "inscriptionDone" | "plannedEndOn">, meetings: Pick<typeof coachingMeetings.$inferSelect, "kind" | "state" | "startsAt">[]): Date | null {
+  if (!opensPresence(e)) return null;
   const done = meetings.filter((m) => m.state === "Terminé" && m.startsAt).sort((a, b) => b.startsAt!.getTime() - a.startsAt!.getTime());
   const final = done.find((m) => m.kind === "Fin de parcours");
   if (final) return final.startsAt;
-  if (e.status === "Terminé" && done[0]) return done[0].startsAt;
-  return e.plannedEndOn ? new Date(`${e.plannedEndOn}T12:00:00Z`) : null;
+  const last = done[0]?.startsAt ?? null;
+  const planned = e.plannedEndOn ? new Date(`${e.plannedEndOn}T12:00:00Z`) : null;
+  if (e.status === "Terminé") return last ?? planned;
+  if (!planned) return null; // en cours, sans fin prévue : rien à fixer encore
+  return last && last > planned ? last : planned;
 }
 export const accessEndFor = (end: Date | null) => (end ? plusMonths(end, ACCESS_MONTHS) : null);
 
@@ -116,7 +122,10 @@ async function read(db: ReturnType<typeof getDb>, finish: Finish): Promise<{ ok:
     if (!memberId) unmatched++;
     const values = {
       memberId, clientPageId: firstRel(prop(p, "Client")) ?? "", clientName: client?.name ?? "", clientEmail: client?.email ?? "",
-      offerId: offer?.id ?? null, title: offer?.title || text(prop(p, "Titre")), status: choice(prop(p, "Statut")),
+      offerId: offer?.id ?? null, title: offer?.title || text(prop(p, "Titre")),
+      // « Statut coaching » (ancien nom : « Statut ») : la vie de l'accompagnement
+      status: choice(prop(p, "Statut coaching") ?? prop(p, "Statut")),
+      inscriptionDone: !!prop(p, "Inscription terminée")?.checkbox,
       startsOn: dateOf(prop(p, "Date début"))?.start.slice(0, 10) ?? null, plannedEndOn: dateOf(prop(p, "Date de fin prévue"))?.start.slice(0, 10) ?? null,
       sessionsPlanned: num(prop(p, "Séances prévues")) ?? num(prop(p, "Nombre de sessions")) ?? offer?.sessions ?? null,
       extraCourseNotionIds: allRel(prop(p, "Formations Présence en plus")),
@@ -149,14 +158,56 @@ async function read(db: ReturnType<typeof getDb>, finish: Finish): Promise<{ ok:
       reportShared: !!prop(p, "Compte rendu validé")?.checkbox, notionEditedAt: edited, archivedAt: null, updatedAt: new Date(),
     };
     await db.insert(coachingMeetings).values({ notionPageId: p.id, ...values }).onConflictDoUpdate({ target: coachingMeetings.notionPageId, set: values });
+    // Réserver sa prochaine séance (diagnostic, séance, bilan…) rapporte du miel, une fois par rendez-vous :
+    // quand la séance apparaît « Planifié », à venir, pour un client dont l'inscription est terminée.
+    if (values.state === "Planifié" && values.startsAt && values.startsAt > new Date() && engagement.memberId && opensPresence(engagement)) {
+      await awardFor(engagement.memberId, "seance_reservee", `rdv:${p.id}`).catch(() => 0);
+    }
   }
   await db.update(coachingMeetings).set({ archivedAt: new Date() }).where(and(seen.length ? notInArray(coachingMeetings.notionPageId, seen) : undefined, isNull(coachingMeetings.archivedAt)));
 
+  const linksNote = await readLinks();
   const extended = await applyAccess([...byNotion.values()]);
   const parts = [`${byNotion.size} accompagnement${byNotion.size > 1 ? "s" : ""}`, `${seen.length} séance${seen.length > 1 ? "s" : ""}`];
   if (unmatched) parts.push(`${unmatched} client${unmatched > 1 ? "s" : ""} sans compte Présence à cette adresse`);
   if (extended) parts.push(`${extended} fin${extended > 1 ? "s" : ""} d’accès reportée${extended > 1 ? "s" : ""}`);
+  if (linksNote) parts.push(linksNote);
   return finish(true, parts.join(" · "));
+}
+
+/**
+ * Les liens Calendly de la base « 📅 Liens Calendly » : un par « Moment du parcours ». Une base illisible
+ * n'arrête pas la lecture du coaching : les derniers liens lus restent, et la lecture le signale.
+ */
+async function readLinks(): Promise<string> {
+  let pages: NotionPage[];
+  try { pages = await listPages(env.notionCoachingLinks); } catch (e) {
+    return e instanceof NotionError && e.status === 404
+      ? "liens Calendly non lus : ajoutez la connexion de l’intégration Présence à la base 📅 Liens Calendly"
+      : `liens Calendly non lus (${notionMessage(e)})`;
+  }
+  const db = getDb();
+  const seen: string[] = [];
+  for (const p of pages) {
+    const moment = choice(prop(p, "Moment du parcours"));
+    const url = (prop(p, "Lien")?.url ?? "").trim();
+    if (!isMoment(moment) || seen.includes(moment) || !/^https:\/\//.test(url)) continue;
+    seen.push(moment);
+    const values = { title: text(prop(p, "Rendez-vous")).slice(0, 200), url, updatedAt: new Date() };
+    await db.insert(coachingLinks).values({ moment, ...values }).onConflictDoUpdate({ target: coachingLinks.moment, set: values });
+  }
+  await db.delete(coachingLinks).where(seen.length ? notInArray(coachingLinks.moment, seen) : undefined);
+  return "";
+}
+
+/** Les liens à proposer : ceux de Notion ; avant leur première lecture, ceux de Render (séances, exploration). */
+export async function bookingLinks(): Promise<Partial<Record<Moment, string>>> {
+  const rows = await getDb().select().from(coachingLinks);
+  const out: Partial<Record<Moment, string>> = {};
+  for (const r of rows) if (isMoment(r.moment) && r.url) out[r.moment] = r.url;
+  out["Pendant le parcours"] ??= env.calendlyUrl || undefined;
+  out["Avant l'achat"] ??= env.calendlyExploUrl || undefined;
+  return out;
 }
 
 /**
@@ -241,7 +292,8 @@ export async function saveReport(meeting: typeof coachingMeetings.$inferSelect, 
   await getDb().update(coachingMeetings).set({ keyPointsEnc: hide(id, r.keyPoints), actionsEnc: hide(id, r.actions), reportShared: r.shared, notionEditedAt: new Date(page.last_edited_time), updatedAt: new Date() }).where(eq(coachingMeetings.id, meeting.id));
 }
 
-/** Les accompagnements d'un membre qui comptent encore (pas abandonnés), le plus récent d'abord. */
+/** Les accompagnements qui ouvrent Présence à un membre (inscription terminée, pas abandonnés), le plus récent d'abord. */
 export async function engagementsOf(memberId: number) {
-  return getDb().select().from(coachingEngagements).where(and(eq(coachingEngagements.memberId, memberId), isNull(coachingEngagements.archivedAt), inArray(coachingEngagements.status, ["En attente", "En cours", "Terminé"]))).orderBy(desc(coachingEngagements.startsOn), desc(coachingEngagements.id));
+  const rows = await getDb().select().from(coachingEngagements).where(and(eq(coachingEngagements.memberId, memberId), isNull(coachingEngagements.archivedAt))).orderBy(desc(coachingEngagements.startsOn), desc(coachingEngagements.id));
+  return rows.filter(opensPresence);
 }

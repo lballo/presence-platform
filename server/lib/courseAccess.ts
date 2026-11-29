@@ -67,20 +67,21 @@ export function isAssigned(member: { id: number; accessType: AccessType }, tagId
 export const notionKey = (id: string) => id.replace(/-/g, "").toLowerCase();
 
 /**
- * Statuts d'inscription qui ouvrent les formations de l'accompagnement. Règle de Laura (4 nov. 2026) :
- * seule une inscription « Terminé » (dossier administratif signé) ouvre Présence ; « En attente »
- * (contrat non signé), « En cours », « Abandonné » ou un statut vide n'ouvrent rien.
+ * Ce qui ouvre Présence à un client du coaching (l'espace Coaching, les formations de son offre).
+ * Règle de Laura (29 nov. 2026) : la case « Inscription terminée » de la base Inscriptions, cochée quand le dossier
+ * est complet (contrat ou devis signé). Le « Statut coaching », lui, suit la vie de l'accompagnement (En attente, En cours,
+ * Terminé, Abandonné) : il n'ouvre rien, seul « Abandonné » referme.
  */
-export const COURSE_OPENING_STATUSES = ["Terminé"];
+export const opensPresence = (e: { inscriptionDone: boolean; status: string }) => e.inscriptionDone && e.status !== "Abandonné";
 
 /**
  * Les formations qu'ouvrent les accompagnements d'un membre : celles de son offre (« Formations Présence »)
- * et celles ajoutées sur son inscription (« Formations Présence en plus »), pour une inscription « Terminé ».
+ * et celles ajoutées sur son inscription (« Formations Présence en plus »), pour une inscription terminée.
  */
-export function coachingCourseKeys(engagements: { status: string; offerCourseNotionIds: string[] | null; extraCourseNotionIds: string[] }[]): Set<string> {
+export function coachingCourseKeys(engagements: { inscriptionDone: boolean; status: string; offerCourseNotionIds: string[] | null; extraCourseNotionIds: string[] }[]): Set<string> {
   const keys = new Set<string>();
   for (const e of engagements) {
-    if (!COURSE_OPENING_STATUSES.includes(e.status)) continue;
+    if (!opensPresence(e)) continue;
     for (const id of [...(e.offerCourseNotionIds ?? []), ...e.extraCourseNotionIds]) keys.add(notionKey(id));
   }
   return keys;

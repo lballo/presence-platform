@@ -1,10 +1,10 @@
 import { useState } from "react";
 import { Navigate } from "react-router";
-import { Check, Feather, Flag, Lock, Pencil, Sparkles, Target, Trash2 } from "lucide-react";
+import { CalendarPlus, Check, ExternalLink, Feather, Flag, Lock, Pencil, Sparkles, Target, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { trpc, type RouterOutputs } from "@/providers/trpc";
 import { PageHeader } from "@/components/Layout";
-import { ago, parisLongDate } from "@/lib/format";
+import { ago, parisHour, parisLongDate } from "@/lib/format";
 import { ConfirmButton } from "@/pages/admin/shared";
 
 type Mine = NonNullable<RouterOutputs["coaching"]["mine"]>;
@@ -23,6 +23,7 @@ export default function AccompagnementPage() {
       {c && (
         <div className="flex flex-col gap-7">
           <Milestones c={c} />
+          <NextMeeting c={c} />
           <div className="flex flex-wrap gap-5 items-start">
             <Goals c={c} />
             <div className="flex-[1_1_300px] min-w-0 flex flex-col gap-4">
@@ -55,6 +56,29 @@ function Milestones({ c }: { c: Mine }) {
           </li>
         ))}
       </ol>
+    </section>
+  );
+}
+
+/** Ma prochaine séance : la date si elle est prise, sinon le bon rendez-vous à réserver (diagnostic, séance, bilan…). */
+function NextMeeting({ c }: { c: Mine }) {
+  if (!c.next && c.bookings.length === 0) return null;
+  const [first, ...others] = c.bookings;
+  return (
+    <section className="p-band p-6 flex flex-wrap items-center gap-4" aria-label="Ma prochaine séance">
+      <span className="flex-[1_1_260px] flex flex-col gap-1">
+        <span className="text-[11px] font-semibold uppercase tracking-[0.22em] text-white/70">Ma prochaine séance</span>
+        <span className="serif text-[26px] leading-tight">{c.next ? `${parisLongDate(new Date(c.next.startsAt))} · ${parisHour(new Date(c.next.startsAt))}` : first.title}</span>
+        {c.next && <span className="text-[13.5px] text-white/75">{c.next.kind || "Séance"}{c.next.number ? ` n° ${c.next.number}` : ""} · avec Laura Ballo</span>}
+        {first && c.bookingHoney > 0 && <span className="text-[13.5px] text-white/85">Chaque rendez-vous réservé vous rapporte {c.bookingHoney} miels, dès qu’il apparaît dans votre espace.</span>}
+      </span>
+      {first && (
+        <span className="flex flex-col gap-1.5">
+          <a href={first.url} target="_blank" rel="noopener" className="p-btn-white no-underline"><CalendarPlus size={18} /> {first.label}</a>
+          {others.map((b) => <a key={b.moment} href={b.url} target="_blank" rel="noopener" className="text-[13.5px] text-white underline underline-offset-2 text-center">{b.label}</a>)}
+          <span className="text-[12px] text-white/65 flex items-center justify-center gap-1.5"><ExternalLink size={12} /> Ouvre l’agenda de Laura sur Calendly</span>
+        </span>
+      )}
     </section>
   );
 }

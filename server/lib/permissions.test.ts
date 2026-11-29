@@ -91,3 +91,26 @@ describe("administrateur seulement", () => {
     expect(can(admin, "content.edit", { ownerId: 99 })).toBe(false);
   });
 });
+
+describe("espace personnel seul (accès « individuel »)", () => {
+  const perso: Actor = { ...membre, accessType: "individuel" };
+  const reseau: Actor = { ...membre, accessType: "collectif" };
+  const lesDeux: Actor = { ...membre, accessType: "les_deux" };
+  const NETWORK = ["network.use", "forum.use", "messages.use", "matching.use", "events.read", "events.register", "talks.use", "event.propose", "hive.read", "hive.create", "hive.join", "organizer.apply"] as const;
+  it.each(NETWORK)("ne voit pas le réseau : %s", (action) => {
+    expect(can(perso, action)).toBe(false);
+    expect(can(reseau, action)).toBe(true);
+    expect(can(lesDeux, action)).toBe(true);
+  });
+  it("garde son espace : profil, coach, formations, analyse vidéo, tableau de bord", () => {
+    for (const action of ["profile.use", "coach.use", "course.use", "speech.use", "dashboard.read", "uploads.use"] as const) expect(can(perso, action)).toBe(true);
+  });
+  it("même membre d'une ruche ou auteur d'un contenu, rien du réseau", () => {
+    expect(can(perso, "hive.read_private", { hiveRole: "member" })).toBe(false);
+    expect(can(perso, "hive.contribute", { hiveRole: "founder" })).toBe(false);
+    expect(can(perso, "content.edit", { ownerId: perso.id })).toBe(false);
+  });
+  it("un administrateur reste toujours dans le réseau", () => {
+    expect(can({ ...admin, accessType: "individuel" }, "forum.use")).toBe(true);
+  });
+});

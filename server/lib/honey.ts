@@ -25,6 +25,24 @@ export async function award(memberId: number, action: HoneyAction, opts: { rule?
   return rule.amount - existing.amount;
 }
 
+/** Les actions qui rapportent à chaque fois : une fois par référence (par exemple, une séance réservée). */
+export type RepeatedHoneyAction = "seance_reservee";
+
+/** Crédite une action répétée, une seule fois pour cette référence. Renvoie le miel gagné, 0 si déjà crédité. */
+export async function awardFor(memberId: number, action: RepeatedHoneyAction, ref: string): Promise<number> {
+  const db = getDb();
+  const [rule] = await db.select().from(honeyRules).where(eq(honeyRules.action, action)).limit(1);
+  if (!rule?.active) return 0;
+  const [created] = await db.insert(honeyLedger).values({ memberId, action, amount: rule.amount, ref: ref.slice(0, 80) }).onConflictDoNothing().returning();
+  return created?.amount ?? 0;
+}
+
+/** Ce que rapporte une action, 0 si elle est coupée : pour l'annoncer avant qu'elle soit faite. */
+export async function honeyFor(action: string): Promise<number> {
+  const [rule] = await getDb().select().from(honeyRules).where(eq(honeyRules.action, action)).limit(1);
+  return rule?.active ? rule.amount : 0;
+}
+
 /** Une présence décochée par erreur : le miel correspondant est repris. */
 export async function revoke(memberId: number, action: HoneyAction) {
   await getDb().delete(honeyLedger).where(and(eq(honeyLedger.memberId, memberId), eq(honeyLedger.action, action), isNull(honeyLedger.ref)));

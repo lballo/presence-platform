@@ -1,4 +1,5 @@
-import { Link, useNavigate } from "react-router";
+import { Link, Navigate, useNavigate } from "react-router";
+import { useInNetwork } from "@/lib/network";
 import { trpc, type RouterOutputs } from "@/providers/trpc";
 import { Avatar } from "@/components/Avatar";
 import { PinnedAnnouncements } from "@/components/forum/PinnedAnnouncements";
@@ -9,6 +10,14 @@ type News = RouterOutputs["dashboard"]["news"][number];
 
 /** Actualité : le prochain coaching, ce qui se passe dans le cercle, mes messages, mes proches, Miracle Routine. */
 export default function Actualite() {
+  // L'actualité du réseau : un accès « individuel » arrive sur son profil
+  const inNetwork = useInNetwork();
+  if (inNetwork === false) return <Navigate to="/profil" replace />;
+  if (inNetwork === undefined) return <p className="p-muted py-20 text-center m-0">Chargement…</p>;
+  return <NetworkNews />;
+}
+
+function NetworkNews() {
   const coaching = trpc.dashboard.coaching.useQuery().data;
   return (
     <div className="flex flex-col">

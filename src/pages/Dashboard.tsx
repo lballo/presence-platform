@@ -270,7 +270,7 @@ export function ProfileEditor({ me, onDone }: { me: Me; onDone: () => void }) {
 
 export function CoachingBand({ c }: { c: RouterOutputs["dashboard"]["coaching"] }) {
   const n = c.isCoached ? c.next : null;
-  const url = (c.isCoached ? c.calendlyUrl : c.calendlyExploUrl) || "#";
+  const book = c.bookings[0] ?? null; // coaché : le rendez-vous du moment ; sinon la session exploratoire
   const d = n ? new Date(n.startsAt) : null;
   return (
     <section className="p-band rounded-[26px] flex flex-wrap items-center gap-x-8 gap-y-4 px-6 sm:px-7 py-5 mb-6" aria-label={c.isCoached ? "Mon prochain coaching" : "Accompagnement individuel"}>
@@ -284,11 +284,11 @@ export function CoachingBand({ c }: { c: RouterOutputs["dashboard"]["coaching"] 
       {!c.isCoached && <span className="flex-none w-12 h-12 rounded-full flex items-center justify-center border border-white/20" style={{ color: "var(--p-gold-bright)" }}><Compass size={22} strokeWidth={1.4} /></span>}
       <span className="flex-[1_1_280px] min-w-0 flex flex-col gap-1">
         <span className="text-[10px] font-semibold uppercase tracking-[0.22em] text-white/70">{c.isCoached ? "Mon prochain coaching" : "Accompagnement individuel"}</span>
-        <span className="font-['Newsreader'] text-[26px] leading-[1.2] text-white">{c.isCoached ? (n ? n.title : "Votre prochaine séance est à réserver") : "Réservez votre session exploratoire"}</span>
+        <span className="font-['Newsreader'] text-[26px] leading-[1.2] text-white">{n ? n.title : book ? book.title : c.isCoached ? "Votre accompagnement avec Laura" : "Réservez votre session exploratoire"}</span>
         <span className="text-[13px] text-white/75">{n && d ? `${hour(d)} – ${hour(addMin(d, n.durationMin))} · ${n.format.toLowerCase()} avec Laura Ballo` : c.isCoached ? "Avec Laura Ballo" : "Un premier échange de 30 minutes en visio avec Laura, pour voir si un accompagnement vous correspond."}</span>
       </span>
       {c.isCoached && c.total > 0 && <span className="flex-[0_1_200px] text-white/80"><span className="font-['Newsreader'] text-[38px] text-white">{c.remaining}</span> <span className="text-[13px]">séance{c.remaining > 1 ? "s" : ""} restante{c.remaining > 1 ? "s" : ""}</span></span>}
-      <a href={url} target="_blank" rel="noopener" className="inline-flex items-center gap-2 h-11 px-5 rounded-full text-[14px] font-medium no-underline flex-none" style={{ background: "#F3ECE8", color: "#1A1A1A" }}><CalendarPlus size={16} /> {c.isCoached ? "Réserver une séance" : "Réserver ma session exploratoire"}</a>
+      {book && <a href={book.url} target="_blank" rel="noopener" className="inline-flex items-center gap-2 h-11 px-5 rounded-full text-[14px] font-medium no-underline flex-none" style={{ background: "#F3ECE8", color: "#1A1A1A" }}><CalendarPlus size={16} /> {book.label}</a>}
     </section>
   );
 }

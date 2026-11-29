@@ -8,7 +8,9 @@ import { publicMember } from "../lib/format";
 import { open } from "../lib/privateBox";
 import { env } from "../lib/env";
 import { notionMessage } from "../lib/notion";
-import { counted, engagementsOf, hide, lastCoachingSync, refreshCoachingIfStale, reveal, saveReport, syncCoaching, syncState } from "../lib/coachingSync";
+import { bookingLinks, counted, engagementsOf, hide, lastCoachingSync, refreshCoachingIfStale, reveal, saveReport, syncCoaching, syncState } from "../lib/coachingSync";
+import { nextBookings } from "../lib/coachingBooking";
+import { honeyFor } from "../lib/honey";
 import { MIDPOINT, runCoachingMidpoint } from "../lib/coachingMidpoint";
 import { satisfactionFor, satisfactionUrl } from "../lib/coachingSatisfaction";
 
@@ -56,7 +58,7 @@ function summary(e: CoachingEngagement, meetings: CoachingMeeting[]) {
   const done = meetings.filter(counted).length;
   const next = upcoming(meetings);
   return {
-    id: e.id, title: e.title, status: e.status, startsOn: e.startsOn, plannedEndOn: e.plannedEndOn,
+    id: e.id, title: e.title, status: e.status, inscriptionDone: e.inscriptionDone, startsOn: e.startsOn, plannedEndOn: e.plannedEndOn,
     planned: e.sessionsPlanned, done, remaining: e.sessionsPlanned ? Math.max(0, e.sessionsPlanned - done) : null,
     next: next ? { kind: next.kind, number: next.number, startsAt: next.startsAt!, endsAt: next.endsAt } : null,
   };
@@ -74,7 +76,9 @@ export async function clientView(memberId: number) {
   return {
     ...summary(e, meetings),
     accessEndsAt: member?.accessEndsAt ?? null,
-    calendlyUrl: env.calendlyUrl,
+    // Le bon rendez-vous selon le moment : diagnostic, séance, bilan de mi-parcours, point final
+    bookings: nextBookings(e, meetings, await bookingLinks()),
+    bookingHoney: await honeyFor("seance_reservee"),
     milestones: milestones(e, meetings),
     meetings: meetings.filter((m) => m.state !== "Annulée").map((m) => ({ id: m.id, kind: m.kind, number: m.number, state: m.state, startsAt: m.startsAt })),
     goals: goals.map((g) => ({ id: g.id, text: reveal(e.id, g.textEnc), done: !!g.doneAt })),

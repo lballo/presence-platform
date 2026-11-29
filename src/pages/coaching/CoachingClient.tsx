@@ -55,9 +55,10 @@ function Header({ f }: { f: Fiche }) {
           <h1 className="m-0 text-[28px]">{f.clientName}</h1>
           <span className="text-[14px] p-muted">{f.title}{f.startsOn ? ` · depuis le ${parisDateYear(new Date(`${f.startsOn}T12:00:00`))}` : ""}</span>
         </div>
-        <span className="p-pill">{f.status || "Sans statut"}</span>
+        <span className="p-pill" title="« Statut coaching » dans Notion : la vie de l’accompagnement">{f.status || "Sans statut"}</span>
       </div>
       <div className="grid gap-2.5" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(min(200px, 100%), 1fr))" }}>
+        <Fact title="Inscription" value={f.inscriptionDone ? "Terminée : l’espace Coaching et les formations de l’offre sont ouverts" : "À finaliser : cochez « Inscription terminée » dans Notion pour ouvrir l’espace Coaching et les formations de l’offre"} />
         <Fact title="Séances" value={`${f.done}${f.planned ? ` sur ${f.planned}` : ""}${f.remaining !== null ? ` · ${f.remaining} restante${f.remaining > 1 ? "s" : ""}` : ""}`} />
         <Fact title="Prochaine séance" value={f.next ? when(f.next.startsAt) : "Aucune planifiée"} />
         <Fact title="Fin d’accès au réseau" value={f.accessEndsAt ? `${parisDateYear(new Date(f.accessEndsAt))}${f.offer?.presenceAccess ? (f.accessAppliedAt ? " · reportée sur sa fiche" : "") : " · offre sans « Accès Présence inclus »"}` : "Pas de date de fin connue"} />

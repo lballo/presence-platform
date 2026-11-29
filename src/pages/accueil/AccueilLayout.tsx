@@ -3,6 +3,7 @@ import { Link, NavLink, Outlet, useLocation, useNavigate, useSearchParams } from
 import { CalendarDays, Handshake, LineChart, MapPin, Newspaper, UserRound } from "lucide-react";
 import { trpc } from "@/providers/trpc";
 import { longDate } from "@/lib/format";
+import { useInNetwork } from "@/lib/network";
 
 /**
  * L'accueil, d'après la piste E de Laura : la date, « Bonjour …, heureuse de vous retrouver. », puis des onglets
@@ -22,12 +23,14 @@ export default function AccueilLayout() {
     else if (window.location.hash === "#mes-emails") navigate("/parametres/notifications", { replace: true });
   }, [pathname, params, navigate]);
 
+  // Un accès « individuel » : ni l'actualité du réseau, ni la carte des membres
+  const inNetwork = useInNetwork() !== false;
   const tabs = [
-    { to: "/", label: "Actualité", icon: Newspaper, end: true },
+    ...(inNetwork ? [{ to: "/", label: "Actualité", icon: Newspaper, end: true }] : []),
     { to: "/profil", label: "Mon profil", icon: UserRound, end: true },
     { to: "/profil/progression", label: "Ma progression", icon: LineChart, count: counts.steps },
     { to: "/profil/calendrier", label: "Mon calendrier", icon: CalendarDays, count: counts.month },
-    { to: "/profil/localisation", label: "Ma localisation", icon: MapPin },
+    ...(inNetwork ? [{ to: "/profil/localisation", label: "Ma localisation", icon: MapPin }] : []),
     ...(client ? [{ to: "/profil/coaching", label: "Coaching", icon: Handshake }] : []),
   ];
 
@@ -72,8 +75,10 @@ function Ambition({ me }: { me: { photoUrl: string | null; initials: string; amb
 
 /** Les petits compteurs des onglets : premiers pas restants, rendez-vous à venir ce mois-ci. */
 function useCounts() {
-  const steps = trpc.honey.firstSteps.useQuery().data;
-  const agenda = trpc.events.agenda.useQuery().data;
+  // Premiers pas et événements : le réseau seulement
+  const inNetwork = useInNetwork() === true;
+  const steps = trpc.honey.firstSteps.useQuery(undefined, { enabled: inNetwork }).data;
+  const agenda = trpc.events.agenda.useQuery(undefined, { enabled: inNetwork }).data;
   const now = new Date();
   const month = (agenda ?? []).filter((e) => (e.registered || e.waitlisted) && new Date(e.startsAt) >= now && new Date(e.startsAt).getMonth() === now.getMonth() && new Date(e.startsAt).getFullYear() === now.getFullYear()).length;
   return { steps: steps && !steps.allDone ? steps.steps.filter((s) => !s.done).length : 0, month };

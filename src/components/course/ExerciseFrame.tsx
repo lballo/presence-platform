@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link } from "react-router";
-import { Check, Loader2, Lock, Maximize2, RotateCcw, Sparkles } from "lucide-react";
+import { Check, Loader2, Lock, RotateCcw, Sparkles } from "lucide-react";
 import { trpc } from "@/providers/trpc";
+import { FullscreenBar, FullscreenButton } from "./Fullscreen";
+import { useFullscreen } from "@/lib/fullscreen";
 
 /** Le message d'un exercice : tout son stockage, à enregistrer. Tout ce qui ne suit pas ce format est ignoré. */
 function readStorage(data: unknown, key: string): Record<string, string> | null {
@@ -41,6 +43,8 @@ export function ExerciseFrame({ exerciseKey: key, inline, leading }: { exerciseK
   const stopped = useRef(false); // conflit ou refus définitif : plus aucun envoi
   const loadedAt = q.data?.updatedAt;
   const loaded = !!q.data;
+  // Le plein écran garde le même cadre : l'exercice n'est pas rechargé
+  const { ref: fsRef, full, enter: enterFullscreen, leave: leaveFullscreen, style: fsStyle } = useFullscreen();
 
   // La version de départ, une seule fois : les enregistrements la font ensuite avancer.
   useEffect(() => {
@@ -127,43 +131,48 @@ export function ExerciseFrame({ exerciseKey: key, inline, leading }: { exerciseK
   const alert = status === "conflict" ? "Cet exercice a été modifié dans un autre onglet ou sur un autre appareil. Rechargez la page pour reprendre la version la plus récente : vos dernières modifications ici ne sont pas enregistrées."
     : status === "error" ? "Vos réponses ne peuvent pas être enregistrées. Exportez-les depuis « Mes données » pour en garder une copie, et écrivez à Laura."
     : "";
+  const statusLine = status === "saving" ? <><Loader2 size={14} className="animate-spin" /> Enregistrement…</>
+    : status === "saved" ? <><Check size={14} /> Enregistré dans votre espace</>
+    : status === "retry" ? <><Loader2 size={14} className="animate-spin" /> Connexion interrompue : nouvel essai dans un instant</>
+    : <><Lock size={14} /> Vos réponses restent privées</>;
   return (
     <div className="flex flex-col gap-3">
       <div className="flex flex-wrap items-center justify-between gap-3">
         {inline ? (
           <span className="flex flex-col"><span className="text-[12.5px] p-muted flex items-center gap-1.5"><Sparkles size={13} /> Exercice interactif</span><span className="font-semibold text-[17px]">{q.data.title}</span></span>
         ) : leading}
-        <span className="flex items-center gap-2 text-[13px] p-muted">
-          {status === "saving" ? <><Loader2 size={14} className="animate-spin" /> Enregistrement…</>
-            : status === "saved" ? <><Check size={14} /> Enregistré dans votre espace</>
-            : status === "retry" ? <><Loader2 size={14} className="animate-spin" /> Connexion interrompue : nouvel essai dans un instant</>
-            : <><Lock size={14} /> Vos réponses restent privées</>}
+        <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
+          <span className="flex items-center gap-2 text-[13px] p-muted">{statusLine}</span>
+          <FullscreenButton onClick={enterFullscreen} />
         </span>
       </div>
-      {/* Seuls les problèmes sont annoncés aux lecteurs d'écran : l'enregistrement courant ne les interrompt pas. */}
-      <div role="alert">
-        {alert && (
-          <div className="p-soft p-4 flex flex-wrap items-center justify-between gap-3 text-[14.5px]" style={{ borderLeft: "3px solid var(--p-accent)" }}>
-            <span className="flex-[1_1_300px]">{alert}</span>
-            {status === "conflict" && <button type="button" className="p-btn-primary p-btn-sm" onClick={() => window.location.reload()}><RotateCcw size={14} /> Recharger</button>}
-          </div>
-        )}
-      </div>
       {!inline && <h1 className="sr-only">{q.data.title}</h1>}
-      <iframe
-        ref={frame}
-        src={q.data.src}
-        title={q.data.title}
-        className="w-full rounded-3xl border-0"
-        style={inline ? { height: "min(72vh, 680px)", minHeight: 460, background: "#0a0a0f" } : { height: "calc(100dvh - 150px)", minHeight: 520, background: "#0a0a0f" }}
-        sandbox="allow-scripts allow-forms allow-modals allow-downloads"
-        referrerPolicy="no-referrer"
-      />
+      <div ref={fsRef} style={fsStyle}>
+        {full && <FullscreenBar title={q.data.title} status={statusLine} onLeave={leaveFullscreen} />}
+        <div className={`flex flex-col gap-3 ${full ? "flex-1 min-h-0 p-2 sm:p-3" : ""}`}>
+          {/* Seuls les problèmes sont annoncés aux lecteurs d'écran : l'enregistrement courant ne les interrompt pas. */}
+          <div role="alert">
+            {alert && (
+              <div className="p-soft p-4 flex flex-wrap items-center justify-between gap-3 text-[14.5px]" style={{ borderLeft: "3px solid var(--p-accent)" }}>
+                <span className="flex-[1_1_300px]">{alert}</span>
+                {status === "conflict" && <button type="button" className="p-btn-primary p-btn-sm" onClick={() => window.location.reload()}><RotateCcw size={14} /> Recharger</button>}
+              </div>
+            )}
+          </div>
+          <iframe
+            ref={frame}
+            src={q.data.src}
+            title={q.data.title}
+            className="w-full rounded-3xl border-0"
+            style={full ? { flex: "1 1 auto", minHeight: 0, background: "#0a0a0f" }
+              : inline ? { height: "min(72vh, 680px)", minHeight: 460, background: "#0a0a0f" } : { height: "calc(100dvh - 150px)", minHeight: 520, background: "#0a0a0f" }}
+            sandbox="allow-scripts allow-forms allow-modals allow-downloads"
+            referrerPolicy="no-referrer"
+          />
+        </div>
+      </div>
       {inline ? (
-        <p className="m-0 text-[12.5px] p-muted flex flex-wrap items-center gap-x-3 gap-y-1">
-          <span>Enregistré au fil de l’eau, chiffré, dans votre espace : vous retrouvez votre travail ici, en plein écran et dans votre tableau de bord.</span>
-          <Link to={`/parcours/exercices/${key}`} className="p-link inline-flex items-center gap-1"><Maximize2 size={13} /> Plein écran</Link>
-        </p>
+        <p className="m-0 text-[12.5px] p-muted">Enregistré au fil de l’eau, chiffré, dans votre espace : vous retrouvez votre travail ici et dans votre tableau de bord.</p>
       ) : (
         <p className="m-0 text-[12.5px] p-muted">Chaque modification est enregistrée, chiffrée, dans votre espace Présence : vous retrouvez votre travail à chaque visite, sur tous vos appareils. Personne d’autre n’y a accès. <Link to="/parcours" className="p-link">Mon tableau de bord</Link></p>
       )}

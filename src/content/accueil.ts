@@ -61,10 +61,11 @@ export const HONEY_LINES: Record<string, string> = {
   tuto: "Vous connaissez les lieux.",
   profil: "Un beau profil, ça se récompense.",
   bienvenue_inscription: "À très vite à la réunion de bienvenue.",
-  bienvenue_presence: "Merci d’être venu·e !",
+  bienvenue_presence: "Merci de votre présence !",
   presentation: "Le réseau vous dit bonjour.",
   premier_message: "Premier lien tissé.",
   premier_evenement: "On se retrouve là-bas.",
+  seance_reservee: "Rendez-vous pris avec Laura.",
 };
 
 /** Carte « Mes premiers pas ». */
