@@ -8,7 +8,7 @@ import { logActivity, touchEnrollment } from "../lib/activity";
 import { answerMemory, challengeMemory, testMemory } from "../lib/coach";
 import { consentNeeded, forget, memoryLabel, memoryOrigin, memorySettings, remember } from "../lib/coachMemory";
 import { exerciseKeyIn, isQuestion, plainOf, type CourseBlock } from "../lib/courseBlocks";
-import { brickFor, brickName, brickOrder, memberPaths, stepsOf, type Brick, type MemberPath } from "../lib/experiencePath";
+import { brickFor, brickName, brickOrder, brickSummary, memberPaths, type Brick, type MemberPath } from "../lib/experiencePath";
 import { lessonView, readableLesson } from "../lib/courseState";
 import { isCoachingClient } from "../lib/coachingClient";
 import { bookingLinks } from "../lib/coachingSync";
@@ -107,9 +107,7 @@ export const coursesRouter = createRouter({
       title: module.title,
       // Sans intention sur la fiche du module, celle de l'expérience principale (maquette : sous le titre, en italique)
       intention: module.intention || pieces[0]?.intention || "",
-      steps: stepsOf(module.steps),
-      minutes: module.minutes,
-      takeaway: module.takeaway,
+      ...brickSummary(module, pieces),
       context: path && brick ? {
         pathTitle: path.title, kind: path.kind, position: brick.position > 0 ? brick.position : null, total: path.total, done: brick.state === "vecue", mode: path.mode,
         next: next ? { position: next.position, name: next.name, open: next.open, moduleId: next.moduleId, hasExperiences: next.totalLessons > 0, afterSession: next.opensAfterSession, on: next.opensOn } : null,
@@ -118,7 +116,7 @@ export const coursesRouter = createRouter({
       experience: pieces.map(row),
       prolonger: of("prolonger").map(row),
       others: lessons.filter((l) => !l.experiencePart).map(row),
-      constellation: pieces.some((l) => exerciseKeyIn(Object.values(l.content.rubrics ?? {}).flat() as CourseBlock[]) === "constellation"),
+      constellation: pieces.some((l) => (l.exerciseKey || exerciseKeyIn(Object.values(l.content.rubrics ?? {}).flat() as CourseBlock[])) === "constellation"),
     };
   }),
 

@@ -177,9 +177,10 @@ function Piece({ id, moduleId, preview }: { id: number; moduleId: number; previe
   }, [ready, id]);
   const m = preview ? draft.data : live.data;
   const error = preview ? draft.error : live.error;
-  const embedded = m ? embeddedExercise(m) : null;
+  // L'exercice choisi en propriété de l'expérience ; à défaut, un lien vers lui laissé dans son contenu
+  const embedded = m ? (m.exerciseKey ? { key: m.exerciseKey } : embeddedExercise(m)) : null;
   if (m && embedded) {
-    const without = (list: CourseBlock[] | undefined) => (list ?? []).filter((b) => b.id !== embedded.id);
+    const without = (list: CourseBlock[] | undefined) => (list ?? []).filter((b) => !(b.type === "link" && exercisePath(b.url)));
     const rest = { ...m, intention: "", rubrics: { ...m.rubrics, intention: [], exercice: without(m.rubrics.exercice), contenu: without(m.rubrics.contenu) } };
     const r = rest.rubrics;
     const more = !!(r.contenu?.length || r.exercice?.length || r.defi?.length || r.plusLoin?.length || m.testUrl || m.videoUrl);
@@ -188,7 +189,7 @@ function Piece({ id, moduleId, preview }: { id: number; moduleId: number; previe
         <ExerciseFrame exerciseKey={embedded.key} stage />
         {more && (
           <div className="rounded-[26px] p-5 sm:p-8 flex flex-col gap-6" style={frame}>
-            <LessonBody m={rest} />
+            <LessonBody m={rest} hideSummary hideExercise />
           </div>
         )}
       </>
@@ -199,7 +200,7 @@ function Piece({ id, moduleId, preview }: { id: number; moduleId: number; previe
       {m ? (
         <>
           <h3 className="serif m-0 text-[clamp(24px,2.8vw,30px)] font-medium leading-tight">{m.title}</h3>
-          <LessonBody m={m} />
+          <LessonBody m={m} hideSummary />
           {!preview && live.data && <Link to={`/parcours/briques/${moduleId}/${id}`} className="p-btn-ghost self-start no-underline text-[13.5px]">Ouvrir sur une page à part <ArrowRight size={14} /></Link>}
         </>
       ) : error ? <p className="m-0 p-muted">{error.message}</p> : <p className="m-0 p-muted">Chargement de l’expérience…</p>}

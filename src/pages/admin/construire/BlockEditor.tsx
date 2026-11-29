@@ -3,11 +3,12 @@ import { createPortal, flushSync } from "react-dom";
 import { EditorContent, getHTMLFromFragment, Mark, mergeAttributes, Node as TiptapNode, useEditor, useEditorState, type Editor } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
 import Placeholder from "@tiptap/extension-placeholder";
-import { ArrowDown, ArrowUp, ChevronRight, Copy, FileUp, GripVertical, Heading3, Image as ImageIcon, Link2, List, ListOrdered, Megaphone, Minus, Plus, Quote, Smile, Trash2, Type, Upload, Video } from "lucide-react";
+import { ArrowDown, ArrowUp, ChevronRight, Copy, FileUp, GripVertical, Headphones, Heading3, Image as ImageIcon, Link2, List, ListOrdered, Megaphone, Minus, Plus, Quote, Smile, Trash2, Type, Upload, Video } from "lucide-react";
 import { toast } from "sonner";
 import { EmojiGrid } from "@/components/forum/EmojiGrid";
 import { VideoEmbed } from "@/components/VideoEmbed";
 import { isAudio } from "@/lib/audio";
+import { AudioPlayer } from "@/components/course/AudioPlayer";
 import { useUpload } from "@/lib/upload";
 import { plainOf, type CourseBlock } from "../../../../server/lib/courseBlocks";
 import { HIGHLIGHTS, isChartClass, TEXT_COLORS } from "../../../../server/lib/textColors";
@@ -152,7 +153,7 @@ export function DocToolbar() {
 
 /* ───────────── Le menu d'insertion ───────────── */
 
-type Insert = { kind: TextKind } | { media: "image" | "video" | "file" | "link" | "divider" };
+type Insert = { kind: TextKind } | { media: "image" | "video" | "audio" | "file" | "link" | "divider" };
 const MENU: { title: string; items: { id: string; label: string; desc: string; icon: ReactNode; insert: Insert }[] }[] = [
   { title: "TEXTE", items: [
     { id: "texte", label: "Texte", desc: "Un paragraphe", icon: <Type size={14} />, insert: { kind: "paragraph" } },
@@ -166,7 +167,8 @@ const MENU: { title: string; items: { id: string; label: string; desc: string; i
   { title: "AUTRES BLOCS", items: [
     { id: "image", label: "Image", desc: "Une photo, un schéma", icon: <ImageIcon size={14} />, insert: { media: "image" } },
     { id: "video", label: "Vidéo", desc: "Un fichier, ou un lien", icon: <Video size={14} />, insert: { media: "video" } },
-    { id: "fichier", label: "Fichier à télécharger", desc: "PDF, audio, fiche d’exercice", icon: <FileUp size={14} />, insert: { media: "file" } },
+    { id: "audio", label: "Audio", desc: "Un enregistrement lu dans la page (mp3, m4a, wav)", icon: <Headphones size={14} />, insert: { media: "audio" } },
+    { id: "fichier", label: "Fichier à télécharger", desc: "PDF, fiche d’exercice", icon: <FileUp size={14} />, insert: { media: "file" } },
     { id: "lien", label: "Lien externe", desc: "Une page à ouvrir", icon: <Link2 size={14} />, insert: { media: "link" } },
     { id: "separateur", label: "Séparateur", desc: "Une ligne entre deux parties", icon: <Minus size={14} />, insert: { media: "divider" } },
   ] },
@@ -179,6 +181,7 @@ export function makeFrom(insert: Insert): CourseBlock {
   const id = newId();
   switch (insert.media) {
     case "image": case "video": return { id, type: insert.media, url: "", caption: "" };
+    case "audio": return { id, type: "audio", url: "", title: "", caption: "" };
     case "file": return { id, type: "file", url: "", name: "" };
     case "link": return { id, type: "link", url: "", title: "" };
     default: return { id, type: "divider" };
@@ -283,8 +286,15 @@ function MediaFields({ b, set }: { b: CourseBlock; set: (p: Partial<CourseBlock>
     );
     case "file": return (
       <div className="flex flex-col gap-2">
-        <div className="cr-drop"><FileUp size={18} className="flex-none" /><input className={line} value={b.name} onChange={(e) => set({ name: e.target.value })} placeholder={b.url ? "Nom affiché" : "Joindre un fichier (PDF, audio, Word…)"} aria-label="Nom du fichier" /><FilePick kind="courseFile" accept="*/*" maxMb={50} label={b.url ? "Changer" : "Choisir"} onDone={(url, name) => set({ url, name: b.name || name })} /></div>
-        {b.url && isAudio(b) && <audio controls preload="metadata" src={b.url} className="w-full" aria-label={`Écouter ${b.name || "le fichier son"}`} />}
+        <div className="cr-drop"><FileUp size={18} className="flex-none" /><input className={line} value={b.name} onChange={(e) => set({ name: e.target.value })} placeholder={b.url ? "Nom affiché" : "Joindre un fichier (PDF, Word…)"} aria-label="Nom du fichier" /><FilePick kind="courseFile" accept="*/*" maxMb={50} label={b.url ? "Changer" : "Choisir"} onDone={(url, name) => set({ url, name: b.name || name })} /></div>
+        {b.url && isAudio(b) && <AudioPlayer url={b.url} title={b.name} />}
+      </div>
+    );
+    case "audio": return (
+      <div className="flex flex-col gap-2">
+        {b.url && <AudioPlayer url={b.url} title={b.title} tag />}
+        <div className="cr-drop"><Headphones size={18} className="flex-none" /><input className={line} value={b.title} onChange={(e) => set({ title: e.target.value })} placeholder={b.url ? "Titre de l’enregistrement" : "Ajouter un enregistrement (mp3, m4a, wav)"} aria-label="Titre de l’enregistrement" /><FilePick kind="courseFile" accept="audio/mpeg,audio/mp4,audio/x-m4a,audio/aac,audio/wav,audio/x-wav,.mp3,.m4a,.wav" maxMb={50} label={b.url ? "Changer" : "Choisir"} onDone={(url, name) => set({ url, title: b.title || name.replace(/\.[a-z0-9]{2,5}$/i, "") })} /></div>
+        <input className="border-0 outline-none bg-transparent text-[13px] p-muted" value={b.caption} onChange={(e) => set({ caption: e.target.value })} placeholder="Légende (facultative)" aria-label="Légende de l’enregistrement" />
       </div>
     );
     case "link": return <div className="cr-drop flex-wrap"><Link2 size={18} className="flex-none" /><input className={line} value={b.url} onChange={(e) => set({ url: e.target.value })} placeholder="https://…" aria-label="Adresse du lien" /><input className={line} value={b.title} onChange={(e) => set({ title: e.target.value })} placeholder="Texte affiché" aria-label="Texte du lien" /></div>;

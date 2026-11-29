@@ -724,6 +724,7 @@ export const courseLessons = pgTable(
     videoUrl: text("video_url").notNull().default(""),
     testUrl: text("test_url").notNull().default(""),
     experiencePart: varchar("experience_part", { length: 16 }).notNull().default(""), // « Partie de l'expérience » : presentation, experience, prolonger
+    exerciseKey: varchar("exercise_key", { length: 40 }).notNull().default(""), // « Exercice intégré » : constellation…, vide = aucun
     content: jsonb("content").$type<PageContent>().notNull().default({}),
     issues: jsonb("issues").$type<string[]>().notNull().default([]),
     notionEditedAt: timestamp("notion_edited_at", { withTimezone: true }),

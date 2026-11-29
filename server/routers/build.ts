@@ -27,6 +27,7 @@ import { testIssues, testOpens } from "../lib/testCatalog";
 import { hasResultBlock, hostedSrc, looksLikeHtml } from "../lib/testHost";
 import { runWorkflows, workflowOverview } from "../lib/workflows";
 import { parseResult } from "./courses";
+import { EXERCISE_LIST, exerciseTitleOf } from "../lib/exerciseList";
 
 const buildProc = procFor("course.build");
 const badRequest = (message: string) => new TRPCError({ code: "BAD_REQUEST", message });
@@ -38,7 +39,7 @@ const DAY = 86400000;
 
 const blockInput = z.object({
   id: z.string().max(64),
-  type: z.enum(["paragraph", "bullet", "number", "quote", "heading", "callout", "toggle", "divider", "image", "video", "file", "link", "unknown"]),
+  type: z.enum(["paragraph", "bullet", "number", "quote", "heading", "callout", "toggle", "divider", "image", "video", "file", "audio", "link", "unknown"]),
   html: z.string().max(20000).optional(),
   level: z.union([z.literal(2), z.literal(3)]).optional(),
   emoji: z.string().max(16).optional(),
@@ -74,6 +75,8 @@ function cleanBlock(input: BlockInput, old: Map<string, CourseBlock>): CourseBlo
       return { id, type: input.type, url: webUrl(input.url, input.type === "image" ? "Image" : "Vidéo"), caption: input.caption ?? "", ...(known && "sourceKey" in known && known.sourceKey ? { sourceKey: known.sourceKey } : {}) };
     case "file":
       return { id, type: "file", url: webUrl(input.url, "Fichier"), name: input.name?.trim() || "Fichier", ...(known && "sourceKey" in known && known.sourceKey ? { sourceKey: known.sourceKey } : {}) };
+    case "audio":
+      return { id, type: "audio", url: webUrl(input.url, "Audio"), title: (input.title ?? "").trim().slice(0, 300), caption: (input.caption ?? "").trim().slice(0, 1000), ...(known && "sourceKey" in known && known.sourceKey ? { sourceKey: known.sourceKey } : {}) };
     case "link":
       return { id, type: "link", url: webUrl(input.url, "Lien"), title: input.title ?? "" };
     default:
@@ -87,7 +90,7 @@ const cleanList = (inputs: BlockInput[], oldList: CourseBlock[]) => {
 };
 
 const blockList = z.array(blockInput).max(300);
-const lessonRubrics = z.object({ intention: blockList, contenu: blockList, exercice: blockList, defi: blockList, plusLoin: blockList });
+const lessonRubrics = z.object({ intention: blockList, contenu: blockList, vivre: blockList.default([]), repartez: blockList.default([]), exercice: blockList, defi: blockList, plusLoin: blockList });
 const partSchema = z.enum(["presentation", "experience", "prolonger", ""]);
 
 /** Nettoie les rubriques reçues de l'éditeur, en repartant de ce que la page contient. */
@@ -420,14 +423,14 @@ export const buildRouter = createRouter({
     const m = await requireModule(input.id);
     const [lessons, formations] = await Promise.all([
       db.select().from(courseLessons).where(and(eq(courseLessons.moduleId, m.id), isNull(courseLessons.archivedAt))).orderBy(asc(courseLessons.position), asc(courseLessons.id)),
-      db.select({ id: courses.id, title: courses.title, moduleNotionIds: courses.moduleNotionIds }).from(courses).where(isNull(courses.archivedAt)),
+      db.select({ id: courses.id, title: courses.title, public: courses.public, moduleNotionIds: courses.moduleNotionIds }).from(courses).where(isNull(courses.archivedAt)),
     ]);
     const ordered = brickOrder(lessons);
     return {
       id: m.id, code: m.code, axis: m.axis, title: m.title, displayName: m.displayName, name: brickName(m), intention: m.intention, steps: m.steps, takeaway: m.takeaway, minutes: m.minutes,
       problems: m.problems, objective: m.objective, notionPageId: m.notionPageId, notionEditedAt: m.notionEditedAt,
       parts: Object.fromEntries([...PARTS, ""].map((k) => [k || "sans", ordered.filter((l) => l.experiencePart === k).map(lessonSummary)])) as Record<"presentation" | "experience" | "prolonger" | "sans", ReturnType<typeof lessonSummary>[]>,
-      formations: formations.filter((f) => f.moduleNotionIds.some((id) => notionKey(id) === notionKey(m.notionPageId))).map((f) => ({ id: f.id, title: f.title })),
+      formations: formations.filter((f) => f.moduleNotionIds.some((id) => notionKey(id) === notionKey(m.notionPageId))).map((f) => ({ id: f.id, title: f.title, public: f.public })),
     };
   }),
 
@@ -485,23 +488,33 @@ export const buildRouter = createRouter({
 
   lesson: buildProc.input(z.object({ id: z.number().int() })).query(async ({ input }) => {
     const l = await requireLesson(input.id);
-    const [tags, m] = await Promise.all([
+    const [tags, m, formations] = await Promise.all([
       getDb().select({ id: courseLessonHashtags.hashtagId }).from(courseLessonHashtags).where(eq(courseLessonHashtags.lessonId, l.id)),
       l.moduleId ? requireModule(l.moduleId) : Promise.resolve(null),
+      getDb().select({ id: courses.id, title: courses.title, public: courses.public, moduleNotionIds: courses.moduleNotionIds }).from(courses).where(isNull(courses.archivedAt)).orderBy(asc(courses.position), asc(courses.title)),
     ]);
     const r = l.content.rubrics ?? {};
     return {
-      id: l.id, moduleId: l.moduleId, moduleCode: m?.code ?? "", moduleTitle: m?.title ?? "", part: l.experiencePart, title: l.title, position: l.position, type: l.type, status: l.status, intention: l.intention, durationMin: l.durationMin, videoUrl: l.videoUrl, testUrl: l.testUrl,
-      rubrics: { intention: r.intention ?? [], contenu: r.contenu ?? [], exercice: r.exercice ?? [], defi: r.defi ?? [], plusLoin: r.plusLoin ?? [] }, headings: l.content.headings ?? {}, before: l.content.before ?? [], hashtagIds: tags.map((t) => t.id), issues: l.issues, notionPageId: l.notionPageId, notionEditedAt: l.notionEditedAt, archived: !!l.archivedAt,
+      id: l.id, moduleId: l.moduleId, moduleCode: m?.code ?? "", moduleTitle: m?.title ?? "", part: l.experiencePart, exerciseKey: l.exerciseKey, exercises: EXERCISE_LIST.map((x) => ({ key: x.key, title: x.title })),
+      // Les formations qui contiennent son module : une modification ici vaut pour toutes
+      formations: m ? formations.filter((f) => f.moduleNotionIds.some((id) => notionKey(id) === notionKey(m.notionPageId))).map((f) => ({ id: f.id, title: f.title, public: f.public })) : [], title: l.title, position: l.position, type: l.type, status: l.status, intention: l.intention, durationMin: l.durationMin, videoUrl: l.videoUrl, testUrl: l.testUrl,
+      rubrics: { intention: r.intention ?? [], contenu: r.contenu ?? [], vivre: r.vivre ?? [], repartez: r.repartez ?? [], exercice: r.exercice ?? [], defi: r.defi ?? [], plusLoin: r.plusLoin ?? [] }, headings: l.content.headings ?? {}, before: l.content.before ?? [], hashtagIds: tags.map((t) => t.id), issues: l.issues, notionPageId: l.notionPageId, notionEditedAt: l.notionEditedAt, archived: !!l.archivedAt,
     };
   }),
 
   /** Enregistrer une leçon : Notion d'abord, relecture ensuite. Refusé si la page a changé dans Notion entre-temps. */
   saveLesson: buildProc
-    .input(z.object({ id: z.number().int(), title: z.string().trim().min(1, "Indiquez un titre.").max(200), position: z.number().int().min(0), type: z.enum(LESSON_TYPES), status: statusSchema, intention: z.string().trim().max(2000), durationMin: z.number().int().min(0).max(1000).nullable(), videoUrl: z.string().trim().max(1000), testUrl: z.string().trim().max(1000), hashtagIds: z.array(z.number().int()).max(10), rubrics: lessonRubrics }))
+    .input(z.object({ id: z.number().int(), title: z.string().trim().min(1, "Indiquez un titre.").max(200), position: z.number().int().min(0), type: z.enum(LESSON_TYPES), status: statusSchema, intention: z.string().trim().max(2000), durationMin: z.number().int().min(0).max(1000).nullable(), videoUrl: z.string().trim().max(1000), testUrl: z.string().trim().max(1000), hashtagIds: z.array(z.number().int()).max(10), rubrics: lessonRubrics, exerciseKey: z.string().max(40).optional(), part: partSchema.optional() }))
     .mutation(async ({ ctx, input }) => {
       assertNotionReady();
       const l = await requireLesson(input.id);
+      if (input.exerciseKey && !exerciseTitleOf(input.exerciseKey)) throw badRequest("Cet exercice n’existe pas.");
+      // Une autre place dans la brique : l'expérience arrive à la fin de cette partie
+      let position = input.position;
+      if (input.part !== undefined && input.part !== l.experiencePart && l.moduleId) {
+        const [{ n }] = await getDb().select({ n: sql<number>`coalesce(max(${courseLessons.position}), 0)::int` }).from(courseLessons).where(and(eq(courseLessons.moduleId, l.moduleId), eq(courseLessons.experiencePart, input.part), isNull(courseLessons.archivedAt)));
+        position = n + 1;
+      }
       const problem = testUrlProblem(input.testUrl, env.appUrl);
       if (problem) throw badRequest(problem);
       if (input.videoUrl && !/^https?:\/\/\S+$/i.test(input.videoUrl)) throw badRequest("Vidéo : indiquez une adresse complète (https://…).");
@@ -509,7 +522,7 @@ export const buildRouter = createRouter({
       const rubrics = cleanRubrics(input.rubrics, old, LESSON_RUBRICS);
       try {
         await assertUnchanged(l.notionPageId, l.notionEditedAt);
-        await updatePage(l.notionPageId, { properties: await lessonProperties({ ...input, hashtags: await tagNames(input.hashtagIds) }) });
+        await updatePage(l.notionPageId, { properties: await lessonProperties({ ...input, position, hashtags: await tagNames(input.hashtagIds) }) });
         followIntention(rubrics, input.intention, l.intention);
         await writeRubrics(l.notionPageId, old, rubrics, LESSON_RUBRICS);
       } catch (e) {

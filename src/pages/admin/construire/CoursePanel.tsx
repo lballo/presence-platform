@@ -31,10 +31,11 @@ export function ModulePanel({ m, currentLesson, onHide }: { m: Module | undefine
           <p className="m-0 mt-4 text-[10px] font-semibold tracking-[0.16em]" style={{ color: axisColor(m.axis) }}>{[m.code, m.axis].filter(Boolean).join(" · ").toUpperCase()}</p>
           <Link to={`/admin/createur/modules/${m.id}`} className="mt-1.5 text-[18px] leading-[1.3] font-bold no-underline" style={{ color: "var(--p-ink)" }}>{m.name}</Link>
           <p className="m-0 mt-1.5 text-[12px] p-muted">{all.length} expérience{all.length > 1 ? "s" : ""}{totalMin ? ` · ${totalMin} min` : ""}</p>
+          <span className="mt-2.5 self-start inline-flex items-center px-2.5 py-1 rounded-full text-[11px] p-muted" style={{ background: "var(--p-surface-2)" }} title={m.formations.map((f) => f.title).join(" · ")}>{m.formations.length === 1 ? m.formations[0].title.split(/\s*:\s*/)[0] : m.formations.length ? `Dans ${m.formations.length} formations` : "Dans aucune formation"}</span>
           <nav aria-label="Les expériences de la brique" className="mt-5 flex flex-col gap-1.5">
             {groups(m).map((g) => (
               <div key={g.key || "sans"} className="border-t pt-3 pb-1.5" style={{ borderColor: "var(--p-line)" }}>
-                <span className="block px-0.5 py-1 text-[13px] font-semibold" style={g.key === "experience" ? { color: "var(--p-gold)" } : undefined}>{g.label}</span>
+                <span className="block px-0.5 py-1 text-[13px] font-semibold" style={g.key === "experience" ? { color: "var(--p-gold)" } : undefined}>{g.key === "experience" && g.lessons.length > 1 ? `L’expérience · ${g.lessons.length} principales` : g.label}</span>
                 <div className="mt-1 flex flex-col gap-0.5">
                   {g.lessons.map((l) => {
                     const on = l.id === currentLesson;

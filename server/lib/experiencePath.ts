@@ -7,7 +7,7 @@ import {
 import { courseIsVisible, isAssigned, moduleOpensAt, notionKey, opensPresence } from "./courseAccess";
 import { counted, nextBookings } from "./coachingBooking";
 import { bookingLinks } from "./coachingSync";
-import { exerciseKeyIn, type CourseBlock } from "./courseBlocks";
+import { exerciseKeyIn, lineOfBlocks, stepsOfBlocks, type CourseBlock } from "./courseBlocks";
 
 /**
  * Mon parcours : FORMATIONS → MODULES → EXPÉRIENCES (décision de Laura, 29 nov. 2026).
@@ -75,15 +75,25 @@ export function brickOrder<T extends Pick<CourseLesson, "experiencePart" | "posi
 }
 
 /** Ce que l'on vit au cœur de la brique, pour sa carte : « Exercice interactif », « Test »… */
-export function pieceLabel(lesson: Pick<CourseLesson, "type" | "testUrl" | "videoUrl" | "content"> | undefined): string {
+export function pieceLabel(lesson: (Pick<CourseLesson, "type" | "testUrl" | "videoUrl" | "content"> & { exerciseKey?: string }) | undefined): string {
   if (!lesson) return "";
   const blocks = Object.values(lesson.content.rubrics ?? {}).flat() as CourseBlock[];
   const links = blocks.flatMap((b) => (b.type === "link" ? [b.url] : []));
-  if (exerciseKeyIn(blocks)) return "Exercice interactif";
+  if (lesson.exerciseKey || exerciseKeyIn(blocks)) return "Exercice interactif";
   if (lesson.testUrl || lesson.type === "test") return "Test";
   if (links.some((u) => /\/parcours\/entrainement/.test(u))) return "Entraînement direct";
   if (links.some((u) => /\/parcours\/analyse-video/.test(u))) return "Analyse vidéo";
   return { contenu: "Lecture", video: "Vidéo", exercice: "Exercice", test: "Test", defi: "Défi dans le réseau" }[lesson.type];
+}
+
+/**
+ * L'encadré de présentation d'une brique : « Ce que vous allez vivre », « Vous repartez avec » et la durée, pris dans
+ * la première expérience principale qui les remplit ; à défaut, sur la fiche du module.
+ */
+export function brickSummary(module: Pick<MethodModule, "steps" | "takeaway" | "minutes">, mains: Pick<CourseLesson, "content" | "durationMin">[]) {
+  const main = mains.find((l) => stepsOfBlocks(l.content.rubrics?.vivre ?? []).length || lineOfBlocks(l.content.rubrics?.repartez ?? []));
+  if (main) return { steps: stepsOfBlocks(main.content.rubrics?.vivre ?? []), takeaway: lineOfBlocks(main.content.rubrics?.repartez ?? []), minutes: main.durationMin ?? module.minutes };
+  return { steps: stepsOf(module.steps), takeaway: module.takeaway, minutes: module.minutes };
 }
 
 /** « Ce que vous allez vivre » : une étape par ligne, puces retirées. */

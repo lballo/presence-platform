@@ -216,10 +216,10 @@ export function Outline({ m }: { m: Module }) {
             <div className="overflow-hidden rounded-2xl border" style={{ background: "var(--p-surface)", borderColor: g.key === "experience" ? "var(--p-gold)" : "var(--p-line)", ...(goal?.group.key === g.key ? { outline: "2px solid var(--p-accent)" } : {}) }}>
               <div data-part-head className="p-3 sm:p-4 flex flex-wrap items-center gap-x-2 gap-y-1" style={{ background: "var(--p-surface-2)", borderBottom: "1px solid var(--p-line)" }}>
                 <span className="flex-[1_1_180px] min-w-0 flex flex-col px-1">
-                  <span className="font-semibold text-[14px] leading-snug" style={g.key === "experience" ? { color: "var(--p-gold)" } : undefined}>{g.label}</span>
+                  <span className="font-semibold text-[14px] leading-snug" style={g.key === "experience" ? { color: "var(--p-gold)" } : undefined}>{g.key === "experience" && g.lessons.length > 1 ? `L’expérience · ${g.lessons.length} principales` : g.label}</span>
                   <span className="text-[11px] p-muted">{g.hint}</span>
                 </span>
-                {g.key === "experience" && g.lessons.length > 1 && <span className="text-[11px]" style={{ color: "var(--p-gold)" }}>La première est mise en avant</span>}
+                {g.key === "experience" && g.lessons.length > 1 && <span className="text-[11px]" style={{ color: "var(--p-gold)" }}>Elles s’affichent l’une après l’autre</span>}
               </div>
               <ul className="list-none m-0 p-0 flex flex-col" aria-label={g.label}>
                 {g.lessons.length === 0 && <li className="relative p-4 text-center text-[13px] p-muted">{lessonMark(g.key, 0) && <DropMarker edge="top" offset={6} />}{g.key === "experience" ? "Pas encore d’expérience principale : la brique ne s’ouvre pas tant qu’aucune expérience n’est publiée." : "Rien ici pour l’instant. Déposez une expérience ou ajoutez-en une."}</li>}

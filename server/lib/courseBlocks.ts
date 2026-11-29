@@ -13,6 +13,7 @@ export type CourseBlock =
   | { id: string; type: "divider" }
   | { id: string; type: "image" | "video"; url: string; caption: string; sourceKey?: string }
   | { id: string; type: "file"; url: string; name: string; sourceKey?: string }
+  | { id: string; type: "audio"; url: string; title: string; caption: string; sourceKey?: string }
   | { id: string; type: "link"; url: string; title: string }
   | { id: string; type: "unknown"; notionType: string };
 
@@ -20,6 +21,8 @@ export type CourseBlock =
 export const LESSON_RUBRICS = [
   { key: "intention", title: "Intention" },
   { key: "contenu", title: "Contenu" },
+  { key: "vivre", title: "Ce que vous allez vivre" },
+  { key: "repartez", title: "Vous repartez avec" },
   { key: "exercice", title: "Exercice" },
   { key: "defi", title: "Défi dans le réseau" },
   { key: "plusLoin", title: "Pour aller plus loin" },
@@ -66,6 +69,11 @@ export function memberBlocks(blocks: CourseBlock[]): CourseBlock[] {
       return b;
     });
 }
+
+/** Les étapes de « Ce que vous allez vivre » : une par élément de liste (ou par paragraphe), en texte simple. */
+export const stepsOfBlocks = (blocks: CourseBlock[]) => memberBlocks(blocks).flatMap((b) => ("html" in b && b.type !== "heading" ? [plainOf(b.html)] : [])).filter(Boolean);
+/** « Vous repartez avec » : une ligne. */
+export const lineOfBlocks = (blocks: CourseBlock[]) => stepsOfBlocks(blocks).join(" ");
 
 /** Une question d'exercice : chaque puce de la rubrique Exercice. */
 export const isQuestion = (b: CourseBlock) => b.type === "bullet" || b.type === "number";

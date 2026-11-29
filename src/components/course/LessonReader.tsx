@@ -5,7 +5,8 @@ import { toast } from "sonner";
 import { trpc, type RouterOutputs } from "@/providers/trpc";
 import { VideoEmbed } from "@/components/VideoEmbed";
 import type { TestResult } from "@/lib/courseTest";
-import { LESSON_TYPE_LABEL, type CourseBlock } from "../../../server/lib/courseBlocks";
+import { exerciseKeyIn, LESSON_TYPE_LABEL, lineOfBlocks, stepsOfBlocks, type CourseBlock } from "../../../server/lib/courseBlocks";
+import { ExerciseFrame } from "./ExerciseFrame";
 import { BlockList } from "./Blocks";
 import { HashtagPanel } from "./HashtagPanel";
 import { TestEmbed } from "./TestEmbed";
@@ -51,9 +52,13 @@ export function LessonReader({ m }: { m: Live | Preview }) {
  * Le corps d'une leçon : intention, vidéo, contenu, test, exercice, défi. Seul dans la page d'une expérience
  * (la pièce interactive au centre), ou dans la page de la leçon. `noVideo` : pas de vidéo de présentation.
  */
-export function LessonBody({ m, noVideo }: { m: Live | Preview; noVideo?: boolean }) {
+export function LessonBody({ m, noVideo, hideSummary, hideExercise }: { m: Live | Preview; noVideo?: boolean; hideSummary?: boolean; hideExercise?: boolean }) {
   const live = m.preview ? null : (m as Live);
-  const r = { intention: m.rubrics.intention ?? [], contenu: m.rubrics.contenu ?? [], exercice: m.rubrics.exercice ?? [], defi: m.rubrics.defi ?? [], plusLoin: m.rubrics.plusLoin ?? [] };
+  const r = { intention: m.rubrics.intention ?? [], contenu: m.rubrics.contenu ?? [], vivre: m.rubrics.vivre ?? [], repartez: m.rubrics.repartez ?? [], exercice: m.rubrics.exercice ?? [], defi: m.rubrics.defi ?? [], plusLoin: m.rubrics.plusLoin ?? [] };
+  const steps = stepsOfBlocks(r.vivre);
+  const takeaway = lineOfBlocks(r.repartez);
+  // L'exercice choisi en propriété ; un lien vers lui encore dans le contenu suffit, il ne s'affiche pas deux fois
+  const exercise = !hideExercise && m.exerciseKey && !exerciseKeyIn([...r.contenu, ...r.exercice]) ? m.exerciseKey : "";
   const intro = r.intention.filter((b) => b.type !== "heading");
   const questions = r.exercice.filter((b) => b.type === "bullet" || b.type === "number");
   const exerciseText = r.exercice.filter((b) => b.type !== "bullet" && b.type !== "number");
@@ -67,10 +72,22 @@ export function LessonBody({ m, noVideo }: { m: Live | Preview; noVideo?: boolea
 
       {m.videoUrl && !noVideo && <VideoEmbed url={m.videoUrl} title={m.title} />}
       {hasContent(r.contenu) && <Rubric title="Contenu"><BlockList blocks={r.contenu} /></Rubric>}
+      {!hideSummary && (steps.length > 0 || takeaway) && (
+        <aside className="p-6 flex flex-col gap-[18px] rounded-[20px]" style={{ border: "1px solid var(--p-line)", background: "var(--p-surface)" }} aria-label="Ce que vous allez vivre">
+          {steps.length > 0 && (
+            <div className="flex flex-col gap-2.5">
+              <span className="flex flex-col gap-1"><span className="text-[11px] font-semibold uppercase tracking-[0.16em]" style={{ color: "var(--p-gold)" }}>Ce que vous allez vivre</span>{m.durationMin ? <span className="text-[13.5px] p-muted">{m.durationMin} minutes, à votre rythme</span> : null}</span>
+              <ol className="m-0 pl-5 flex flex-col gap-2.5 text-[14.5px] leading-normal">{steps.map((s, i) => <li key={i}>{s}</li>)}</ol>
+            </div>
+          )}
+          {takeaway && <div className={`flex flex-col gap-1 ${steps.length ? "pt-3.5 border-t" : ""}`} style={{ borderColor: "var(--p-line)" }}><span className="text-[11px] font-semibold uppercase tracking-[0.16em]" style={{ color: "var(--p-gold)" }}>Vous repartez avec</span><span className="text-[14.5px] leading-normal">{takeaway}</span></div>}
+        </aside>
+      )}
       {m.testUrl && <TestRubric m={m} live={live} />}
 
-      {(hasContent(r.exercice) || live) && (
+      {(hasContent(r.exercice) || live || exercise) && (
         <Rubric title="Exercice">
+          {exercise && <div className="p-card p-4 sm:p-5"><ExerciseFrame exerciseKey={exercise} inline /></div>}
           {hasContent(exerciseText) && <BlockList blocks={exerciseText} />}
           <p className="m-0 flex items-start gap-2 text-[13.5px] p-muted"><Lock size={14} className="flex-none mt-0.5" /> Votre journal est privé : personne d’autre ne le lit, sauf si vous partagez une réponse avec Laura.</p>
           {questions.map((q) => <Answer key={q.id} lessonId={m.id} questionId={q.id} label={"html" in q ? q.html : ""} saved={live?.answers.find((a) => a.questionId === q.id)} preview={!live} />)}

@@ -64,16 +64,14 @@ function Fiche({ m, onSaved }: { m: Module; onSaved: () => void }) {
     <section className="p-card p-4 sm:p-6 flex flex-col gap-4" aria-label="Fiche du module">
       {conflict && <NotionConflict onResolved={() => { setConflict(false); void utils.build.module.invalidate({ id: m.id }).then(onSaved); }} />}
       <div className="flex flex-wrap items-baseline justify-between gap-2"><h2 className="m-0 text-[20px]">La fiche de la brique</h2><span className="text-[12px] p-muted">Ce que la personne lit en haut de sa brique</span></div>
-      <div className="grid gap-3 sm:grid-cols-[110px_1fr_1fr]">
+      <div className="grid gap-3 sm:grid-cols-[110px_1fr]">
         <label className={field}><span>Code</span><input className="p-field" value={f.code} onChange={(e) => setF({ ...f, code: e.target.value })} /></label>
         <Select label="Axe" value={f.axis} onChange={(axis) => setF({ ...f, axis })} options={AXES.map((a): [Axis, string] => [a as Axis, a])} />
-        <label className={field}><span>Durée (min)</span><input type="number" min={0} className="p-field" value={f.minutes ?? ""} onChange={(e) => setF({ ...f, minutes: e.target.value === "" ? null : Number(e.target.value) })} /></label>
       </div>
       <label className={field}><span>Nom du module (dans Notion)</span><input className="p-field" value={f.title} onChange={(e) => setF({ ...f, title: e.target.value })} /></label>
       <label className={field}><span>Nom affiché à la personne</span><input className="p-field" value={f.displayName} placeholder={f.title} onChange={(e) => setF({ ...f, displayName: e.target.value })} /><span className="text-[11.5px]">Laissé vide, le nom du module s’affiche.</span></label>
       <label className={field}><span>Intention</span><textarea className="p-field" rows={2} value={f.intention} onChange={(e) => setF({ ...f, intention: e.target.value })} /></label>
-      <label className={field}><span>Ce que vous allez vivre</span><textarea className="p-field" rows={4} value={f.steps} placeholder="Une étape par ligne" onChange={(e) => setF({ ...f, steps: e.target.value })} /><span className="text-[11.5px]">Une étape par ligne : elles s’affichent numérotées.</span></label>
-      <label className={field}><span>Vous repartez avec</span><textarea className="p-field" rows={2} value={f.takeaway} onChange={(e) => setF({ ...f, takeaway: e.target.value })} /></label>
+      <p className="m-0 text-[12.5px] p-muted">« Ce que vous allez vivre », « Vous repartez avec » et la durée s’écrivent dans l’expérience principale de la brique : ils remplissent l’encadré de présentation.</p>
       <label className={field}><span>Objectif (pour vous)</span><textarea className="p-field" rows={2} value={f.objective} onChange={(e) => setF({ ...f, objective: e.target.value })} /></label>
       <label className={field}><span>Problématiques (séparées par des virgules)</span><input className="p-field" value={f.problems.join(", ")} onChange={(e) => setF({ ...f, problems: e.target.value.split(",").map((x) => x.trim()).filter(Boolean) })} /></label>
       <span className="flex flex-wrap items-center gap-3">

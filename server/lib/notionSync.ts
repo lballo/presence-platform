@@ -7,7 +7,8 @@ import { getBlocks, getPage, listPages, notionMessage, notionReady, type NotionP
 import { courseContentFromBlocks, courseIssues, lessonContentFromBlocks, lessonIssues, normalizeTag, richTextToPlain, themeIntroFromBlocks } from "./notionBlocks";
 import { storageReady, uploadBuffer, type UploadKind } from "./storage";
 import { moduleTitle, testUrlProblem } from "./courseAccess";
-import { LESSON_RUBRICS, type CourseBlock, type LessonType, type PageContent, type Rubric } from "./courseBlocks";
+import { exerciseKeyIn, LESSON_RUBRICS, type CourseBlock, type LessonType, type PageContent, type Rubric } from "./courseBlocks";
+import { exerciseKeyOfTitle } from "./exerciseList";
 import { hasResultBlock, looksLikeHtml } from "./testHost";
 
 type Status = "brouillon" | "relecture" | "publie";
@@ -39,7 +40,7 @@ async function copyFile(kind: UploadKind, key: string, source: string): Promise<
   return uploadBuffer(kind, `notion/${name}.${extOf(source)}`, data, res.headers.get("content-type") ?? "application/octet-stream");
 }
 
-const KIND_OF = { image: "courseImage", video: "courseVideo", file: "courseFile" } as const;
+const KIND_OF = { image: "courseImage", video: "courseVideo", file: "courseFile", audio: "courseFile" } as const;
 
 /** Recopie les fichiers Notion d'une liste de blocs. Déjà recopié : l'adresse connue est réutilisée. */
 async function copyBlockFiles(blocks: CourseBlock[], known: Map<string, string>, issues: string[]): Promise<CourseBlock[]> {
@@ -137,6 +138,8 @@ export async function syncLessonPage(page: NotionPage, module: Pick<MethodModule
   const values = {
     moduleId: module.id, notionPageId: page.id, title: (text(page, "Expérience") || text(page, "Leçon")).slice(0, 200) || "Sans titre", position: num(page, "Ordre") ?? 0, type, status: statusOf(choice(page, "Statut")),
     intention, durationMin: num(page, "Durée estimée (min)"), videoUrl, testUrl, content, experiencePart: PART_OF[choice(page, "Partie de l'expérience")] ?? "",
+    // « Exercice intégré » ; à défaut, un lien vers l'exercice laissé dans le contenu (les pages d'avant)
+    exerciseKey: exerciseKeyOfTitle(choice(page, "Exercice intégré")) || exerciseKeyIn(LESSON_RUBRICS.flatMap(({ key }) => content.rubrics?.[key] ?? [])) || "",
     issues: [...lessonIssues(content, { type, intention, videoUrl, testUrl, testProblem: testUrlProblem(testUrl, env.appUrl) }), ...copyIssues],
     notionEditedAt: new Date(page.last_edited_time), archivedAt: null, updatedAt: new Date(),
   };

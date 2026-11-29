@@ -3,6 +3,7 @@ import { env } from "./env";
 import { appendBlocks, createPage, deleteBlock, getDataSource, getPage, integrationId, notionMessage, notionReady, updateBlock, type NotionBlock, type NotionPage } from "./notion";
 import { blockPatch, heading2, labelFromTag, lessonSkeleton, normalizeTag, plainToRichText, sameBlock, sameKind, toNotionBlock } from "./notionBlocks";
 import { LESSON_RUBRICS, LESSON_TYPE_LABEL, type CourseBlock, type LessonType, type PageContent, type Rubric, type Rubrics } from "./courseBlocks";
+import { exerciseTitleOf } from "./exerciseList";
 
 /** Chaque enregistrement de Construire écrit d'abord dans Notion, puis relit la page. */
 export function assertNotionReady() {
@@ -47,7 +48,7 @@ export const COURSE_STATUS = { brouillon: "Brouillon", relecture: "En relecture"
 export const PART_LABEL = { presentation: "Présentation", experience: "L'expérience", prolonger: "Pour prolonger" } as const;
 export type PartKey = keyof typeof PART_LABEL;
 
-export type LessonProps = { title: string; position: number; type: LessonType; status: Status; intention: string; durationMin: number | null; videoUrl: string; testUrl: string; hashtags: string[] };
+export type LessonProps = { title: string; position: number; type: LessonType; status: Status; intention: string; durationMin: number | null; videoUrl: string; testUrl: string; hashtags: string[]; exerciseKey?: string; part?: PartKey | "" };
 
 export async function lessonProperties(p: LessonProps) {
   return {
@@ -61,6 +62,8 @@ export async function lessonProperties(p: LessonProps) {
     "Vidéo": { url: p.videoUrl || null },
     "Test intégré": { url: p.testUrl || null },
     Hashtags: { multi_select: await notionLabels(env.notionLecons, p.hashtags) },
+    ...(p.exerciseKey !== undefined ? { "Exercice intégré": { select: exerciseTitleOf(p.exerciseKey) ? { name: exerciseTitleOf(p.exerciseKey) } : null } } : {}),
+    ...(p.part !== undefined ? { "Partie de l'expérience": { select: p.part ? { name: PART_LABEL[p.part] } : null } } : {}),
   };
 }
 
@@ -188,9 +191,7 @@ export async function moduleProperties(p: ModuleProps) {
     Axe: { select: p.axis ? { name: p.axis } : null },
     "Nom affiché": richProp(p.displayName),
     Intention: richProp(p.intention),
-    "Ce que vous allez vivre": richProp(p.steps),
-    "Vous repartez avec": richProp(p.takeaway),
-    "Durée (min)": { number: p.minutes },
+    // « Ce que vous allez vivre », « Vous repartez avec » et la durée vivent désormais dans l'expérience principale
     "Problématiques": { multi_select: p.problems.map((name) => ({ name })) },
     Objectif: richProp(p.objective),
   };

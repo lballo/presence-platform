@@ -14,7 +14,7 @@ export async function lessonView(lesson: CourseLesson, module: Pick<MethodModule
   for (const { key } of LESSON_RUBRICS) rubrics[key] = memberBlocks(lesson.content.rubrics?.[key] ?? []);
   return {
     id: lesson.id, title: lesson.title, position: lesson.position, type: lesson.type, intention: lesson.intention, durationMin: lesson.durationMin, videoUrl: lesson.videoUrl, testUrl: lesson.testUrl,
-    part: lesson.experiencePart,
+    part: lesson.experiencePart, exerciseKey: lesson.exerciseKey,
     module: module ? { id: module.id, title: brickName(module) } : null,
     course: course ? { id: course.id, title: course.title, emoji: course.emoji } : null,
     hashtags: tags, rubrics,

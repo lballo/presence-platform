@@ -111,9 +111,14 @@ export function toCourseBlock(raw: NotionBlock): CourseBlock {
     case "divider": return { id: raw.id, type: "divider" };
     case "image": return { id: raw.id, type: "image", url: fileUrl(v), caption: richTextToPlain(v.caption), ...(fileKey(v) ? { sourceKey: fileKey(v) } : {}) };
     case "video": return { id: raw.id, type: "video", url: fileUrl(v), caption: richTextToPlain(v.caption), ...(fileKey(v) ? { sourceKey: fileKey(v) } : {}) };
+    case "audio": {
+      // Dans Notion, la légende porte le titre en première ligne, puis la légende
+      const [first = "", ...rest] = richTextToPlain(v.caption).split("\n");
+      const title = first.trim() || (v.name ?? "").replace(/\.[a-z0-9]{2,5}$/i, "").trim();
+      return { id: raw.id, type: "audio", url: fileUrl(v), title, caption: rest.join("\n").trim(), ...(fileKey(v) ? { sourceKey: fileKey(v) } : {}) };
+    }
     case "file":
-    case "pdf":
-    case "audio": return { id: raw.id, type: "file", url: fileUrl(v), name: v.name || richTextToPlain(v.caption) || "Fichier", ...(fileKey(v) ? { sourceKey: fileKey(v) } : {}) };
+    case "pdf": return { id: raw.id, type: "file", url: fileUrl(v), name: v.name || richTextToPlain(v.caption) || "Fichier", ...(fileKey(v) ? { sourceKey: fileKey(v) } : {}) };
     case "bookmark":
     case "embed":
     case "link_preview": return { id: raw.id, type: "link", url: v.url ?? "", title: richTextToPlain(v.caption) };
@@ -212,7 +217,7 @@ function pageIssues(content: PageContent, rubrics: readonly Rubric[], optional: 
 /** Le type d'une leçon sert d'étiquette et d'alerte : il ne change pas ce qu'elle peut contenir. */
 export function lessonIssues(content: PageContent, props: { type: LessonType; intention: string; videoUrl: string; testUrl: string; testProblem?: string | null }): string[] {
   // « Pour aller plus loin » n'est pas attendu : il s'ajoute quand il sert
-  const out = pageIssues(content, LESSON_RUBRICS, ["plusLoin"], props.intention);
+  const out = pageIssues(content, LESSON_RUBRICS, ["plusLoin", "vivre", "repartez"], props.intention);
   const shown = (key: RubricKey) => memberBlocks(content.rubrics?.[key] ?? []);
   const drafted = (key: RubricKey) => (content.rubrics?.[key] ?? []).some((b) => "draft" in b && b.draft);
   const label = LESSON_TYPE_LABEL[props.type];
@@ -250,6 +255,7 @@ function notionValue(b: CourseBlock): { type: string; value: Record<string, unkn
     case "image":
     case "video": return { type: b.type, value: { ...external(b.url), caption: plainToRichText(b.caption) } };
     case "file": return { type: "file", value: { ...external(b.url), name: b.name.slice(0, 100), caption: [] } };
+    case "audio": return { type: "audio", value: { ...external(b.url), caption: plainToRichText([b.title.trim(), b.caption.trim()].filter(Boolean).join("\n")) } };
     case "link": return { type: "bookmark", value: { url: b.url, caption: plainToRichText(b.title) } };
     default: return null;
   }
