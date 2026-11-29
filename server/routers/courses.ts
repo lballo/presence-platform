@@ -15,6 +15,8 @@ import { bookingLinks } from "../lib/coachingSync";
 import { notify } from "../lib/notify";
 import { open, seal } from "../lib/privateBox";
 import { awardFor } from "../lib/honey";
+import { answerBookFor, readableBook } from "../lib/answers";
+import { answersFileName, answersPdf } from "../lib/answersPdf";
 
 const courseProc = procFor("course.use");
 const NOTE = "note"; // une réflexion libre, en plus des questions de l'exercice
@@ -283,26 +285,28 @@ export const coursesRouter = createRouter({
    * Mon journal personnel : les réponses aux exercices et aux questions des expériences. Visible de moi seul·e.
    * `kind` prépare les entrées libres et les questions du jour : elles viendront sans expérience, donc sans brique.
    */
-  journal: courseProc.query(async ({ ctx }) => {
-    const db = getDb();
-    const [rows, client] = await Promise.all([
-      db.select({ e: journalEntries, moduleId: methodModules.id, moduleTitle: methodModules.title, moduleName: methodModules.displayName })
-        .from(journalEntries)
-        .leftJoin(courseLessons, eq(courseLessons.id, journalEntries.lessonId))
-        .leftJoin(methodModules, eq(methodModules.id, courseLessons.moduleId))
-        .where(eq(journalEntries.memberId, ctx.memberId))
-        .orderBy(desc(journalEntries.updatedAt)),
-      isCoachingClient(ctx.memberId),
-    ]);
+  /**
+   * « Mes réponses » : les réponses du membre connecté, rangées comme son parcours. Aucun identifiant de membre
+   * n'est accepté (entrée stricte) : seul celui de la session compte.
+   */
+  answers: courseProc.input(z.object({}).strict().optional()).query(async ({ ctx }) => {
+    const [book, client] = await Promise.all([answerBookFor(ctx.member), isCoachingClient(ctx.memberId)]);
     return {
-      entries: rows.map(({ e, moduleId, moduleTitle, moduleName }) => ({
-        id: e.id, kind: e.kind, lessonId: e.lessonId, moduleId, brick: moduleName || moduleTitle || e.courseTitle, lessonTitle: e.lessonTitle, question: e.questionText,
-        href: moduleId && e.lessonId ? experienceHref(moduleId, e.lessonId) : null,
-        answer: open(ctx.memberId, e.answerEnc), sharedAt: e.sharedAt, discussedAt: e.coachingDiscussedAt, createdAt: e.createdAt, updatedAt: e.updatedAt,
-      })),
+      book,
       // « À travailler en coaching » : pour les clients du coaching individuel ; les autres se voient proposer l'appel découverte
-      coaching: { active: client, discoveryUrl: (await bookingLinks())["Avant l'achat"] ?? "" },
+      coaching: { active: client, discoveryUrl: client ? "" : (await bookingLinks())["Avant l'achat"] ?? "" },
     };
+  }),
+
+  /** Le PDF de mes réponses : toutes, ou celles d'une expérience du chemin (choisie parmi les miennes seulement). */
+  answersPdf: courseProc.input(z.object({ moduleId: z.number().int().positive().optional() }).strict()).mutation(async ({ ctx, input }) => {
+    const book = readableBook(await answerBookFor(ctx.member, input.moduleId));
+    if (!book.count) throw new TRPCError({ code: "NOT_FOUND", message: "Aucune réponse à télécharger pour le moment." });
+    const scope = input.moduleId ? [...book.formations.flatMap((f) => f.modules), ...book.others][0]?.name : undefined;
+    const date = new Date();
+    const person = [ctx.member.firstName, ctx.member.lastName].filter(Boolean).join(" ");
+    const pdf = await answersPdf({ person, date, book, scope });
+    return { fileName: answersFileName(ctx.member.firstName || "membre", date, scope), base64: pdf.toString("base64") };
   }),
 
   /** Le tableau de bord annonce la brique en cours, la prochaine ouverture, ou invite à commencer son parcours. */

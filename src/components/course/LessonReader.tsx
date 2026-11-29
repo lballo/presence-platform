@@ -89,7 +89,7 @@ export function LessonBody({ m, noVideo, hideSummary, hideExercise }: { m: Live 
         <Rubric title="Exercice">
           {exercise && <div className="p-card p-4 sm:p-5"><ExerciseFrame exerciseKey={exercise} inline /></div>}
           {hasContent(exerciseText) && <BlockList blocks={exerciseText} />}
-          <p className="m-0 flex items-start gap-2 text-[13.5px] p-muted"><Lock size={14} className="flex-none mt-0.5" /> Votre journal est privé : personne d’autre ne le lit, sauf si vous partagez une réponse avec Laura.</p>
+          <p className="m-0 flex items-start gap-2 text-[13.5px] p-muted"><Lock size={14} className="flex-none mt-0.5" /> Vos réponses sont privées : personne d’autre ne les lit, sauf si vous en partagez une avec Laura. Vous les retrouvez dans <Link to="/parcours/reponses" className="p-link">Mes réponses</Link>.</p>
           {questions.map((q) => <Answer key={q.id} lessonId={m.id} questionId={q.id} label={"html" in q ? q.html : ""} saved={live?.answers.find((a) => a.questionId === q.id)} preview={!live} />)}
           <Answer lessonId={m.id} questionId="note" label="Mes réflexions" saved={live?.answers.find((a) => a.questionId === "note")} preview={!live} />
         </Rubric>
@@ -117,11 +117,11 @@ function Answer({ lessonId, questionId, label, saved, preview }: { lessonId: num
   const last = useRef(saved?.answer ?? "");
   const timer = useRef<number | undefined>(undefined);
   const save = trpc.courses.saveAnswer.useMutation({
-    onSuccess: (r) => { setId(r.id); if (!r.id) setShared(false); setStatus("saved"); utils.courses.journal.invalidate(); utils.coachMemory.invalidate(); },
+    onSuccess: (r) => { setId(r.id); if (!r.id) setShared(false); setStatus("saved"); utils.courses.answers.invalidate(); utils.coachMemory.invalidate(); },
     onError: (e) => { setStatus(""); toast.error(e.message); },
   });
   const share = trpc.courses.shareAnswer.useMutation({
-    onSuccess: (_r, v) => { setShared(v.shared); utils.courses.journal.invalidate(); toast.success(v.shared ? "Laura retrouvera cette réponse dans la préparation de votre coaching" : "Option retirée : cette réponse redevient privée"); },
+    onSuccess: (_r, v) => { setShared(v.shared); utils.courses.answers.invalidate(); toast.success(v.shared ? "Laura retrouvera cette réponse dans la préparation de votre coaching" : "Option retirée : cette réponse redevient privée"); },
     onError: (e) => toast.error(e.message),
   });
   const flush = (value = text) => {
@@ -140,7 +140,7 @@ function Answer({ lessonId, questionId, label, saved, preview }: { lessonId: num
         onChange={(e) => { const v = e.target.value; setText(v); window.clearTimeout(timer.current); timer.current = window.setTimeout(() => flush(v), 1200); }}
         onBlur={() => flush()} />
       <span className="flex flex-wrap items-center justify-between gap-2 min-h-[28px]">
-        <span className="text-[12.5px] p-faint" role="status">{status === "saving" ? "Enregistrement…" : status === "saved" ? "Enregistré dans votre journal" : ""}</span>
+        <span className="text-[12.5px] p-faint" role="status">{status === "saving" ? "Enregistrement…" : status === "saved" ? "Enregistré dans Mes réponses" : ""}</span>
         {id && <button type="button" className="p-btn-ghost text-[13px] min-h-0" disabled={share.isPending} onClick={() => share.mutate({ id, shared: !shared })}><Share2 size={13} /> {shared ? "À travailler en coaching avec Laura · retirer" : "À travailler en coaching avec Laura"}</button>}
       </span>
     </div>
@@ -151,7 +151,7 @@ function TestRubric({ m, live }: { m: Live | Preview; live: Live | null }) {
   const utils = trpc.useUtils();
   const [taking, setTaking] = useState(!live?.testResults.length);
   const save = trpc.courses.saveTestResult.useMutation({
-    onSuccess: () => { utils.courses.lesson.invalidate({ id: m.id }); utils.courses.journal.invalidate(); utils.coachMemory.invalidate(); setTaking(false); toast.success("Votre résultat est dans votre journal"); },
+    onSuccess: () => { utils.courses.lesson.invalidate({ id: m.id }); utils.courses.answers.invalidate(); utils.coachMemory.invalidate(); setTaking(false); toast.success("Votre résultat est enregistré"); },
     onError: (e) => toast.error(e.message),
   });
   const share = trpc.courses.shareTest.useMutation({ onSuccess: (_r, v) => { utils.courses.lesson.invalidate({ id: m.id }); toast.success(v.shared ? "Résultat partagé avec Laura" : "Partage repris : ce résultat redevient privé"); }, onError: (e) => toast.error(e.message) });
@@ -181,7 +181,7 @@ function TestRubric({ m, live }: { m: Live | Preview; live: Live | null }) {
 function Challenge({ m }: { m: Live }) {
   const utils = trpc.useUtils();
   const save = trpc.courses.saveChallenge.useMutation({
-    onSuccess: (_r, v) => { utils.courses.lesson.invalidate({ id: m.id }); utils.courses.journal.invalidate(); utils.coachMemory.invalidate(); if (v.done) toast.success("Bravo, c’est noté dans votre journal"); },
+    onSuccess: (_r, v) => { utils.courses.lesson.invalidate({ id: m.id }); utils.courses.answers.invalidate(); utils.coachMemory.invalidate(); if (v.done) toast.success("Bravo, c’est noté"); },
     onError: (e) => toast.error(e.message),
   });
   return <ChallengeForm doneAt={m.challengeDoneAt} savedNote={m.challengeNote} pending={save.isPending} onSave={(done, note) => save.mutate({ lessonId: m.id, done, note })} />;

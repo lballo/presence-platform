@@ -227,7 +227,7 @@ function Prolonger({ x }: { x: X }) {
                 : x.preview ? <span className="p-btn-primary opacity-60">Relever le défi</span> : <Link to={lessonHref(l.id)} className="p-btn-primary no-underline">Relever le défi</Link>}
             </div>
           ))}
-          <p className="m-0 text-[13px] p-muted">Vos réponses vont dans votre journal privé. Avec votre accord, le coach IA s’en souvient pour la suite de votre parcours.</p>
+          <p className="m-0 text-[13px] p-muted">Vos réponses restent privées et se retrouvent dans Mes réponses. Avec votre accord, le coach IA s’en souvient pour la suite de votre parcours.</p>
         </section>
       )}
       {x.others.length > 0 && (

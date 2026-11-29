@@ -5,6 +5,7 @@ import Layout from "@/components/Layout";
 import Parcours from "@/pages/Parcours";
 import ParcoursLayout from "@/pages/parcours/ParcoursLayout";
 import Ressources from "@/pages/parcours/Ressources";
+import MesReponses from "@/pages/parcours/MesReponses";
 import TestPage from "@/pages/parcours/TestPage";
 import BrickPage from "@/pages/parcours/BrickPage";
 import LessonPage from "@/pages/parcours/LessonPage";
@@ -132,6 +133,7 @@ export default function App() {
         <Route path="/parcours" element={<ParcoursLayout />}>
           <Route index element={<TableauDeBord />} />
           <Route path="formations" element={<Parcours />} />
+          <Route path="reponses" element={<MesReponses />} />
           <Route path="tests" element={<Ressources />} />
           <Route path="coach-ia" element={<CoachIAPage />} />
           <Route path="entrainement" element={<Entrainement />} />
@@ -146,8 +148,8 @@ export default function App() {
         <Route path="/parcours/presence-ia/analyse/*" element={<Moved from="/parcours/presence-ia/analyse" to="/parcours/analyse-video" />} />
         <Route path="/parcours/ressources" element={<Moved from="/parcours/ressources" to="/parcours/tests" />} />
         <Route path="/parcours/ressources/test/*" element={<Moved from="/parcours/ressources/test" to="/parcours/tests" />} />
-        {/* Mon journal personnel retiré pour le moment : JournalPage.tsx reste prêt à revenir */}
-        <Route path="/parcours/journal" element={<Navigate to="/parcours" replace />} />
+        {/* L'ancien journal personnel est devenu « Mes réponses » */}
+        <Route path="/parcours/journal" element={<Navigate to="/parcours/reponses" replace />} />
         <Route path="/parcours/coach" element={<Navigate to="/parametres/confidentialite/memoire" replace />} />
         <Route path="/parcours/memoire" element={<Navigate to="/parametres/confidentialite/memoire" replace />} />
         {/* Mon parcours : la page d'une brique, et une expérience sur une page à part */}

@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "vite build && node scripts/compress-assets.mjs && esbuild server/boot.ts --platform=node --bundle --format=esm --outdir=dist --banner:js=\"import { createRequire } from 'module';const require = createRequire(import.meta.url);\"",
+    "build": "vite build && node scripts/compress-assets.mjs && esbuild server/boot.ts --platform=node --bundle --format=esm --outdir=dist --external:pdfkit --banner:js=\"import { createRequire } from 'module';const require = createRequire(import.meta.url);\"",
     "preview": "vite preview",
     "start": "NODE_ENV=production node dist/boot.js",
     "check": "tsc -b",
@@ -18,7 +18,7 @@
     "invite": "tsx scripts/invite.ts",
     "notion:check": "tsx scripts/notion-check.ts",
     "test": "vitest run",
-    "build:vercel": "vite build && esbuild server/boot.ts --platform=node --bundle --format=esm --outfile=api/_server.mjs --banner:js=\"import { createRequire } from 'module';const require = createRequire(import.meta.url);\""
+    "build:vercel": "vite build && esbuild server/boot.ts --platform=node --bundle --format=esm --outfile=api/_server.mjs --external:pdfkit --banner:js=\"import { createRequire } from 'module';const require = createRequire(import.meta.url);\""
   },
   "dependencies": {
     "@fontsource/abhaya-libre": "^5.3.0",
@@ -55,6 +55,7 @@
     "framer-motion": "^12.40.0",
     "hono": "^4.8.3",
     "lucide-react": "^0.562.0",
+    "pdfkit": "^0.17.2",
     "pg": "^8.21.0",
     "react": "^19.2.0",
     "react-dom": "^19.2.0",
@@ -70,6 +71,7 @@
     "@eslint/js": "^9.39.1",
     "@hono/vite-dev-server": "^0.19.0",
     "@types/node": "^24.10.1",
+    "@types/pdfkit": "^0.17.7",
     "@types/pg": "^8.20.0",
     "@types/react": "^19.2.5",
     "@types/react-dom": "^19.2.3",

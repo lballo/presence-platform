@@ -51,7 +51,7 @@ function ExportData() {
     <section className="p-card p-5 sm:p-6 flex flex-wrap items-center gap-4" aria-label="Télécharger mes données">
       <div className="flex-[1_1_280px] flex flex-col gap-1">
         <span className="font-medium">Télécharger mes données</span>
-        <span className="text-[13.5px] p-muted leading-relaxed">Un fichier avec votre profil, votre journal, vos tests, la mémoire du coach, vos messages, vos publications, vos inscriptions et votre miel.</span>
+        <span className="text-[13.5px] p-muted leading-relaxed">Un fichier avec votre profil, vos réponses, vos tests, la mémoire du coach, vos messages, vos publications, vos inscriptions et votre miel.</span>
       </div>
       <button type="button" className="p-btn-outline p-btn-sm" disabled={exp.isPending} onClick={() => exp.mutate()}><Download size={15} /> {exp.isPending ? "Préparation…" : "Télécharger"}</button>
     </section>
@@ -75,7 +75,7 @@ function DeleteAccount() {
       <div className="flex flex-wrap items-center gap-4">
         <div className="flex-[1_1_280px] flex flex-col gap-1">
           <span className="font-medium" style={{ color: "var(--p-accent-text)" }}>Supprimer mon compte</span>
-          <span className="text-[13.5px] p-muted leading-relaxed">Votre profil, votre journal, vos tests, la mémoire du coach et vos conversations avec le coach sont effacés tout de suite, et votre abonnement s’arrête. Vos publications restent, signées « Membre supprimé ». Cela ne s’annule pas.</span>
+          <span className="text-[13.5px] p-muted leading-relaxed">Votre profil, vos réponses, vos tests, la mémoire du coach et vos conversations avec le coach sont effacés tout de suite, et votre abonnement s’arrête. Vos publications restent, signées « Membre supprimé ». Cela ne s’annule pas.</span>
         </div>
         {!open && <button type="button" className="p-btn-outline p-btn-sm" style={{ color: "var(--p-accent-text)" }} onClick={() => setOpen(true)}><Trash2 size={15} /> Supprimer…</button>}
       </div>
