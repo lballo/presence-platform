@@ -229,7 +229,7 @@ function InsertMenu({ query, index, onPick }: { query: string; index: number; on
   const list = matches(query);
   if (!list.length) return null;
   return (
-    <div role="menu" aria-label="Insérer un bloc" className="cr-menu" onMouseDown={(e) => e.preventDefault()}>
+    <div role="menu" aria-label="Insérer un bloc" data-insert-menu className="cr-menu" onMouseDown={(e) => e.preventDefault()}>
       {MENU.map((g) => {
         const items = g.items.filter((i) => list.includes(i));
         if (!items.length) return null;
@@ -432,7 +432,7 @@ const Row = memo(function Row({ b, index, total, number, marker, variant, placeh
   return (
     <div className={`cr-block relative rounded-[10px] ${isText(b) ? "px-2 py-1" : "px-2 py-2"}`} style={{ opacity: held ? 0.4 : 1, ...(focused ? { background: "var(--p-hover-soft)" } : {}) }}>
       <div className="cr-gutter">
-        <button type="button" aria-label="Insérer un bloc en dessous" className="cr-gut-btn" onClick={() => act.current.open(k)}><Plus size={16} /></button>
+        <button type="button" data-insert-plus aria-label="Transformer cette ligne ou ajouter un bloc" title="Transformer cette ligne ou ajouter un bloc" className="cr-gut-btn" onClick={() => act.current.open(k)}><Plus size={16} /></button>
         <span role="img" aria-label="Glisser pour déplacer" title="Glisser pour déplacer" className="cr-gut-btn cursor-grab" onPointerDown={act.current.press(k, titleOf)}><GripVertical size={15} /></span>
       </div>
       <div className="cr-float" onMouseDown={(e) => e.preventDefault()}>
@@ -507,6 +507,19 @@ export function BlockEditor({ blocks, onChange, label, marker, addLabel, addKind
       flushSync(() => apply((list) => list.map((b) => (keyOf(b) === key ? made : b))));
       (wrap.current?.querySelector(`[data-block-key="${keyOf(made)}"] input`) as HTMLInputElement | null)?.focus();
       return;
+    }
+    // « + » sur une ligne : un style de texte (Titre, Puce, Repli…) transforme cette ligne, comme « / », son texte reste.
+    // Le même style qu'elle a déjà, ou une ligne qui n'est pas du texte : un nouveau bloc en dessous.
+    // Un média (image, vidéo…) prend la place d'une ligne vide, sinon il s'ajoute en dessous.
+    const current = key ? live.current.find((b) => keyOf(b) === key) : undefined;
+    if (key && current && isText(current)) {
+      if ("kind" in insert && insert.kind !== current.type) return setKind(key, insert.kind);
+      if (!("kind" in insert) && !plainOf(current.html).trim()) {
+        const made = makeFrom(insert);
+        flushSync(() => apply((list) => list.map((b) => (keyOf(b) === key ? made : b))));
+        (wrap.current?.querySelector(`[data-block-key="${keyOf(made)}"] input`) as HTMLInputElement | null)?.focus();
+        return;
+      }
     }
     insertAfter(key, [makeFrom(insert)]);
   };
@@ -673,7 +686,14 @@ export function BlockEditor({ blocks, onChange, label, marker, addLabel, addKind
   // Le menu se referme quand on clique ailleurs
   useEffect(() => {
     if (!menu) return;
-    const onDown = (e: MouseEvent) => { if (wrap.current && !wrap.current.contains(e.target as globalThis.Node)) setMenu(null); };
+    // Un clic n'importe où ailleurs que dans le menu le referme, y compris dans le texte de la même rubrique.
+    // Le « + » d'une ligne garde la main : il ouvre ou referme lui-même le menu.
+    const onDown = (e: MouseEvent) => {
+      const t = e.target as Element;
+      const mine = !!wrap.current?.contains(t);
+      if (mine && (t.closest?.("[data-insert-menu]") || t.closest?.("[data-insert-plus]"))) return;
+      setMenu(null);
+    };
     document.addEventListener("mousedown", onDown);
     return () => document.removeEventListener("mousedown", onDown);
   }, [menu]);
