@@ -80,7 +80,7 @@ export const resourcesRouter = createRouter({
       // Les expériences liées à ce test, dans les briques de mon parcours
       lessons: paths.flatMap((p) => [...p.bricks, ...p.kept].flatMap((b) => [...b.parts.presentation, ...b.parts.experience, ...b.parts.prolonger].filter((l) => linked.has(l.id)).map((l) => ({
         id: l.id, title: l.title, courseTitle: b.name, open: b.open, opensAt: b.opensOn,
-        href: b.open ? `/parcours/briques/${b.moduleId}/${l.id}` : "/parcours/formations",
+        href: b.open ? `/parcours/experiences/${b.moduleId}/${l.id}` : "/parcours/formations",
       })))),
     };
   }),

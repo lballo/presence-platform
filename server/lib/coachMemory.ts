@@ -105,8 +105,8 @@ export async function coachContext(member: Pick<Member, "id" | "accessType" | "r
   });
   const paths = (await memberPaths(member)).filter((p) => p.started).map((p) => {
     const lived = p.bricks.filter((b) => b.state === "vecue").map((b) => b.name);
-    const current = p.current ? ` Brique en cours : « ${p.current.name} ».` : "";
-    return `- « ${p.title} » (${p.kind === "coaching" ? "son accompagnement" : "parcours du réseau"}). Briques vécues : ${lived.join(" ; ") || "aucune pour l’instant"}.${current}`;
+    const current = p.current ? ` Expérience en cours : « ${p.current.name} ».` : "";
+    return `- « ${p.title} » (${p.kind === "coaching" ? "son accompagnement" : "parcours du réseau"}). Expériences vécues : ${lived.join(" ; ") || "aucune pour l’instant"}.${current}`;
   });
   if (!lines.length && !paths.length) return { active: true, text: "" };
   return { active: true, text: [paths.length ? `Son parcours :\n${paths.join("\n")}` : "", lines.length ? `Ce que tu as retenu, du plus ancien au plus récent :\n${lines.join("\n")}` : ""].filter(Boolean).join("\n\n") };

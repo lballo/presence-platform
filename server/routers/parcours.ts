@@ -51,7 +51,7 @@ export const parcoursRouter = createRouter({
         .orderBy(desc(lessonProgress.challengeDoneAt)),
     ]);
     const { values, total } = constellationSummary(constellation.items[EXERCISES.constellation.storageKey]);
-    const challenges = lessons.map((l) => ({ title: l.title, where: l.moduleName || l.moduleTitle, doneAt: l.doneAt!, href: `/parcours/briques/${l.moduleId}/${l.lessonId}` }));
+    const challenges = lessons.map((l) => ({ title: l.title, where: l.moduleName || l.moduleTitle, doneAt: l.doneAt!, href: `/parcours/experiences/${l.moduleId}/${l.lessonId}` }));
     return {
       values: values.slice(0, 3),
       needs: values.filter((v) => v.need).slice(0, 6).map((v) => ({ value: v.name, need: v.need })),

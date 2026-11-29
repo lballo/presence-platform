@@ -8,14 +8,14 @@ import { sessionDay } from "@/lib/experiences";
 export function CurrentBrick() {
   const w = trpc.courses.current.useQuery().data;
   if (!w) return null;
-  const href = w.kind === "brique" ? `/parcours/briques/${w.moduleId}` : "/parcours/formations";
-  const eyebrow = w.kind === "brique" ? (w.fresh ? "Votre nouvelle brique" : "Votre brique en cours") : w.kind === "next" ? "Votre prochaine brique" : "Votre parcours vous attend";
+  const href = w.kind === "brique" ? `/parcours/experiences/${w.moduleId}${w.fresh ? "" : "/experience"}` : "/parcours/formations";
+  const eyebrow = w.kind === "brique" ? (w.fresh ? "Votre nouvelle expérience" : "Votre expérience en cours") : w.kind === "next" ? "Votre prochaine expérience" : "Votre parcours vous attend";
   const title = w.kind === "start" ? w.pathTitle : w.name;
   const sub = w.kind === "brique"
-    ? (w.nextLesson ? `Prochaine expérience : ${w.nextLesson.title}` : w.intention || w.pathTitle)
+    ? (w.intention || w.pathTitle)
     : w.kind === "next"
       ? (w.afterSession ? `Elle s’ouvre après votre séance ${w.afterSession}${w.on ? `, le ${sessionDay(w.on)}` : ""}.` : `Elle s’ouvre ${w.on ? `le ${sessionDay(w.on)}` : "bientôt"}. Bravo pour celle-ci.`)
-      : (w.tagline || "Votre première brique s’ouvre le jour où vous commencez.");
+      : (w.tagline || "Votre première expérience s’ouvre le jour où vous commencez.");
   return (
     <section className="p-pop flex items-end gap-3 sm:gap-4 mb-6" aria-label={eyebrow}>
       <span className="flex-none p-mascot-bob"><CoachMascot size={64} /></span>
@@ -25,7 +25,7 @@ export function CurrentBrick() {
           <span className="serif text-[clamp(23px,2.8vw,28px)] leading-tight">{title}</span>
           <span className="text-[14px] p-muted leading-snug">{sub}</span>
         </div>
-        <Link to={href} className="p-btn-primary p-btn-sm no-underline flex-none">{w.kind === "brique" ? "Ouvrir ma brique" : w.kind === "next" ? "Voir mon parcours" : "Commencer"} <ArrowRight size={15} /></Link>
+        <Link to={href} className="p-btn-primary p-btn-sm no-underline flex-none">{w.kind === "brique" ? (w.fresh ? "Commencer" : "Continuer") : w.kind === "next" ? "Voir mon parcours" : "Commencer"} <ArrowRight size={15} /></Link>
       </div>
     </section>
   );

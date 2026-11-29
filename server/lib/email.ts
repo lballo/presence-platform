@@ -16,7 +16,7 @@ export const EMAIL_CATEGORIES = {
   ruches: { label: "Annonces de ruche", description: "Les annonces des ruches dont vous faites partie.", byDefault: true, soon: true },
   resume: { label: "Résumé hebdomadaire", description: "Une fois par semaine, ce qui s’est passé dans le réseau.", byDefault: true, soon: true },
   coaching: { label: "Mon coaching", description: "Pour les clients du coaching individuel : l’invitation à réserver la séance de mi-parcours.", byDefault: true, soon: false },
-  formations: { label: "Relances de parcours", description: "Une nouvelle brique ouverte, ou un rappel quand votre parcours est en pause.", byDefault: true, soon: false },
+  formations: { label: "Relances de parcours", description: "Une nouvelle expérience ouverte, ou un rappel quand votre parcours est en pause.", byDefault: true, soon: false },
   marketing: { label: "Actualités et offres", description: "Les nouveautés et les propositions de Laura.", byDefault: false, soon: false },
 } as const;
 

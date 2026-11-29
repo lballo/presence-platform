@@ -36,7 +36,7 @@ export async function readableLesson(member: Pick<Member, "id" | "accessType" | 
   if (!found) throw refused();
   if (!found.brick.open) {
     const when = found.brick.opensOn ? `le ${parisDay(new Date(found.brick.opensOn))}` : found.brick.opensAfterSession ? `après votre séance ${found.brick.opensAfterSession}` : "bientôt";
-    throw new TRPCError({ code: "FORBIDDEN", message: `Cette brique s’ouvrira ${when}.` });
+    throw new TRPCError({ code: "FORBIDDEN", message: `Cette expérience s’ouvrira ${when}.` });
   }
   const [course] = await db.select().from(courses).where(eq(courses.id, found.path.courseId)).limit(1);
   // Les expériences de la brique, dans l'ordre de lecture : pour passer à la suivante

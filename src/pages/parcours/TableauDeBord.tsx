@@ -68,10 +68,10 @@ export default function TableauDeBord() {
                 return (
                   <li key={p.key} className="flex flex-col gap-1.5">
                     <Link to="/parcours/formations" className="font-medium no-underline leading-snug" style={{ color: "var(--p-ink)" }}>{p.title}</Link>
-                    <span className="flex items-center justify-between text-[13px] p-muted"><span>{p.started ? `${p.done} brique${p.done > 1 ? "s" : ""} vécue${p.done > 1 ? "s" : ""} sur ${p.total}` : "Pas encore commencé"}</span><span>{pct} %</span></span>
+                    <span className="flex items-center justify-between text-[13px] p-muted"><span>{p.started ? `${p.done} expérience${p.done > 1 ? "s" : ""} vécue${p.done > 1 ? "s" : ""} sur ${p.total}` : "Pas encore commencé"}</span><span>{pct} %</span></span>
                     <span className="h-1.5 rounded-full overflow-hidden" style={{ background: "var(--p-track)" }} role="img" aria-label={`Progression : ${pct} %`}><span className="block h-full rounded-full" style={{ width: `${pct}%`, background: "var(--p-accent)" }} /></span>
-                    {p.current ? <span className="text-[13.5px]"><span className="p-muted">Brique en cours : </span>{p.current.name}</span>
-                      : p.nextOpening ? <span className="text-[13.5px]"><span className="p-muted">{p.nextOpening.on ? `S’ouvre ${parisLongDate(new Date(p.nextOpening.on)).toLowerCase()} : ` : "Prochaine brique : "}</span>{p.nextOpening.name}</span>
+                    {p.current ? <span className="text-[13.5px]"><span className="p-muted">Expérience en cours : </span>{p.current.name}</span>
+                      : p.nextOpening ? <span className="text-[13.5px]"><span className="p-muted">{p.nextOpening.on ? `S’ouvre ${parisLongDate(new Date(p.nextOpening.on)).toLowerCase()} : ` : "Prochaine expérience : "}</span>{p.nextOpening.name}</span>
                       : p.total && p.done === p.total ? <span className="flex items-center gap-1.5 text-[13.5px]"><Check size={14} style={{ color: "var(--p-accent-text)" }} /> Parcours vécu en entier</span> : null}
                   </li>
                 );
@@ -92,7 +92,7 @@ export default function TableauDeBord() {
                 </li>
               ))}
             </ul>
-          ) : <p className="m-0 text-[14.5px] p-muted leading-relaxed">Les défis se trouvent dans les expériences de vos briques. Quand vous en relevez un, appuyez sur « J’ai relevé ce défi » : il apparaîtra ici.</p>}
+          ) : <p className="m-0 text-[14.5px] p-muted leading-relaxed">Les défis se trouvent dans les expériences de votre parcours. Quand vous en relevez un, appuyez sur « J’ai relevé ce défi » : il apparaîtra ici.</p>}
         </Panel>
 
         <Panel icon={<Layers size={17} />} title="Mes résultats de tests" wide action={<Link to="/parcours/tests" className="p-btn-ghost text-[13.5px] no-underline">Mes tests <ArrowRight size={14} /></Link>}>

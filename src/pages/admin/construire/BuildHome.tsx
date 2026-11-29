@@ -59,7 +59,7 @@ export default function BuildHome() {
                 <p className="m-0 mt-1 text-[11px] p-muted">{c.moduleCount} module{c.moduleCount > 1 ? "s" : ""} · {c.lessonCount} expérience{c.lessonCount > 1 ? "s" : ""}{c.totalMin ? ` · ${c.totalMin} min` : ""} · {c.publishedCount} publiée{c.publishedCount > 1 ? "s" : ""} · {c.participants} participant{c.participants > 1 ? "s" : ""}{c.issueCount ? ` · ${c.issueCount} point${c.issueCount > 1 ? "s" : ""} à regarder` : ""}</p>
                 <div className="mt-auto pt-3 flex items-center gap-1 border-t" style={{ borderColor: "var(--p-surface-2)" }}>
                   <Link to={`/admin/createur/${c.id}`} className="flex-1 flex items-center gap-1.5 text-[13px] font-medium no-underline" style={{ color: "var(--p-accent)" }}>Ouvrir l’éditeur <ArrowRight size={14} /></Link>
-                  {c.firstModuleId && <Link to={`/parcours/briques/${c.firstModuleId}`} aria-label={`Aperçu de la première brique de ${c.title}`} title="Aperçu de la première brique" className="cr-icon w-8 h-8"><Eye size={16} /></Link>}
+                  {c.firstModuleId && <Link to={`/parcours/experiences/${c.firstModuleId}`} aria-label={`Aperçu de la première brique de ${c.title}`} title="Aperçu de la première brique" className="cr-icon w-8 h-8"><Eye size={16} /></Link>}
                 </div>
               </div>
             </article>

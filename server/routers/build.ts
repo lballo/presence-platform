@@ -228,7 +228,7 @@ async function setFullAccess(actor: Parameters<typeof logAdmin>[0], courseId: nu
   if (!m || m.deletedAt) throw new TRPCError({ code: "NOT_FOUND", message: "Membre introuvable." });
   if (on) {
     await db.insert(courseEnrollments).values({ courseId, memberId, fullAccessAt: new Date(), fullAccessBy: actor.id }).onConflictDoUpdate({ target: [courseEnrollments.courseId, courseEnrollments.memberId], set: { fullAccessAt: new Date(), fullAccessBy: actor.id } });
-    await notify([memberId], { title: `Toutes les briques de « ${course.title} » sont ouvertes pour vous`, href: "/parcours/formations" }, "formations");
+    await notify([memberId], { title: `Toutes les expériences de « ${course.title} » sont ouvertes pour vous`, href: "/parcours/formations" }, "formations");
   } else {
     await db.update(courseEnrollments).set({ fullAccessAt: null, fullAccessBy: null }).where(and(eq(courseEnrollments.courseId, courseId), eq(courseEnrollments.memberId, memberId)));
   }
@@ -752,7 +752,7 @@ export const buildRouter = createRouter({
     const [model] = await getDb().select().from(workflows).where(eq(workflows.key, input.key)).limit(1);
     if (!model) throw new TRPCError({ code: "NOT_FOUND", message: "Modèle introuvable." });
     if (!emailReady()) throw new TRPCError({ code: "PRECONDITION_FAILED", message: SKIP_LABEL.sans_cle });
-    const values = { prenom: ctx.member.firstName, brique: "Exemple de brique", section: "Exemple de brique", experience: "Exemple d’expérience", lecon: "Exemple d’expérience", formation: "Exemple de parcours" };
+    const values = { prenom: ctx.member.firstName, brique: "Exemple d’expérience", section: "Exemple d’expérience", experience: "Exemple d’expérience", lecon: "Exemple d’expérience", formation: "Exemple de parcours" };
     const r = await sendMemberEmail(ctx.member, { category: "formations", kind: "essai", template: model.key, subject: `[Essai] ${fillTemplate(model.emailSubject, values)}`, body: fillTemplate(model.emailBody, values), cta: { label: "Voir mes parcours", href: `${env.appUrl}/parcours/formations` } });
     if (r.status !== "envoye") throw new TRPCError({ code: "BAD_GATEWAY", message: SKIP_LABEL[r.reason] ?? "L’envoi a échoué." });
     return { to: ctx.member.email };

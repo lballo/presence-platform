@@ -54,7 +54,7 @@ export default function JournalPage() {
             <input type="search" className="p-field pl-10 w-full" placeholder="Rechercher un mot, une question, une expérience…" value={search} onChange={(e) => setSearch(e.target.value)} />
           </label>
           <div className="flex flex-wrap gap-1.5" role="group" aria-label="Filtrer mon journal">
-            {bricks.length > 1 && <button type="button" aria-pressed={!brick} className={`p-chip ${!brick ? "p-chip-on" : ""}`} onClick={() => setBrick("")}>Toutes les briques</button>}
+            {bricks.length > 1 && <button type="button" aria-pressed={!brick} className={`p-chip ${!brick ? "p-chip-on" : ""}`} onClick={() => setBrick("")}>Toutes les expériences</button>}
             {bricks.length > 1 && bricks.map((c) => <button key={c} type="button" aria-pressed={brick === c} className={`p-chip ${brick === c ? "p-chip-on" : ""}`} onClick={() => setBrick(c)}>{c}</button>)}
             <button type="button" aria-pressed={coachingOnly} className={`p-chip ${coachingOnly ? "p-chip-on" : ""}`} onClick={() => setCoachingOnly((v) => !v)}>À travailler en coaching ({marked})</button>
           </div>

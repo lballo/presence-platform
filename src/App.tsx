@@ -151,8 +151,11 @@ export default function App() {
         <Route path="/parcours/coach" element={<Navigate to="/parametres/confidentialite/memoire" replace />} />
         <Route path="/parcours/memoire" element={<Navigate to="/parametres/confidentialite/memoire" replace />} />
         {/* Mon parcours : la page d'une brique, et une expérience sur une page à part */}
-        <Route path="/parcours/briques/:moduleId" element={<BrickPage />} />
-        <Route path="/parcours/briques/:moduleId/:lessonId" element={<LessonPage />} />
+        <Route path="/parcours/experiences/:moduleId" element={<BrickPage step="presentation" />} />
+        <Route path="/parcours/experiences/:moduleId/experience" element={<BrickPage step="experience" />} />
+        <Route path="/parcours/experiences/:moduleId/prolonger" element={<BrickPage step="prolonger" />} />
+        <Route path="/parcours/experiences/:moduleId/:lessonId" element={<LessonPage />} />
+        <Route path="/parcours/briques/*" element={<Moved from="/parcours/briques" to="/parcours/experiences" />} />
         <Route path="/presence-ia/*" element={<Moved from="/presence-ia" to="/parcours/presence-ia" />} />
         {/* Le réseau : fermé à un accès « individuel » (espace personnel seul) */}
         <Route element={<NetworkOnly />}>

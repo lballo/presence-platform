@@ -47,7 +47,7 @@ export async function sendMemberEmail(member: Member, m: { category: EmailCatego
 export type ReminderPlan = { template: "nouvelle_section" | "formation_pause"; moduleId: number | null; brick: string; lessonId: number | null; lessonTitle: string };
 
 /** La page d'une brique. */
-export const brickPath = (moduleId: number) => `/parcours/briques/${moduleId}`;
+export const brickPath = (moduleId: number) => `/parcours/experiences/${moduleId}`;
 
 /**
  * Quelle relance a du sens pour ce membre : la brique qui vient de s'ouvrir s'il n'y est pas encore allé,
@@ -76,7 +76,7 @@ export async function sendCourseReminder(member: Member, course: Pick<Course, "i
   return sendMemberEmail(member, {
     category: "formations", kind: o.kind, template: plan.template, courseId: course.id, moduleId: plan.moduleId, lessonId: plan.lessonId, sentBy: o.sentBy,
     subject: fillTemplate(model.emailSubject, values), body: fillTemplate(model.emailBody, values),
-    cta: { label: plan.template === "nouvelle_section" ? "Ouvrir ma brique" : "Reprendre mon parcours", href: `${env.appUrl}${path}` },
+    cta: { label: plan.template === "nouvelle_section" ? "Ouvrir mon expérience" : "Reprendre mon parcours", href: `${env.appUrl}${path}` },
     activity: `${model.name} · ${course.title}`,
   });
 }

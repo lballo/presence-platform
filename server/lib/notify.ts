@@ -8,7 +8,7 @@ import { emailPreferences, notifications } from "../../db/schema";
  */
 export const BELL_CATEGORIES = {
   evenements: { label: "Événements", description: "Un événement annulé, une place libérée.", soon: false },
-  formations: { label: "Formations", description: "Une brique qui s’ouvre dans votre parcours.", soon: false },
+  formations: { label: "Formations", description: "Une expérience qui s’ouvre dans votre parcours.", soon: false },
   ruches: { label: "Annonces de ruche", description: "Les annonces des ruches dont vous faites partie.", soon: true },
 } as const;
 export type BellCategory = keyof typeof BELL_CATEGORIES;

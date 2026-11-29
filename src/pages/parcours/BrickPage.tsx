@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import { Link, useParams } from "react-router";
+import { Link, Navigate, useLocation, useNavigate, useParams } from "react-router";
 import { ArrowLeft, ArrowRight, Check, Clock, Eye, Lock } from "lucide-react";
 import { toast } from "sonner";
 import { trpc, type RouterOutputs } from "@/providers/trpc";
@@ -21,14 +21,21 @@ const inWords = (n: number) => NUMBERS[n] ?? String(n);
 const frame = { border: "1px solid var(--p-line)", borderRadius: 20, background: "var(--p-surface)" };
 const h2 = "serif m-0 text-[clamp(28px,3.4vw,34px)] font-medium leading-tight";
 
+type Step = "presentation" | "experience" | "prolonger";
+const STEP_LABEL: Record<Step, string> = { presentation: "Présentation", experience: "L’expérience", prolonger: "Pour prolonger" };
+/** L'adresse d'une étape (côté membre, on parle toujours d'expérience, jamais de brique). */
+const stepUrl = (moduleId: number, step: Step) => `/parcours/experiences/${moduleId}${step === "presentation" ? "" : `/${step}`}`;
+
 /**
- * Une brique (un module) : Présentation en haut, l'expérience principale au centre et en grand (exercice intégré,
- * test, entraînement…), puis « Pour prolonger » : les autres expériences en cartes, puis le défi dans le réseau.
- * Une expérience sans partie s'affiche en liste. Maquette de Laura « Une expérience · la constellation ».
+ * Une expérience du parcours (un module), en trois temps, une page chacun (demande de Laura) : la Présentation, puis
+ * L'expérience (la principale, en grand, avec « Marquer comme terminée »), puis les félicitations et le miel gagné,
+ * suivis de « Pour prolonger ». Une partie vide est sautée. Maquette « Une expérience · la constellation ».
  */
-export default function BrickPage() {
+export default function BrickPage({ step: wanted }: { step: Step }) {
   const moduleId = Number(useParams().moduleId);
   const utils = trpc.useUtils();
+  const navigate = useNavigate();
+  const { state } = useLocation() as { state: { honey?: number; justDone?: boolean } | null };
   const q = trpc.courses.brick.useQuery({ moduleId }, { retry: false });
   const opened = trpc.courses.openBrick.useMutation({ onSuccess: (r) => { if (r.ok) utils.courses.paths.invalidate(); } });
   const marked = useRef(0);
@@ -37,71 +44,168 @@ export default function BrickPage() {
     if (live && marked.current !== moduleId) { marked.current = moduleId; opened.mutate({ moduleId }); }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [live, moduleId]);
+  useEffect(() => { window.scrollTo(0, 0); }, [wanted, moduleId]);
 
   const back = <Link to="/parcours/formations" className="self-start inline-flex items-center gap-2 text-[14px] p-muted no-underline"><ArrowLeft size={15} /> {q.data?.context ? splitTitle(q.data.context.pathTitle).title : "Mes parcours"}</Link>;
   if (q.isLoading) return <p className="p-muted text-center py-10 m-0">Chargement…</p>;
-  if (!q.data) return <div className="max-w-[760px] mx-auto flex flex-col gap-4">{back}<p className="p-soft p-6 m-0 text-center">{q.error?.message ?? "Cette brique n’est pas accessible."}</p></div>;
+  if (!q.data) return <div className="max-w-[760px] mx-auto flex flex-col gap-4">{back}<p className="p-soft p-6 m-0 text-center">{q.error?.message ?? "Cette expérience n’est pas accessible."}</p></div>;
   const x = q.data;
   const c = x.context;
-  const exercises = x.prolonger.filter((l) => l.type !== "defi");
-  const challenges = x.prolonger.filter((l) => l.type === "defi");
-  const lessonHref = (id: number) => `/parcours/briques/${x.moduleId}/${id}`;
+  const hasPresentation = x.presentation.length > 0 || x.steps.length > 0 || !!x.takeaway;
+  const steps: Step[] = [...(hasPresentation ? ["presentation" as const] : []), ...(x.experience.length ? ["experience" as const] : []), "prolonger"];
+  if (!steps.includes(wanted)) return <Navigate to={stepUrl(moduleId, steps[0])} replace />;
+  const index = steps.indexOf(wanted);
+  const next = steps[index + 1];
 
   return (
-    <div className="max-w-[1180px] mx-auto flex flex-col gap-9">
+    <div className="max-w-[1180px] mx-auto flex flex-col gap-8">
       {back}
-      {x.preview && <p className="m-0 p-soft px-4 py-3 text-[13.5px] flex items-center gap-2"><Eye size={15} className="flex-none" /> Aperçu de l’administration : cette brique n’est pas ouverte dans votre parcours. Rien n’est enregistré.</p>}
+      {x.preview && <p className="m-0 p-soft px-4 py-3 text-[13.5px] flex items-center gap-2"><Eye size={15} className="flex-none" /> Aperçu de l’administration : cette expérience n’est pas ouverte dans votre parcours. Rien n’est enregistré.</p>}
 
       <header className="flex flex-col gap-3 max-w-[760px]">
-        <span className={eyebrow} style={{ color: axisColor(x.axis), letterSpacing: "0.22em" }}>{[x.axis, x.title !== x.name ? x.title : "", c?.position ? `Brique ${c.position} sur ${c.total}` : ""].filter(Boolean).join(" · ")}</span>
+        <span className={eyebrow} style={{ color: axisColor(x.axis), letterSpacing: "0.22em" }}>{[x.axis, x.title !== x.name ? x.title : "", c?.position ? `Expérience ${c.position} sur ${c.total}` : ""].filter(Boolean).join(" · ")}</span>
         <h1 className="serif m-0 text-[clamp(40px,5vw,58px)] font-medium leading-[1.05]">{x.name}</h1>
-        {x.intention && <p className="serif italic m-0 text-[clamp(20px,2.4vw,24px)] leading-snug p-muted">{x.intention}</p>}
+        {x.intention && wanted === "presentation" && <p className="serif italic m-0 text-[clamp(20px,2.4vw,24px)] leading-snug p-muted">{x.intention}</p>}
       </header>
 
-      <nav aria-label="Dans cette expérience" className="flex flex-wrap gap-2">
-        <a href="#presentation" className="p-chip min-h-[38px] no-underline font-medium" style={{ background: "var(--p-ink)", color: "var(--p-surface)", borderColor: "var(--p-ink)" }}>Présentation</a>
-        {x.experience.length > 0 && <a href="#experience" className="p-chip min-h-[38px] no-underline">L’expérience</a>}
-        {x.prolonger.length > 0 && <a href="#prolonger" className="p-chip min-h-[38px] no-underline">Pour prolonger{exercises.length ? ` · ${exercises.length} exercice${exercises.length > 1 ? "s" : ""}` : ""}</a>}
-      </nav>
-
-      <section id="presentation" aria-labelledby="t-presentation" className="flex flex-wrap gap-7 scroll-mt-20">
-        <div className="flex-[1_1_460px] min-w-0 flex flex-col gap-4">
-          <h2 id="t-presentation" className={h2}>Présentation de l’expérience</h2>
-          {x.presentation.map((p) => <div key={p.id} className="max-w-[640px] text-[15.5px] leading-[1.65]"><BlockList blocks={p.blocks} /></div>)}
-          {!x.presentation.length && !x.intention && <p className="m-0 text-[15px] p-muted max-w-[640px]">La présentation de cette brique arrive bientôt.</p>}
-        </div>
-        {(x.steps.length > 0 || x.minutes || x.takeaway || x.experience.length > 0) && (
-          <aside className="flex-[1_1_300px] self-start p-6 flex flex-col gap-[18px]" style={frame}>
-            {(x.steps.length > 0 || x.minutes) && (
-              <div className="flex flex-col gap-1">
-                <span className={eyebrow} style={{ color: "var(--p-gold)" }}>Ce que vous allez vivre</span>
-                {x.minutes ? <span className="text-[13.5px] p-muted">{x.minutes} minutes, à votre rythme</span> : null}
-              </div>
-            )}
-            {x.steps.length > 0 && <ol className="m-0 pl-5 flex flex-col gap-2.5 text-[14.5px] leading-normal">{x.steps.map((s, i) => <li key={i}>{s}</li>)}</ol>}
-            {x.takeaway && (
-              <div className="flex flex-col gap-1 pt-3.5 border-t" style={{ borderColor: "var(--p-line)" }}>
-                <span className={eyebrow} style={{ color: "var(--p-gold)" }}>Vous repartez avec</span>
-                <span className="text-[14.5px] leading-normal">{x.takeaway}</span>
-              </div>
-            )}
-            {x.experience.length > 0 && <a href="#experience" className="p-btn-primary no-underline justify-center h-12 rounded-[14px]">Commencer l’expérience</a>}
-          </aside>
-        )}
-      </section>
-
-      {x.experience.length > 0 && (
-        <section id="experience" aria-labelledby="t-experience" className="flex flex-col gap-4 scroll-mt-20">
-          <div className="flex flex-wrap items-baseline justify-between gap-3">
-            <h2 id="t-experience" className={h2}>L’expérience</h2>
-            <span className="text-[13px] p-muted">Vos réponses s’enregistrent au fil de l’eau et restent privées.</span>
-          </div>
-          {x.experience.map((l) => <Piece key={l.id} id={l.id} moduleId={x.moduleId} preview={x.preview} />)}
-        </section>
+      {steps.length > 1 && (
+        <nav aria-label="Les étapes de l’expérience">
+          <ol className="list-none m-0 p-0 flex flex-wrap items-center gap-2">
+            {steps.map((s, i) => {
+              const on = s === wanted;
+              const label = <><span className="w-5 h-5 rounded-full inline-flex items-center justify-center text-[11.5px] font-semibold" style={on ? { background: "var(--p-surface)", color: "var(--p-ink)" } : { background: "var(--p-surface-2)" }}>{i + 1}</span>{STEP_LABEL[s]}</>;
+              return (
+                <li key={s} className="flex items-center gap-2">
+                  {i > 0 && <span aria-hidden="true" className="w-5 h-px" style={{ background: "var(--p-line-2)" }} />}
+                  {on
+                    ? <span aria-current="step" className="inline-flex items-center gap-2 min-h-[38px] px-3.5 rounded-full text-[13.5px] font-medium" style={{ background: "var(--p-ink)", color: "var(--p-surface)" }}>{label}</span>
+                    : <Link to={stepUrl(moduleId, s)} className="inline-flex items-center gap-2 min-h-[38px] px-3.5 rounded-full text-[13.5px] no-underline border" style={{ borderColor: "var(--p-line-2)", color: "var(--p-ink)" }}>{label}</Link>}
+                </li>
+              );
+            })}
+          </ol>
+        </nav>
       )}
 
+      {wanted === "presentation" && (
+        <>
+          <section aria-labelledby="t-presentation" className="flex flex-wrap gap-7">
+            <div className="flex-[1_1_460px] min-w-0 flex flex-col gap-4">
+              <h2 id="t-presentation" className={h2}>Présentation de l’expérience</h2>
+              {x.presentation.map((p) => <div key={p.id} className="max-w-[640px] text-[15.5px] leading-[1.65]"><BlockList blocks={p.blocks} /></div>)}
+            </div>
+            {(x.steps.length > 0 || x.takeaway) && (
+              <aside className="flex-[1_1_300px] self-start p-6 flex flex-col gap-[18px]" style={frame}>
+                {x.steps.length > 0 && (
+                  <div className="flex flex-col gap-2.5">
+                    <span className="flex flex-col gap-1"><span className={eyebrow} style={{ color: "var(--p-gold)" }}>Ce que vous allez vivre</span>{x.minutes ? <span className="text-[13.5px] p-muted">{x.minutes} minutes, à votre rythme</span> : null}</span>
+                    <ol className="m-0 pl-5 flex flex-col gap-2.5 text-[14.5px] leading-normal">{x.steps.map((s, i) => <li key={i}>{s}</li>)}</ol>
+                  </div>
+                )}
+                {x.takeaway && (
+                  <div className={`flex flex-col gap-1 ${x.steps.length ? "pt-3.5 border-t" : ""}`} style={{ borderColor: "var(--p-line)" }}>
+                    <span className={eyebrow} style={{ color: "var(--p-gold)" }}>Vous repartez avec</span>
+                    <span className="text-[14.5px] leading-normal">{x.takeaway}</span>
+                  </div>
+                )}
+              </aside>
+            )}
+          </section>
+          {next && <Link to={stepUrl(moduleId, next)} className="p-btn-primary no-underline self-center h-12 px-6 rounded-[14px]">{next === "experience" ? "Continuer vers l’expérience" : "Continuer"} <ArrowRight size={16} /></Link>}
+        </>
+      )}
+
+      {wanted === "experience" && (
+        <>
+          <section aria-labelledby="t-experience" className="flex flex-col gap-4">
+            <div className="flex flex-wrap items-baseline justify-between gap-3">
+              <h2 id="t-experience" className={h2}>L’expérience</h2>
+              <span className="text-[13px] p-muted">Vos réponses s’enregistrent au fil de l’eau et restent privées.</span>
+            </div>
+            {x.experience.map((l) => <Piece key={l.id} id={l.id} preview={x.preview} />)}
+          </section>
+          <Finish x={x} onDone={(honey) => navigate(stepUrl(moduleId, "prolonger"), { state: { honey, justDone: true } })} />
+        </>
+      )}
+
+      {wanted === "prolonger" && (
+        <>
+          {c && (state?.justDone || c.done) && <Bravo x={x} honey={state?.justDone ? state.honey ?? 0 : null} />}
+          <Prolonger x={x} />
+          {c && <Footer x={x} />}
+        </>
+      )}
+    </div>
+  );
+}
+
+/** Sous l'expérience : « Marquer comme terminée », puis la page des félicitations. Déjà vécue : la suite, ou la décocher. */
+function Finish({ x, onDone }: { x: X; onDone: (honey: number) => void }) {
+  const utils = trpc.useUtils();
+  const c = x.context;
+  const finish = trpc.courses.finishBrick.useMutation({
+    onSuccess: (r, v) => {
+      utils.courses.brick.invalidate();
+      utils.courses.paths.invalidate();
+      utils.courses.current.invalidate();
+      utils.honey.invalidate();
+      if (v.done) onDone(r.honey);
+    },
+    onError: (e) => toast.error(e.message),
+  });
+  const toProlonger = <Link to={stepUrl(x.moduleId, "prolonger")} className="p-btn-primary no-underline h-12 px-6 rounded-[14px]">Continuer <ArrowRight size={16} /></Link>;
+  if (!c || x.preview) return <div className="flex justify-center pt-2">{toProlonger}</div>;
+  return (
+    <section className="flex flex-col items-center gap-3 pt-4 pb-2 text-center" aria-label="Terminer l’expérience">
+      {c.done ? (
+        <>
+          <span className="flex items-center gap-2 font-semibold"><Check size={18} style={{ color: "var(--p-accent-text)" }} /> Expérience vécue</span>
+          {toProlonger}
+          <button type="button" className="p-btn-ghost text-[13px]" disabled={finish.isPending} onClick={() => finish.mutate({ moduleId: x.moduleId, done: false })}>Marquer comme non terminée</button>
+        </>
+      ) : (
+        <>
+          <button type="button" className="p-btn-primary h-12 px-7 rounded-[14px] text-[15px]" disabled={finish.isPending} onClick={() => finish.mutate({ moduleId: x.moduleId, done: true })}><Check size={17} /> {finish.isPending ? "Un instant…" : "Marquer comme terminée"}</button>
+          <span className="text-[13px] p-muted">Prenez le temps qu’il vous faut : vous pourrez y revenir à tout moment.</span>
+        </>
+      )}
+    </section>
+  );
+}
+
+/** Les félicitations : tout de suite après « Marquer comme terminée », avec le miel gagné. Plus tard : « Expérience vécue ». */
+function Bravo({ x, honey }: { x: X; honey: number | null }) {
+  if (honey === null) {
+    return <p className="m-0 p-soft px-5 py-4 flex items-center gap-2.5 text-[15px]"><Check size={18} className="flex-none" style={{ color: "var(--p-accent-text)" }} /> Vous avez vécu cette expérience. Les exercices ci-dessous la prolongent dans votre semaine.</p>;
+  }
+  return (
+    <section aria-label="Félicitations" className="rounded-[26px] text-white px-[clamp(24px,4vw,48px)] py-[clamp(28px,4vw,44px)] flex flex-wrap items-center justify-between gap-6" style={{ background: "radial-gradient(70% 80% at 40% 40%, #2A2420 0%, #141211 70%)" }}>
+      <div className="flex-[1_1_420px] flex flex-col gap-2.5">
+        <span className="text-[12px] font-semibold uppercase tracking-[0.16em]" style={{ color: "#C4A574" }}>Bravo</span>
+        <h2 className="serif m-0 text-[clamp(30px,3.8vw,44px)] font-medium leading-[1.08]">Vous avez vécu « {x.name} »</h2>
+        <p className="m-0 text-[15.5px] leading-relaxed text-white/80 max-w-[560px]">Ce que vous venez de traverser vous appartient. Pour le faire vivre dans votre semaine, des exercices vous attendent juste en dessous.</p>
+      </div>
+      {honey > 0 && (
+        <div className="flex-none flex flex-col items-center gap-1 px-7 py-5 rounded-[20px]" style={{ background: "rgba(196,165,116,.16)", border: "1px solid rgba(196,165,116,.5)" }} role="status">
+          <span aria-hidden="true" className="text-[30px] leading-none">🍯</span>
+          <span className="serif text-[34px] leading-none">+{honey}</span>
+          <span className="text-[13px] text-white/80">points de miel</span>
+        </div>
+      )}
+    </section>
+  );
+}
+
+/** « Pour prolonger » : les exercices en cartes, puis le défi dans le réseau. Les expériences sans partie, en liste. */
+function Prolonger({ x }: { x: X }) {
+  const exercises = x.prolonger.filter((l) => l.type !== "defi");
+  const challenges = x.prolonger.filter((l) => l.type === "defi");
+  const lessonHref = (id: number) => `/parcours/experiences/${x.moduleId}/${id}`;
+  if (!x.prolonger.length && !x.others.length) return null;
+  return (
+    <>
       {x.prolonger.length > 0 && (
-        <section id="prolonger" aria-labelledby="t-prolonger" className="flex flex-col gap-4 scroll-mt-20">
+        <section aria-labelledby="t-prolonger" className="flex flex-col gap-4">
           <div className="flex flex-col gap-1.5">
             <h2 id="t-prolonger" className={h2}>Pour prolonger</h2>
             {exercises.length > 0 && <p className="m-0 text-[14.5px] p-muted">{exercises.length > 1 ? `${inWords(exercises.length)} exercices pour faire vivre cette expérience dans votre semaine. Faites-les dans l’ordre qui vous parle.` : "Un exercice pour faire vivre cette expérience dans votre semaine."}</p>}
@@ -126,10 +230,9 @@ export default function BrickPage() {
           <p className="m-0 text-[13px] p-muted">Vos réponses vont dans votre journal privé. Avec votre accord, le coach IA s’en souvient pour la suite de votre parcours.</p>
         </section>
       )}
-
       {x.others.length > 0 && (
-        <section aria-label="Les autres expériences" className="flex flex-col gap-2.5">
-          <h2 className={h2}>Les autres expériences</h2>
+        <section aria-label="Les autres exercices" className="flex flex-col gap-2.5">
+          <h2 className={h2}>Les autres exercices</h2>
           <ul className="list-none m-0 p-0 flex flex-col gap-1">
             {x.others.map((l) => {
               const body = (
@@ -146,9 +249,7 @@ export default function BrickPage() {
           </ul>
         </section>
       )}
-
-      {c && <Footer x={x} />}
-    </div>
+    </>
   );
 }
 
@@ -164,7 +265,7 @@ function embeddedExercise(m: { rubrics: Record<string, CourseBlock[] | undefined
  * L'expérience principale, au centre et en grand. Un exercice intégré (la constellation…) occupe le panneau sombre de la
  * maquette ; le reste de la page de l'expérience (texte, questions, défi), s'il y en a, suit dans une carte claire.
  */
-function Piece({ id, moduleId, preview }: { id: number; moduleId: number; preview: boolean }) {
+function Piece({ id, preview }: { id: number; preview: boolean }) {
   const utils = trpc.useUtils();
   const live = trpc.courses.lesson.useQuery({ id }, { enabled: !preview, retry: false });
   const draft = trpc.build.preview.useQuery({ id }, { enabled: preview, retry: false });
@@ -201,7 +302,6 @@ function Piece({ id, moduleId, preview }: { id: number; moduleId: number; previe
         <>
           <h3 className="serif m-0 text-[clamp(24px,2.8vw,30px)] font-medium leading-tight">{m.title}</h3>
           <LessonBody m={m} hideSummary />
-          {!preview && live.data && <Link to={`/parcours/briques/${moduleId}/${id}`} className="p-btn-ghost self-start no-underline text-[13.5px]">Ouvrir sur une page à part <ArrowRight size={14} /></Link>}
         </>
       ) : error ? <p className="m-0 p-muted">{error.message}</p> : <p className="m-0 p-muted">Chargement de l’expérience…</p>}
     </div>
@@ -231,36 +331,21 @@ function KeyValues() {
   );
 }
 
-/** La prochaine brique et « J'ai terminé cette brique ». */
+/** La prochaine expérience du chemin. */
 function Footer({ x }: { x: X }) {
-  const utils = trpc.useUtils();
   const c = x.context!;
-  const finish = trpc.courses.finishBrick.useMutation({
-    onSuccess: (r, v) => {
-      utils.courses.brick.invalidate();
-      utils.courses.paths.invalidate();
-      utils.courses.current.invalidate();
-      if (v.done) toast.success(r.nextOpen ? "Bravo, brique vécue. La suivante vous attend." : "Bravo, brique vécue");
-    },
-    onError: (e) => toast.error(e.message),
-  });
   const n = c.next;
   return (
-    <section className="flex flex-wrap items-center justify-between gap-4 px-[26px] py-[22px] rounded-[20px] border border-dashed" style={{ borderColor: "var(--p-line-2)" }}>
-      <div className="flex flex-col gap-1 min-w-0">
-        {n ? (
-          <>
-            <span className="text-[12px] font-semibold tracking-[0.1em] uppercase" style={{ color: "var(--p-accent-text)" }}>Prochaine brique</span>
-            <span className="serif text-[26px] leading-tight">{n.name}</span>
-            {n.open && n.moduleId
-              ? <Link to={`/parcours/briques/${n.moduleId}`} className="text-[13.5px] p-link">Elle est ouverte : la vivre maintenant</Link>
-              : <span className="text-[13.5px] p-muted flex items-center gap-1.5"><Lock size={13} /> {n.hasExperiences ? opensLine(c.mode, n.afterSession, n.on) : "En préparation"}</span>}
-          </>
-        ) : <span className="serif text-[24px] leading-tight">C’est la dernière brique de votre chemin.</span>}
-      </div>
-      {c.done
-        ? <span className="flex flex-wrap items-center gap-3"><span className="flex items-center gap-2 font-semibold"><Check size={18} style={{ color: "var(--p-accent-text)" }} /> Brique vécue</span><button type="button" className="p-btn-ghost text-[13px]" disabled={finish.isPending} onClick={() => finish.mutate({ moduleId: x.moduleId, done: false })}>Marquer comme non terminée</button></span>
-        : <button type="button" className="p-btn-outline" disabled={finish.isPending} onClick={() => finish.mutate({ moduleId: x.moduleId, done: true })}>J’ai terminé cette brique</button>}
+    <section className="flex flex-col gap-1 px-[26px] py-[22px] rounded-[20px] border border-dashed" style={{ borderColor: "var(--p-line-2)" }}>
+      {n ? (
+        <>
+          <span className="text-[12px] font-semibold tracking-[0.1em] uppercase" style={{ color: "var(--p-accent-text)" }}>Prochaine expérience</span>
+          <span className="serif text-[26px] leading-tight">{n.name}</span>
+          {n.open && n.moduleId
+            ? <Link to={`/parcours/experiences/${n.moduleId}`} className="text-[13.5px] p-link">Elle est ouverte : la vivre maintenant</Link>
+            : <span className="text-[13.5px] p-muted flex items-center gap-1.5"><Lock size={13} /> {n.hasExperiences ? opensLine(c.mode, n.afterSession, n.on) : "En préparation"}</span>}
+        </>
+      ) : <span className="serif text-[24px] leading-tight">C’est la dernière expérience de votre chemin.</span>}
     </section>
   );
 }

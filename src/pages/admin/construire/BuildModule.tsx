@@ -22,7 +22,7 @@ export default function BuildModule() {
   if (!q.data) return <CreatorShell crumbs={crumbs}><p className="p-muted text-center py-16 m-0">{q.isLoading ? "Chargement…" : (q.error?.message ?? "Module introuvable")}</p></CreatorShell>;
   const m = q.data;
   return (
-    <CreatorShell crumbs={[...crumbs, { label: m.name }]} actions={<Link to={`/parcours/briques/${m.id}`} className="cr-btn"><Eye size={16} /> Aperçu de la brique</Link>}>
+    <CreatorShell crumbs={[...crumbs, { label: m.name }]} actions={<Link to={`/parcours/experiences/${m.id}`} className="cr-btn"><Eye size={16} /> Aperçu de la brique</Link>}>
       <main className="w-full max-w-[1250px] mx-auto px-3 sm:px-6 lg:px-10 pt-7 pb-14 flex flex-wrap gap-7 items-start">
         <div className="flex-[999_1_560px] min-w-0 flex flex-col gap-8">
           <div>

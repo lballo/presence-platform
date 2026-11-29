@@ -39,7 +39,7 @@ export default function BuildCourse() {
     { id: "stats", label: "Statistiques", icon: <BarChart3 size={16} /> },
   ];
   return (
-    <CreatorShell crumbs={[...crumbs, { label: c.title }]} actions={<>{c.modules[0] && <Link to={`/parcours/briques/${c.modules[0].id}`} className="cr-btn"><Eye size={16} /> Aperçu de la première brique</Link>}<CourseActions c={c} /></>}>
+    <CreatorShell crumbs={[...crumbs, { label: c.title }]} actions={<>{c.modules[0] && <Link to={`/parcours/experiences/${c.modules[0].id}`} className="cr-btn"><Eye size={16} /> Aperçu de la première brique</Link>}<CourseActions c={c} /></>}>
       <main className="w-full max-w-[1350px] mx-auto px-4 lg:px-10 pt-8 pb-14">
         <div className="mb-7 flex flex-wrap items-start justify-between gap-3">
           <div><p className="m-0 mb-2 text-[12px] font-medium" style={{ color: "var(--p-accent)" }}>VOTRE ESPACE DE TRANSMISSION</p><h1 className="m-0 text-[30px] leading-9">Un savoir à partager.</h1><p className="m-0 mt-2 text-[14px] p-muted">Donnez vie à votre formation, à votre rythme.</p></div>
@@ -134,7 +134,7 @@ function FormationModules({ c }: { c: Course }) {
               <span className="flex items-center flex-none">
                 <button type="button" className="cr-icon" aria-label={`Monter ${m.name}`} disabled={busy || i === 0} onClick={() => moveTo(m.id, i - 1)}><ArrowUp size={16} /></button>
                 <button type="button" className="cr-icon" aria-label={`Descendre ${m.name}`} disabled={busy || i === list.length - 1} onClick={() => moveTo(m.id, i + 1)}><ArrowDown size={16} /></button>
-                <Link to={`/parcours/briques/${m.id}`} className="cr-icon" aria-label={`Aperçu de la brique ${m.name}`} title="Aperçu de la brique"><Eye size={16} /></Link>
+                <Link to={`/parcours/experiences/${m.id}`} className="cr-icon" aria-label={`Aperçu de la brique ${m.name}`} title="Aperçu de la brique"><Eye size={16} /></Link>
                 <ConfirmButton label={<X size={16} />} className="cr-icon" question={`Retirer « ${m.name} » de la formation ? Le module et ses expériences restent dans la bibliothèque.`} confirm="Retirer" disabled={busy} onConfirm={() => commit(list.filter((x) => x.id !== m.id))} />
               </span>
             </li>

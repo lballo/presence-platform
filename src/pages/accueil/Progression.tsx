@@ -7,7 +7,7 @@ import { CurrentBrick } from "@/components/course/CurrentBrick";
 import { FIRST_STEPS_CARD } from "@/content/accueil";
 import { ago } from "@/lib/format";
 
-const HONEY_LABEL: Record<string, string> = { ...Object.fromEntries(Object.entries(FIRST_STEPS_CARD.steps).map(([k, v]) => [k, v.label])), presentation_video: "Me présenter en vidéo", seance_reservee: "Réserver une séance avec Laura", defi_releve: "Relever un défi ou un exercice de coaching" };
+const HONEY_LABEL: Record<string, string> = { ...Object.fromEntries(Object.entries(FIRST_STEPS_CARD.steps).map(([k, v]) => [k, v.label])), presentation_video: "Me présenter en vidéo", seance_reservee: "Réserver une séance avec Laura", defi_releve: "Relever un défi ou un exercice de coaching", experience_vecue: "Vivre une expérience de mon parcours" };
 
 /** Ma progression : la brique en cours, mon miel, mes parcours et mes premiers pas. */
 export default function Progression() {
@@ -23,7 +23,7 @@ export default function Progression() {
           <CurrentBrick />
           <div className="grid grid-cols-2 gap-3">
             <Stat label="Mon miel" n={honey.data?.total ?? 0} />
-            <Stat label="Briques vécues" n={lived} />
+            <Stat label="Expériences vécues" n={lived} />
           </div>
         </div>
         {inNetwork && <div className="flex-[1_1_380px] min-w-0"><FirstSteps /></div>}
@@ -40,7 +40,7 @@ export default function Progression() {
                 <span className="flex items-center justify-between gap-3"><span className="font-['Newsreader'] text-[21px] leading-tight">{p.title}</span><ArrowRight size={16} className="p-faint flex-none" /></span>
                 {p.started ? (
                   <>
-                    <span className="flex items-center justify-between text-[13px] p-muted"><span>{p.done} brique{p.done > 1 ? "s" : ""} vécue{p.done > 1 ? "s" : ""} sur {p.total}</span><span>{pct} %</span></span>
+                    <span className="flex items-center justify-between text-[13px] p-muted"><span>{p.done} expérience{p.done > 1 ? "s" : ""} vécue{p.done > 1 ? "s" : ""} sur {p.total}</span><span>{pct} %</span></span>
                     <span className="h-[3px] rounded-full overflow-hidden" style={{ background: "var(--p-track)" }} role="img" aria-label={`Progression : ${pct} %`}><span className="block h-full rounded-full" style={{ width: `${pct}%`, background: "var(--p-accent)" }} /></span>
                     {p.total > 0 && p.done === p.total && <span className="flex items-center gap-1.5 text-[13.5px] font-medium"><Check size={14} style={{ color: "var(--p-accent-text)" }} /> Parcours vécu en entier</span>}
                   </>

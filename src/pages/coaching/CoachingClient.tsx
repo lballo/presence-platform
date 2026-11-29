@@ -516,7 +516,7 @@ function PathTab({ f }: { f: Fiche }) {
           {busy ? <><Loader2 size={14} className="animate-spin" /> Envoi vers Notion…</> : saved ? <><Check size={14} /> Enregistré dans Notion</> : <span className="p-muted">Chaque changement est enregistré dans « Modules du parcours » de l’inscription Notion.</span>}
         </span>
         <span className="flex flex-wrap gap-2">
-          {d.typical.length > 0 && !same && <ConfirmButton label={<><Undo2 size={14} /> Revenir au parcours type</>} className="cr-btn" question={`Revenir au parcours type${d.formationTitle ? ` de la formation « ${d.formationTitle} »` : ""} ? Les modules ajoutés et l’ordre choisi seront remplacés. Les briques déjà ouvertes restent ouvertes.`} confirm="Revenir au parcours type" onConfirm={() => commit([...d.typical])} />}
+          {d.typical.length > 0 && !same && <ConfirmButton label={<><Undo2 size={14} /> Revenir au parcours type</>} className="cr-btn" question={`Revenir au parcours type${d.formationTitle ? ` de la formation « ${d.formationTitle} »` : ""} ? Les modules ajoutés et l’ordre choisi seront remplacés. Les expériences déjà ouvertes restent ouvertes.`} confirm="Revenir au parcours type" onConfirm={() => commit([...d.typical])} />}
           <button type="button" className="cr-btn" aria-expanded={preview} onClick={() => setPreview(!preview)}>{preview ? "Masquer son chemin" : "Voir son chemin côté client"}</button>
         </span>
       </div>
@@ -553,7 +553,7 @@ function PathTab({ f }: { f: Fiche }) {
 
         <div className="p-card p-4 flex flex-col gap-2" aria-label="Son chemin, dans l’ordre">
           <span className="text-[13px] p-muted">Son chemin, dans l’ordre</span>
-          <span className="text-[12px] p-faint">Glissez une ligne pour changer l’ordre{d.path?.mode === "precedente" ? " : chaque brique s’ouvre après la précédente." : " : la brique n s’ouvre après la séance n."}</span>
+          <span className="text-[12px] p-faint">Glissez une ligne pour changer l’ordre{d.path?.mode === "precedente" ? " : chaque expérience s’ouvre après la précédente." : " : l’expérience n s’ouvre après la séance n."}</span>
           <ol className="list-none m-0 p-0 flex flex-col gap-1.5">
             {current.map((id, i) => {
               const m = byKey.get(nkey(id));

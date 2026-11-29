@@ -49,7 +49,7 @@ export const SECTION_BUBBLES: Record<string, string> = {
   "/messages": "Écrivez directement à un membre. Votre premier message rapporte 10 miels.",
   "/membres": "L’annuaire du réseau. Cherchez un parcours, une ville, une envie, ou trouvez votre binôme.",
   "/talk-show": "Les talks des membres. Regardez, inspirez-vous, et proposez le vôtre.",
-  "/parcours": "Votre tableau de bord, vos parcours, vos tests, le coach IA, l’entraînement en direct et l’analyse vidéo. Votre parcours s’ouvre brique après brique, et vos réponses restent privées.",
+  "/parcours": "Votre tableau de bord, vos parcours, vos tests, le coach IA, l’entraînement en direct et l’analyse vidéo. Votre parcours s’ouvre expérience après expérience, et vos réponses restent privées.",
 };
 
 /** La rubrique dont la bulle reste à montrer sur cette page. */
@@ -67,6 +67,7 @@ export const HONEY_LINES: Record<string, string> = {
   premier_evenement: "On se retrouve là-bas.",
   seance_reservee: "Rendez-vous pris avec Laura.",
   defi_releve: "Défi relevé, bravo.",
+  experience_vecue: "Une expérience vécue, bravo.",
 };
 
 /** Carte « Mes premiers pas ». */

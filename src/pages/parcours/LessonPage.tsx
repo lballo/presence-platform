@@ -4,7 +4,7 @@ import { ArrowLeft } from "lucide-react";
 import { trpc } from "@/providers/trpc";
 import { LessonReader } from "@/components/course/LessonReader";
 
-/** Une expérience sur une page à part (/parcours/briques/:moduleId/:lessonId), avec le retour à sa brique. */
+/** Une expérience sur une page à part (/parcours/experiences/:moduleId/:lessonId), avec le retour à sa brique. */
 export default function LessonPage() {
   const { moduleId, lessonId } = useParams();
   const id = Number(lessonId);
@@ -18,7 +18,7 @@ export default function LessonPage() {
     if (readable && marked.current !== id) { marked.current = id; opened.mutate({ id }); }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [readable, id]);
-  const back = <Link to={`/parcours/briques/${q.data?.module?.id ?? moduleId}`} className="p-btn-ghost no-underline self-start"><ArrowLeft size={15} /> La brique</Link>;
+  const back = <Link to={`/parcours/experiences/${q.data?.module?.id ?? moduleId}`} className="p-btn-ghost no-underline self-start"><ArrowLeft size={15} /> Retour à l’expérience</Link>;
   if (q.isLoading) return <p className="p-muted text-center py-10 m-0">Chargement…</p>;
   if (!q.data) return <div className="max-w-[760px] mx-auto flex flex-col gap-4">{back}<p className="p-soft p-6 m-0 text-center">{q.error?.message ?? "Cette expérience n’est pas accessible."}</p></div>;
   return <div className="flex flex-col gap-5"><div className="max-w-[760px] w-full mx-auto">{back}</div><LessonReader key={q.data.id} m={q.data} /></div>;

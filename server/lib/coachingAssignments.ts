@@ -40,7 +40,7 @@ export async function assignmentLinks(list: Pick<CoachingAssignment, "kind" | "r
     if (a.kind === "exercice" && isExerciseKey(a.ref)) out.set(key, `/parcours/exercices/${a.ref}`);
     if (a.kind === "test" && /^\d+$/.test(a.ref)) out.set(key, `/parcours/tests/${a.ref}`);
     const l = a.kind === "lecon" ? lessons.find((x) => String(x.id) === a.ref) : undefined;
-    if (l?.moduleId) out.set(key, `/parcours/briques/${l.moduleId}/${l.id}`);
+    if (l?.moduleId) out.set(key, `/parcours/experiences/${l.moduleId}/${l.id}`);
   }
   return out;
 }

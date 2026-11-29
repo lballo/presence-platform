@@ -147,7 +147,7 @@ function brickView(st: StepInfo, i: number, state: StateOf, l: Loaded, extra: { 
     // Les codes des modules (E1, X2…) restent entre Laura et Présence : la personne voit l'axe et le nom
     module: m ? { axis: m.axis, title: m.title } : null,
     added: !!extra.added,
-    name: m ? brickName(m) : "Brique",
+    name: m ? brickName(m) : "Expérience",
     intention: m?.intention ?? "",
     minutes: m?.minutes ?? null,
     piece: pieceLabel(own.find((x) => x.experiencePart === "experience")),

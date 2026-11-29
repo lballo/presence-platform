@@ -14,6 +14,7 @@ import { isCoachingClient } from "../lib/coachingClient";
 import { bookingLinks } from "../lib/coachingSync";
 import { notify } from "../lib/notify";
 import { open, seal } from "../lib/privateBox";
+import { awardFor } from "../lib/honey";
 
 const courseProc = procFor("course.use");
 const NOTE = "note"; // une réflexion libre, en plus des questions de l'exercice
@@ -27,26 +28,28 @@ async function notifyShared(member: { id: number; firstName: string; lastName: s
 
 const flatten = (blocks: CourseBlock[]): CourseBlock[] => blocks.flatMap((b) => [b, ...("children" in b && b.children ? flatten(b.children) : [])]);
 
-/** L'adresse d'une expérience : dans sa brique. */
-export const experienceHref = (moduleId: number, lessonId: number) => `/parcours/briques/${moduleId}/${lessonId}`;
+/** L'adresse d'un exercice, dans son expérience (côté membre, jamais le mot « brique »). */
+export const experienceHref = (moduleId: number, lessonId: number) => `/parcours/experiences/${moduleId}/${lessonId}`;
 
-/** Pourquoi une brique n'est pas encore ouverte, avec les mots du parcours. */
+/** Pourquoi une expérience n'est pas encore ouverte, avec les mots du parcours. */
 function notYet(path: MemberPath, b: Brick) {
   if (path.kind === "reseau" && !path.started) return "Commencez d’abord votre parcours.";
-  if (path.mode === "precedente") return "Cette brique s’ouvrira quand vous aurez vécu la précédente.";
-  if (b.opensAfterSession) return `Cette brique s’ouvrira après votre séance ${b.opensAfterSession}.`;
-  if (b.opensOn) return `Cette brique s’ouvrira le ${new Date(b.opensOn).toLocaleDateString("fr-FR", { day: "numeric", month: "long", timeZone: "Europe/Paris" })}.`;
-  return "Cette brique n’est pas encore ouverte.";
+  if (path.mode === "precedente") return "Cette expérience s’ouvrira quand vous aurez vécu la précédente.";
+  if (b.opensAfterSession) return `Cette expérience s’ouvrira après votre séance ${b.opensAfterSession}.`;
+  if (b.opensOn) return `Cette expérience s’ouvrira le ${new Date(b.opensOn).toLocaleDateString("fr-FR", { day: "numeric", month: "long", timeZone: "Europe/Paris" })}.`;
+  return "Cette expérience n’est pas encore ouverte.";
 }
 
 /** La brique est vécue quand la personne le dit, ou quand toutes ses expériences sont terminées. Une expérience décochée ne la défait pas. */
-async function markBrickDone(memberId: number, moduleId: number, courseId: number, name: string) {
+async function markBrickDone(memberId: number, moduleId: number, courseId: number, name: string): Promise<number> {
   const db = getDb();
   const [before] = await db.select({ completedAt: moduleProgress.completedAt }).from(moduleProgress).where(and(eq(moduleProgress.memberId, memberId), eq(moduleProgress.moduleId, moduleId))).limit(1);
-  if (before?.completedAt) return;
+  if (before?.completedAt) return 0;
   await db.insert(moduleProgress).values({ memberId, moduleId, openedAt: new Date(), completedAt: new Date() })
     .onConflictDoUpdate({ target: [moduleProgress.memberId, moduleProgress.moduleId], set: { completedAt: new Date(), openedAt: sql`coalesce(${moduleProgress.openedAt}, now())` } });
   await logActivity(memberId, "brique_vecue", { courseId, moduleId, label: name });
+  // Le miel, une seule fois par expérience : décocher puis recocher n'en redonne pas
+  return awardFor(memberId, "experience_vecue", `module:${moduleId}`).catch(() => 0);
 }
 
 export const resultSchema = z.object({
@@ -81,10 +84,10 @@ export const coursesRouter = createRouter({
     const db = getDb();
     const found = await brickFor(ctx.member, input.moduleId);
     const admin = ctx.member.role === "administrateur";
-    if (!found && !admin) throw new TRPCError({ code: "NOT_FOUND", message: "Cette brique n’est pas dans votre parcours." });
+    if (!found && !admin) throw new TRPCError({ code: "NOT_FOUND", message: "Cette expérience n’est pas dans votre parcours." });
     if (found && !found.brick.open && !admin) throw new TRPCError({ code: "FORBIDDEN", message: notYet(found.path, found.brick) });
     const [module] = await db.select().from(methodModules).where(and(eq(methodModules.id, input.moduleId), isNull(methodModules.archivedAt))).limit(1);
-    if (!module) throw new TRPCError({ code: "NOT_FOUND", message: "Cette brique n’existe plus." });
+    if (!module) throw new TRPCError({ code: "NOT_FOUND", message: "Cette expérience n’existe plus." });
     const lessons = brickOrder(await db.select().from(courseLessons).where(and(eq(courseLessons.moduleId, module.id), eq(courseLessons.status, "publie"), isNull(courseLessons.archivedAt))));
     const live = !!found && found.brick.open;
     const progress = live && lessons.length ? await db.select().from(lessonProgress).where(and(eq(lessonProgress.memberId, ctx.memberId), inArray(lessonProgress.lessonId, lessons.map((l) => l.id)))) : [];
@@ -132,14 +135,15 @@ export const coursesRouter = createRouter({
   /** « J'ai terminé cette brique » : elle est vécue, et selon le parcours la suivante s'ouvre. Décoché : elle redevient en cours. */
   finishBrick: courseProc.input(z.object({ moduleId: z.number().int(), done: z.boolean() })).mutation(async ({ ctx, input }) => {
     const found = await brickFor(ctx.member, input.moduleId);
-    if (!found) throw new TRPCError({ code: "NOT_FOUND", message: "Cette brique n’est pas dans votre parcours." });
+    if (!found) throw new TRPCError({ code: "NOT_FOUND", message: "Cette expérience n’est pas dans votre parcours." });
     if (!found.brick.open) throw new TRPCError({ code: "FORBIDDEN", message: notYet(found.path, found.brick) });
-    if (input.done) await markBrickDone(ctx.memberId, input.moduleId, found.path.courseId, found.brick.name);
+    let honey = 0;
+    if (input.done) honey = await markBrickDone(ctx.memberId, input.moduleId, found.path.courseId, found.brick.name);
     else await getDb().update(moduleProgress).set({ completedAt: null }).where(and(eq(moduleProgress.memberId, ctx.memberId), eq(moduleProgress.moduleId, input.moduleId)));
     await touchEnrollment(ctx.memberId, found.path.courseId);
     const after = await brickFor(ctx.member, input.moduleId);
     const next = after && after.brick.position > 0 ? after.path.bricks[after.brick.position] : undefined;
-    return { nextOpen: !!next?.open, nextModuleId: next?.moduleId ?? null };
+    return { nextOpen: !!next?.open, nextModuleId: next?.moduleId ?? null, honey };
   }),
 
   /** La lecture d'une expérience, avec mes réponses. */

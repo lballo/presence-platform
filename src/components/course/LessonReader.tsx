@@ -206,28 +206,28 @@ export function ChallengeForm({ doneAt, savedNote, pending, onSave }: { doneAt: 
   );
 }
 
-/** « J'ai vécu cette expérience », puis les expériences voisines dans la brique, ou le retour à la brique. */
+/** « J'ai terminé cet exercice », puis les exercices voisins dans l'expérience, ou le retour à l'expérience. */
 function Finish({ m }: { m: Live }) {
   const utils = trpc.useUtils();
   const memory = trpc.coachMemory.state.useQuery();
   const complete = trpc.courses.complete.useMutation({
-    onSuccess: (r, v) => { utils.courses.invalidate(); if (v.done) toast.success(r.brickDone ? "Bravo, brique vécue" : "Expérience vécue"); },
+    onSuccess: (_r, v) => { utils.courses.invalidate(); if (v.done) toast.success("C’est noté : exercice terminé"); },
     onError: (e) => toast.error(e.message),
   });
   const done = !!m.completedAt;
   return (
     <footer className="flex flex-col gap-4 pt-6 border-t" style={{ borderColor: "var(--p-line)" }}>
       {done
-        ? <div className="flex flex-wrap items-center justify-between gap-3"><span className="flex items-center gap-2 font-semibold"><Check size={18} style={{ color: "var(--p-accent-text)" }} /> Expérience vécue</span><button type="button" className="p-btn-ghost" disabled={complete.isPending} onClick={() => complete.mutate({ lessonId: m.id, done: false })}>Marquer comme non terminée</button></div>
-        : <button type="button" className="p-btn-primary self-center" disabled={complete.isPending} onClick={() => complete.mutate({ lessonId: m.id, done: true })}><Check size={18} /> J’ai vécu cette expérience</button>}
+        ? <div className="flex flex-wrap items-center justify-between gap-3"><span className="flex items-center gap-2 font-semibold"><Check size={18} style={{ color: "var(--p-accent-text)" }} /> Exercice terminé</span><button type="button" className="p-btn-ghost" disabled={complete.isPending} onClick={() => complete.mutate({ lessonId: m.id, done: false })}>Marquer comme non terminée</button></div>
+        : <button type="button" className="p-btn-primary self-center" disabled={complete.isPending} onClick={() => complete.mutate({ lessonId: m.id, done: true })}><Check size={18} /> J’ai terminé cet exercice</button>}
       {memory.data?.active && <p className="m-0 text-[14px] p-muted text-center">Le coach garde le fil de votre chemin. <Link to="/parametres/confidentialite/memoire" className="p-link">Voir ce qu’il retient de vous</Link></p>}
       <nav className="flex flex-wrap items-stretch justify-between gap-3" aria-label="Expériences voisines">
         {m.prev && m.module
-          ? <Link to={`/parcours/briques/${m.module.id}/${m.prev.id}`} className="no-underline flex items-center gap-2 min-w-0 flex-[1_1_220px]" style={{ color: "var(--p-ink)" }}><ArrowLeft size={16} className="flex-none" /><span className="flex flex-col min-w-0"><span className="text-[12.5px] p-muted">Expérience précédente</span><span className="font-medium leading-snug">{m.prev.title}</span></span></Link>
-          : <Link to={m.module ? `/parcours/briques/${m.module.id}` : "/parcours"} className="p-btn-ghost no-underline"><ArrowLeft size={15} /> La brique</Link>}
+          ? <Link to={`/parcours/experiences/${m.module.id}/${m.prev.id}`} className="no-underline flex items-center gap-2 min-w-0 flex-[1_1_220px]" style={{ color: "var(--p-ink)" }}><ArrowLeft size={16} className="flex-none" /><span className="flex flex-col min-w-0"><span className="text-[12.5px] p-muted">Expérience précédente</span><span className="font-medium leading-snug">{m.prev.title}</span></span></Link>
+          : <Link to={m.module ? `/parcours/experiences/${m.module.id}` : "/parcours"} className="p-btn-ghost no-underline"><ArrowLeft size={15} /> Retour à l’expérience</Link>}
         {m.next && m.module
-          ? <Link to={`/parcours/briques/${m.module.id}/${m.next.id}`} className="no-underline flex items-center justify-end gap-2 min-w-0 flex-[1_1_220px] text-right" style={{ color: "var(--p-ink)" }}><span className="flex flex-col min-w-0"><span className="text-[12.5px] p-muted">Expérience suivante</span><span className="font-medium leading-snug">{m.next.title}</span></span><ArrowRight size={16} className="flex-none" /></Link>
-          : m.prev && <Link to={m.module ? `/parcours/briques/${m.module.id}` : "/parcours"} className="p-btn-outline no-underline self-center" style={{ color: "var(--p-ink)" }}>Retour à la brique</Link>}
+          ? <Link to={`/parcours/experiences/${m.module.id}/${m.next.id}`} className="no-underline flex items-center justify-end gap-2 min-w-0 flex-[1_1_220px] text-right" style={{ color: "var(--p-ink)" }}><span className="flex flex-col min-w-0"><span className="text-[12.5px] p-muted">Expérience suivante</span><span className="font-medium leading-snug">{m.next.title}</span></span><ArrowRight size={16} className="flex-none" /></Link>
+          : m.prev && <Link to={m.module ? `/parcours/experiences/${m.module.id}` : "/parcours"} className="p-btn-outline no-underline self-center" style={{ color: "var(--p-ink)" }}>Retour à l’expérience</Link>}
       </nav>
     </footer>
   );

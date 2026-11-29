@@ -17,13 +17,13 @@ export default function Parcours() {
   const paths = q.data?.paths ?? [];
   const started = paths.some((p) => p.started);
   // L'accord pour la mémoire du coach : demandé au moment de commencer, sans jamais bloquer le parcours
-  const onStarted = (first: number | null) => (q.data?.consentNeeded ? setConsent({ thenGo: first }) : first && navigate(`/parcours/briques/${first}`));
+  const onStarted = (first: number | null) => (q.data?.consentNeeded ? setConsent({ thenGo: first }) : first && navigate(`/parcours/experiences/${first}`));
   return (
     <>
       {q.isLoading && <p className="p-muted text-center py-10 m-0">Chargement…</p>}
       {q.data && !paths.length && (
         <>
-          <PageHeader eyebrow="Mon parcours" title="Mon parcours" intro="Votre parcours se construit brique après brique. Vos réponses restent privées." />
+          <PageHeader eyebrow="Mon parcours" title="Mon parcours" intro="Votre parcours se construit expérience après expérience. Vos réponses restent privées." />
           <div className="p-soft p-10 text-center p-muted flex flex-col items-center gap-3"><Compass size={28} /><span>Votre parcours arrive bientôt.</span></div>
         </>
       )}
@@ -34,7 +34,7 @@ export default function Parcours() {
         </div>
       )}
       {paths.map((p) => <div key={p.key} className="mb-14"><ExperiencePath p={p} onStarted={onStarted} /></div>)}
-      <ConsentDialog open={!!consent} onDone={() => { const go = consent?.thenGo; setConsent(null); if (go) navigate(`/parcours/briques/${go}`); }} />
+      <ConsentDialog open={!!consent} onDone={() => { const go = consent?.thenGo; setConsent(null); if (go) navigate(`/parcours/experiences/${go}`); }} />
     </>
   );
 }
