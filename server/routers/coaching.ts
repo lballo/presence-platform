@@ -8,7 +8,7 @@ import { publicMember } from "../lib/format";
 import { open } from "../lib/privateBox";
 import { env } from "../lib/env";
 import { notionMessage } from "../lib/notion";
-import { counted, engagementsOf, hide, lastCoachingSync, reveal, saveReport, syncCoaching } from "../lib/coachingSync";
+import { counted, engagementsOf, hide, lastCoachingSync, refreshCoachingIfStale, reveal, saveReport, syncCoaching, syncState } from "../lib/coachingSync";
 import { MIDPOINT, runCoachingMidpoint } from "../lib/coachingMidpoint";
 import { satisfactionFor, satisfactionUrl } from "../lib/coachingSatisfaction";
 
@@ -98,7 +98,11 @@ const text = z.string().trim().max(8000);
 export const coachingRouter = createRouter({
   /* ───────────── Le client ───────────── */
 
-  mine: memberProc.query(({ ctx }) => clientView(ctx.memberId)),
+  // À l'ouverture de Mon coaching : si Notion n'a pas été relu depuis 15 minutes, il l'est d'abord (8 s au plus).
+  mine: memberProc.query(async ({ ctx }) => {
+    await refreshCoachingIfStale({ waitMs: 8000 }).catch(() => false);
+    return clientView(ctx.memberId);
+  }),
 
   /** Le carnet d'introspection, partagé avec Laura. */
   addJournal: memberProc.input(z.object({ text: text.min(1, "Écrivez quelques mots.") })).mutation(async ({ ctx, input }) => {
@@ -134,7 +138,7 @@ export const coachingRouter = createRouter({
     const memberIds = engagements.map((x) => x.member?.id).filter((x): x is number => !!x);
     const marked = memberIds.length ? await db.select({ memberId: journalEntries.memberId, discussedAt: journalEntries.coachingDiscussedAt }).from(journalEntries).where(and(isMarked, inArray(journalEntries.memberId, memberIds))) : [];
     return {
-      sync: sync ? { at: sync.finishedAt ?? sync.startedAt, status: sync.status, detail: sync.detail } : null,
+      sync: syncState(sync),
       notionReady: !!env.notionToken,
       midpoint: { active: !!model?.active, email: !!model?.emailEnabled },
       clients: engagements.map(({ e, member }) => ({

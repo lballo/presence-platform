@@ -60,6 +60,16 @@ app.get("/api/test-html/:id", async (c) => {
   return serveTest(Number(c.req.param("id")), c.req.query("t"));
 });
 
+// Relire le coaching dans Notion : à appeler régulièrement (n8n, toutes les 10 à 14 minutes). Sans compte :
+// l'appel ne renvoie aucune donnée et ne relit Notion que si la dernière lecture a plus de 15 minutes.
+app.get("/api/coaching/relire", async (c) => {
+  const { refreshCoachingIfStale, lastCoachingSync, syncState } = await import("./lib/coachingSync");
+  const started = await refreshCoachingIfStale().catch(() => false);
+  const last = syncState(await lastCoachingSync());
+  c.header("Cache-Control", "no-store");
+  return c.json({ ok: true, relu: started, derniere: last ? { at: last.at, status: last.status } : null });
+});
+
 // Les exercices intégrés (la constellation de valeurs…) : isolés comme les tests (voir exerciseHost.ts).
 app.get("/api/exercice-html/:key", async (c) => {
   const { serveExercise } = await import("./lib/exerciseHost");

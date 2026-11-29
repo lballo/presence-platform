@@ -59,6 +59,19 @@ async function run(): Promise<{ ok: boolean; detail: string }> {
     await db.update(coachingSyncRuns).set({ finishedAt: new Date(), status: ok ? "ok" : "erreur", detail }).where(eq(coachingSyncRuns.id, runRow.id));
     return { ok, detail };
   };
+  // Une erreur en cours de lecture (base, Notion, donnée inattendue) est notée : sinon la ligne resterait
+  // « en cours » pour toujours et l'administration n'en dirait rien.
+  try {
+    return await read(db, finish);
+  } catch (e) {
+    console.error("[coaching] lecture de Notion :", e);
+    return finish(false, `La lecture de Notion s’est arrêtée en route (${e instanceof Error ? e.message.slice(0, 240) : "erreur inconnue"}). Relancez « Relire Notion » ; si l’erreur revient, transmettez ce message.`);
+  }
+}
+
+type Finish = (ok: boolean, detail: string) => Promise<{ ok: boolean; detail: string }>;
+
+async function read(db: ReturnType<typeof getDb>, finish: Finish): Promise<{ ok: boolean; detail: string }> {
   let offerPages: NotionPage[], clientPages: NotionPage[], enrollmentPages: NotionPage[], sessionPages: NotionPage[];
   try {
     [offerPages, clientPages, enrollmentPages, sessionPages] = [
@@ -174,6 +187,42 @@ async function applyAccess(engagements: CoachingEngagement[]): Promise<number> {
 export async function lastCoachingSync() {
   const [row] = await getDb().select().from(coachingSyncRuns).orderBy(desc(coachingSyncRuns.id)).limit(1);
   return row ?? null;
+}
+
+const STALE_MS = 15 * 60 * 1000;
+const STUCK_MS = 5 * 60 * 1000;
+
+/** La dernière lecture, telle que l'administration doit la montrer : une lecture restée « en cours » est une lecture interrompue. */
+export function syncState(row: Awaited<ReturnType<typeof lastCoachingSync>>) {
+  if (!row) return null;
+  if (row.status === "en_cours" && Date.now() - row.startedAt.getTime() > STUCK_MS) {
+    return { at: row.startedAt, status: "erreur", detail: "La dernière lecture s’est interrompue (serveur endormi ou redémarré pendant la lecture). Cliquez sur « Relire Notion »." };
+  }
+  return { at: row.finishedAt ?? row.startedAt, status: row.status, detail: row.detail };
+}
+
+/**
+ * Relit Notion si la dernière lecture date de plus de 15 minutes. Sur l'offre gratuite de Render, le
+ * serveur s'endort et le passage régulier n'a pas lieu : c'est la visite (ou un appel régulier de n8n)
+ * qui déclenche la lecture. `waitMs` : attendre au plus ce temps que la lecture finisse.
+ */
+export async function refreshCoachingIfStale(opts: { waitMs?: number } = {}): Promise<boolean> {
+  if (!env.notionToken) return false;
+  const wait = (p: Promise<unknown>) => (opts.waitMs ? Promise.race([p, new Promise((r) => setTimeout(r, opts.waitMs))]) : Promise.resolve());
+  if (current) { await wait(current); return true; }
+  const last = await lastCoachingSync();
+  const at = last ? (last.finishedAt ?? last.startedAt) : null;
+  if (at && Date.now() - at.getTime() < STALE_MS) return false;
+  await wait(syncCoaching());
+  return true;
+}
+
+let lastNudge = 0;
+/** Sans attendre ni bloquer la page : au plus une vérification par minute. */
+export function nudgeCoachingSync() {
+  if (Date.now() - lastNudge < 60_000) return;
+  lastNudge = Date.now();
+  refreshCoachingIfStale().catch((e) => console.error("[coaching] relecture :", e instanceof Error ? e.message : e));
 }
 
 /* ───────────── Écriture : le compte rendu d'une séance ───────────── */

@@ -12,6 +12,7 @@ import { INTENT_CODES, INTENT_GROUPS, intentLabel, myIntentLabel } from "../lib/
 import { isOurImage } from "../lib/storage";
 import { award } from "../lib/honey";
 import { isCoachingClient } from "../lib/coachingClient";
+import { nudgeCoachingSync } from "../lib/coachingSync";
 import { goalLabels } from "../lib/onboardingOptions";
 
 async function requireMember(id: number) {
@@ -54,7 +55,7 @@ export const membersRouter = createRouter({
       },
       organizerRequest: m.organizerRequest,
       organizerRequestedAt: m.organizerRequestedAt,
-      coachingClient: await isCoachingClient(m.id),
+      coachingClient: (nudgeCoachingSync(), await isCoachingClient(m.id)),
     };
   }),
 

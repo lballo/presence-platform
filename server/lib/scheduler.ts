@@ -12,16 +12,21 @@ const EVERY_MS = 15 * 60 * 1000;
  * envoyer les relances et l'invitation de mi-parcours.
  * Sur l'offre gratuite de Render, le serveur s'endort : ce travail reprend à son réveil.
  */
-async function tick(trigger: "auto" | "demarrage") {
+async function step(name: string, work: () => Promise<unknown>) {
   try {
-    if (notionReady()) await syncAll({ trigger });
-    if (notionReady()) await syncCoaching();
-    await extendSeries();
-    await runWorkflows();
-    await runCoachingMidpoint();
+    await work();
   } catch (e) {
-    console.error("Travail régulier :", e instanceof Error ? e.message : "erreur");
+    console.error(`Travail régulier, ${name} :`, e instanceof Error ? e.message : "erreur");
   }
+}
+
+/** Chaque étape a son propre essai : l'échec de l'une (les formations, par exemple) n'empêche plus les autres. */
+async function tick(trigger: "auto" | "demarrage") {
+  if (notionReady()) await step("coaching", () => syncCoaching()); // d'abord : c'est lui qui ouvre les accès
+  if (notionReady()) await step("formations", () => syncAll({ trigger }));
+  await step("événements récurrents", () => extendSeries());
+  await step("relances", () => runWorkflows());
+  await step("mi-parcours", () => runCoachingMidpoint());
 }
 
 export function startScheduler() {

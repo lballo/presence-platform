@@ -24,8 +24,10 @@ export default function CoachingHome() {
           <div className="grid gap-3" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(min(320px, 100%), 1fr))" }}>
             <section className="p-card p-4 flex flex-col gap-1.5" aria-label="Lecture de Notion">
               <span className="text-[13px] font-semibold">Lecture de Notion</span>
-              <span className="text-[13.5px] p-muted">{d.sync ? `${d.sync.status === "erreur" ? "Échec" : "Dernière lecture"} ${ago(new Date(d.sync.at))} · ${d.sync.detail}` : "Pas encore lu. Cliquez sur « Relire Notion »."}</span>
-              <span className="text-[12.5px] p-faint">Relu automatiquement tous les quarts d’heure.</span>
+              {d.sync?.status === "erreur"
+                ? <span className="text-[13.5px] font-medium" role="alert" style={{ color: "var(--p-accent-text)" }}>Échec {ago(new Date(d.sync.at))} : {d.sync.detail}</span>
+                : <span className="text-[13.5px] p-muted">{d.sync ? `${d.sync.status === "en_cours" ? "Lecture en cours, commencée" : "Dernière lecture"} ${ago(new Date(d.sync.at))}${d.sync.detail ? ` · ${d.sync.detail}` : ""}` : "Pas encore lu. Cliquez sur « Relire Notion »."}</span>}
+              <span className="text-[12.5px] p-faint">Relu tous les quarts d’heure quand le serveur est éveillé, et à l’ouverture de Mon coaching par une cliente si la dernière lecture a plus de 15 minutes.</span>
             </section>
             <section className="p-card p-4 flex items-start gap-3" aria-label="E-mail de mi-parcours">
               <MailCheck size={18} className="flex-none mt-0.5" style={{ color: "var(--p-accent)" }} />
