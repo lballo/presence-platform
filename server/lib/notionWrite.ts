@@ -48,7 +48,7 @@ export const COURSE_STATUS = { brouillon: "Brouillon", relecture: "En relecture"
 export const PART_LABEL = { presentation: "Présentation", experience: "L'expérience", prolonger: "Pour prolonger" } as const;
 export type PartKey = keyof typeof PART_LABEL;
 
-export type LessonProps = { title: string; position: number; type: LessonType; status: Status; intention: string; durationMin: number | null; videoUrl: string; testUrl: string; hashtags: string[]; exerciseKey?: string; part?: PartKey | "" };
+export type LessonProps = { title: string; position: number; type: LessonType; status: Status; intention: string; durationMin: number | null; videoUrl: string; testUrl: string; hashtags: string[]; exerciseKey?: string; part?: PartKey | ""; presentation?: string; steps?: string; takeaway?: string };
 
 export async function lessonProperties(p: LessonProps) {
   return {
@@ -60,10 +60,13 @@ export async function lessonProperties(p: LessonProps) {
     Intention: richProp(p.intention),
     "Durée estimée (min)": { number: p.durationMin },
     "Vidéo": { url: p.videoUrl || null },
-    "Test intégré": { url: p.testUrl || null },
+    // « Test intégré » (un lien) n'est plus écrit : le test se choisit dans le catalogue, par « Tests liés »
     Hashtags: { multi_select: await notionLabels(env.notionLecons, p.hashtags) },
     ...(p.exerciseKey !== undefined ? { "Exercice intégré": { select: exerciseTitleOf(p.exerciseKey) ? { name: exerciseTitleOf(p.exerciseKey) } : null } } : {}),
     ...(p.part !== undefined ? { "Partie de l'expérience": { select: p.part ? { name: PART_LABEL[p.part] } : null } } : {}),
+    ...(p.presentation !== undefined ? { "Présentation": richProp(p.presentation) } : {}),
+    ...(p.steps !== undefined ? { "Ce que vous allez vivre": richProp(p.steps) } : {}),
+    ...(p.takeaway !== undefined ? { "Vous repartez avec": richProp(p.takeaway) } : {}),
   };
 }
 

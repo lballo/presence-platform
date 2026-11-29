@@ -90,7 +90,7 @@ const cleanList = (inputs: BlockInput[], oldList: CourseBlock[]) => {
 };
 
 const blockList = z.array(blockInput).max(300);
-const lessonRubrics = z.object({ intention: blockList, presentation: blockList.default([]), contenu: blockList, vivre: blockList.default([]), repartez: blockList.default([]), exercice: blockList, defi: blockList, plusLoin: blockList });
+const lessonRubrics = z.object({ intention: blockList, contenu: blockList, exercice: blockList, defi: blockList, plusLoin: blockList });
 const partSchema = z.enum(["presentation", "experience", "prolonger", ""]);
 
 /** Nettoie les rubriques reçues de l'éditeur, en repartant de ce que la page contient. */
@@ -502,13 +502,15 @@ export const buildRouter = createRouter({
       testId: catalog.find((t) => linked.some((x) => x.testId === t.id))?.id ?? null, tests: catalog,
       // Les formations qui contiennent son module : une modification ici vaut pour toutes
       formations: m ? formations.filter((f) => f.moduleNotionIds.some((id) => notionKey(id) === notionKey(m.notionPageId))).map((f) => ({ id: f.id, title: f.title, public: f.public })) : [], title: l.title, position: l.position, type: l.type, status: l.status, intention: l.intention, durationMin: l.durationMin, videoUrl: l.videoUrl, testUrl: l.testUrl,
-      rubrics: { intention: r.intention ?? [], presentation: r.presentation ?? [], contenu: r.contenu ?? [], vivre: r.vivre ?? [], repartez: r.repartez ?? [], exercice: r.exercice ?? [], defi: r.defi ?? [], plusLoin: r.plusLoin ?? [] }, headings: l.content.headings ?? {}, before: l.content.before ?? [], hashtagIds: tags.map((t) => t.id), issues: l.issues, notionPageId: l.notionPageId, notionEditedAt: l.notionEditedAt, archived: !!l.archivedAt,
+      presentation: l.presentation, steps: l.steps, takeaway: l.takeaway,
+      rubrics: { intention: r.intention ?? [], contenu: r.contenu ?? [], exercice: r.exercice ?? [], defi: r.defi ?? [], plusLoin: r.plusLoin ?? [] }, headings: l.content.headings ?? {}, before: l.content.before ?? [], hashtagIds: tags.map((t) => t.id), issues: l.issues, notionPageId: l.notionPageId, notionEditedAt: l.notionEditedAt, archived: !!l.archivedAt,
     };
   }),
 
   /** Enregistrer une leçon : Notion d'abord, relecture ensuite. Refusé si la page a changé dans Notion entre-temps. */
   saveLesson: buildProc
-    .input(z.object({ id: z.number().int(), title: z.string().trim().min(1, "Indiquez un titre.").max(200), position: z.number().int().min(0), type: z.enum(LESSON_TYPES), status: statusSchema, intention: z.string().trim().max(2000), durationMin: z.number().int().min(0).max(1000).nullable(), videoUrl: z.string().trim().max(1000), testUrl: z.string().trim().max(1000), hashtagIds: z.array(z.number().int()).max(10), rubrics: lessonRubrics, exerciseKey: z.string().max(40).optional(), part: partSchema.optional(), testId: z.number().int().nullable().optional() }))
+    .input(z.object({ id: z.number().int(), title: z.string().trim().min(1, "Indiquez un titre.").max(200), position: z.number().int().min(0), type: z.enum(LESSON_TYPES), status: statusSchema, intention: z.string().trim().max(2000), durationMin: z.number().int().min(0).max(1000).nullable(), videoUrl: z.string().trim().max(1000), testUrl: z.string().trim().max(1000), hashtagIds: z.array(z.number().int()).max(10), rubrics: lessonRubrics, exerciseKey: z.string().max(40).optional(), part: partSchema.optional(), testId: z.number().int().nullable().optional(),
+      presentation: z.string().max(4000).optional(), steps: z.string().max(2000).optional(), takeaway: z.string().trim().max(500).optional() }))
     .mutation(async ({ ctx, input }) => {
       assertNotionReady();
       const l = await requireLesson(input.id);
@@ -595,7 +597,7 @@ export const buildRouter = createRouter({
     const [{ n }] = await db.select({ n: sql<number>`coalesce(max(${courseLessons.position}), 0)::int` }).from(courseLessons).where(and(eq(courseLessons.moduleId, m.id), eq(courseLessons.experiencePart, l.experiencePart), isNull(courseLessons.archivedAt)));
     const tags = await db.select({ id: courseLessonHashtags.hashtagId }).from(courseLessonHashtags).where(eq(courseLessonHashtags.lessonId, l.id));
     try {
-      const page = await createLessonPage({ title: `Copie de ${l.title}`.slice(0, 200), position: n + 1, type: l.type, status: "brouillon", intention: l.intention, durationMin: l.durationMin, videoUrl: l.videoUrl, testUrl: l.testUrl, hashtags: await tagNames(tags.map((t) => t.id)), modulePageId: m.notionPageId, part: (l.experiencePart || "") as PartKey | "" }, { kind: "copie", content: l.content });
+      const page = await createLessonPage({ title: `Copie de ${l.title}`.slice(0, 200), position: n + 1, type: l.type, status: "brouillon", intention: l.intention, durationMin: l.durationMin, videoUrl: l.videoUrl, testUrl: l.testUrl, hashtags: await tagNames(tags.map((t) => t.id)), modulePageId: m.notionPageId, part: (l.experiencePart || "") as PartKey | "", presentation: l.presentation, steps: l.steps, takeaway: l.takeaway }, { kind: "copie", content: l.content });
       const row = await syncLessonPage(await getPage(page.id), m);
       await logAdmin(ctx.member, { action: "Expérience dupliquée", targetType: "lecon", targetId: row.id, label: l.title });
       return { id: row.id };

@@ -5,7 +5,7 @@ import { toast } from "sonner";
 import { trpc, type RouterOutputs } from "@/providers/trpc";
 import { VideoEmbed } from "@/components/VideoEmbed";
 import type { TestResult } from "@/lib/courseTest";
-import { exerciseKeyIn, LESSON_TYPE_LABEL, lineOfBlocks, stepsOfBlocks, type CourseBlock } from "../../../server/lib/courseBlocks";
+import { exerciseKeyIn, LESSON_TYPE_LABEL, type CourseBlock } from "../../../server/lib/courseBlocks";
 import { ExerciseFrame } from "./ExerciseFrame";
 import { BlockList } from "./Blocks";
 import { HashtagPanel } from "./HashtagPanel";
@@ -55,9 +55,10 @@ export function LessonReader({ m }: { m: Live | Preview }) {
  */
 export function LessonBody({ m, noVideo, hideSummary, hideExercise }: { m: Live | Preview; noVideo?: boolean; hideSummary?: boolean; hideExercise?: boolean }) {
   const live = m.preview ? null : (m as Live);
-  const r = { intention: m.rubrics.intention ?? [], contenu: m.rubrics.contenu ?? [], vivre: m.rubrics.vivre ?? [], repartez: m.rubrics.repartez ?? [], exercice: m.rubrics.exercice ?? [], defi: m.rubrics.defi ?? [], plusLoin: m.rubrics.plusLoin ?? [] };
-  const steps = stepsOfBlocks(r.vivre);
-  const takeaway = lineOfBlocks(r.repartez);
+  const r = { intention: m.rubrics.intention ?? [], contenu: m.rubrics.contenu ?? [], exercice: m.rubrics.exercice ?? [], defi: m.rubrics.defi ?? [], plusLoin: m.rubrics.plusLoin ?? [] };
+  // L'encadré vient des champs de l'expérience (« Ce que vous allez vivre », « Vous repartez avec »)
+  const steps = m.steps ?? [];
+  const takeaway = m.takeaway ?? "";
   // L'exercice choisi en propriété ; un lien vers lui encore dans le contenu suffit, il ne s'affiche pas deux fois
   const exercise = !hideExercise && m.exerciseKey && !exerciseKeyIn([...r.contenu, ...r.exercice]) ? m.exerciseKey : "";
   const intro = r.intention.filter((b) => b.type !== "heading");

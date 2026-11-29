@@ -4,7 +4,7 @@ import { Link, useNavigate, useParams } from "react-router";
 import { ArrowLeft, ArrowRight, ArrowUpRight, BookOpenText, Check, CircleCheck, CircleHelp, Copy, Eye, ExternalLink, Flag, Gift, ListOrdered, PanelLeftOpen, Sparkles, Target, Trash2, Type, Video } from "lucide-react";
 import { toast } from "sonner";
 import { trpc, type RouterOutputs } from "@/providers/trpc";
-import { LESSON_RUBRICS, plainOf, type CourseBlock, type LessonType } from "../../../../server/lib/courseBlocks";
+import { LESSON_RUBRICS, type CourseBlock, type LessonType } from "../../../../server/lib/courseBlocks";
 import { ConfirmButton } from "../shared";
 import { BlockEditor, DocProvider, DocToolbar, focusBlock, HashtagPicker, makeText, PageAdd, remapIds, sendableBlocks, type PageItem } from "./BlockEditor";
 import { ModulePanel, lessonPlace } from "./CoursePanel";
@@ -94,7 +94,7 @@ function Editor({ l, module, crumbs, reload, refetch }: { l: Lesson; module: Rou
   const utils = trpc.useUtils();
   const navigate = useNavigate();
   const tags = trpc.hashtags.list.useQuery();
-  const [f, setF] = useState({ title: l.title, position: l.position, type: l.type as LessonType, status: l.status, intention: l.intention, durationMin: l.durationMin, videoUrl: l.videoUrl, testUrl: l.testUrl, testId: l.testId, hashtagIds: l.hashtagIds, exerciseKey: l.exerciseKey, part: l.part as Part });
+  const [f, setF] = useState({ title: l.title, position: l.position, type: l.type as LessonType, status: l.status, intention: l.intention, durationMin: l.durationMin, videoUrl: l.videoUrl, testUrl: l.testUrl, testId: l.testId, hashtagIds: l.hashtagIds, exerciseKey: l.exerciseKey, part: l.part as Part, presentation: l.presentation, steps: l.steps, takeaway: l.takeaway });
   const [rubrics, setRubrics] = useState<LessonRubrics>(l.rubrics);
   const [issues, setIssues] = useState(l.issues);
   const [conflict, setConflict] = useState(false);
@@ -107,9 +107,12 @@ function Editor({ l, module, crumbs, reload, refetch }: { l: Lesson; module: Rou
     if (l.videoUrl || !removed.includes("video")) out.add("video");
     if (l.testId || l.testUrl || !removed.includes("test")) out.add("test");
     if (l.intention) out.add("intention");
-    // La Présentation s'écrit dans l'expérience principale : elle y est toujours proposée
-    if (l.part === "experience" || hasBlocks(l.rubrics.presentation)) out.add("presentation");
-    for (const key of ["contenu", "vivre", "repartez", "exercice", "defi"] as const) if (hasBlocks(l.rubrics[key])) out.add(key);
+    // La fiche (Présentation, encadré) s'écrit dans l'expérience principale : elle y est toujours proposée
+    const main = l.part === "experience";
+    if (main || l.presentation) out.add("presentation");
+    if (main || l.steps) out.add("vivre");
+    if (main || l.takeaway) out.add("repartez");
+    for (const key of ["contenu", "exercice", "defi"] as const) if (hasBlocks(l.rubrics[key])) out.add(key);
     if (hasWritten(l.rubrics.plusLoin)) out.add("plusLoin");
     return out;
   });
@@ -170,14 +173,8 @@ function Editor({ l, module, crumbs, reload, refetch }: { l: Lesson; module: Rou
     flushSync(() => { reveal(key); if (!list.includes(first)) setBlocks(key, [...list, first]); });
     focusBlock(first);
   };
-  // « Vous repartez avec » : une ligne, gardée dans un paragraphe de la rubrique (son identifiant Notion ne change pas)
-  const repartez = rubrics.repartez.flatMap((b) => ("html" in b && b.type !== "heading" && !("draft" in b && b.draft) ? [plainOf(b.html)] : [])).join(" ");
-  const setRepartez = (v: string) => {
-    const list = live.current.rubrics.repartez;
-    const first = list.find((b) => b.type === "paragraph") ?? makeText("paragraph");
-    const html = v.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/\n+/g, " ");
-    setBlocks("repartez", [...list.filter((b) => b.type === "unknown"), { ...first, html } as CourseBlock]);
-  };
+  // Un champ de la fiche : il apparaît et reçoit le curseur
+  const addField = (id: "presentation" | "vivre" | "repartez", field: string) => { flushSync(() => reveal(id)); (document.querySelector(`[data-page-field="${field}"]`) as HTMLElement | null)?.focus(); };
   const insertInContent = (b: CourseBlock) => {
     flushSync(() => { reveal("contenu"); setBlocks("contenu", [...live.current.rubrics.contenu, b]); });
     focusBlock(b);
@@ -185,11 +182,11 @@ function Editor({ l, module, crumbs, reload, refetch }: { l: Lesson; module: Rou
   const offered: (PageItem & { block: PageBlock })[] = [
     { block: "video", id: "b-video", label: "Vidéo principale", desc: "Un lien vers la vidéo", icon: <Video size={14} />, add: () => addLink("video") },
     { block: "test", id: "b-test", label: "Test intégré", desc: "Un test du Catalogue des tests", icon: <CircleCheck size={14} />, add: () => addLink("test") },
-    { block: "presentation", id: "b-presentation", label: "Présentation", desc: "La première page de l’expérience", icon: <BookOpenText size={14} />, add: () => addRubric("presentation", "paragraph") },
+    { block: "presentation", id: "b-presentation", label: "Présentation", desc: "La page 1 de l’expérience", icon: <BookOpenText size={14} />, add: () => addField("presentation", "presentation") },
     { block: "intention", id: "b-intention", label: "Intention", desc: "Ce que l’expérience permet", icon: <Target size={14} />, add: () => { flushSync(() => reveal("intention")); (document.querySelector('[data-page-field="intention"]') as HTMLElement | null)?.focus(); } },
     { block: "contenu", id: "b-contenu", label: "Contenu", desc: "Texte, titres, couleurs, liens", icon: <Type size={14} />, add: () => addRubric("contenu", "paragraph") },
-    { block: "vivre", id: "b-vivre", label: "Ce que vous allez vivre", desc: "Les étapes, dans l’encadré de présentation", icon: <ListOrdered size={14} />, add: () => addRubric("vivre", "number") },
-    { block: "repartez", id: "b-repartez", label: "Vous repartez avec", desc: "Une ligne, dans l’encadré de présentation", icon: <Gift size={14} />, add: () => { flushSync(() => reveal("repartez")); (document.querySelector('[data-page-field="repartez"]') as HTMLElement | null)?.focus(); } },
+    { block: "vivre", id: "b-vivre", label: "Ce que vous allez vivre", desc: "Les étapes, dans l’encadré de présentation", icon: <ListOrdered size={14} />, add: () => addField("vivre", "steps") },
+    { block: "repartez", id: "b-repartez", label: "Vous repartez avec", desc: "Une ligne, dans l’encadré de présentation", icon: <Gift size={14} />, add: () => addField("repartez", "repartez") },
     { block: "exercice", id: "b-exercice", label: "Questions clés", desc: "Réponses dans « Mes réponses »", icon: <CircleHelp size={14} />, add: () => addRubric("exercice", "bullet") },
     { block: "defi", id: "b-defi", label: "Défi dans le réseau", desc: "Avec le bouton « J’ai relevé ce défi »", icon: <Flag size={14} />, add: () => addRubric("defi", "paragraph") },
     { block: "plusLoin", id: "b-plus-loin", label: "Pour aller plus loin", desc: "Lectures, liens, pistes", icon: <ArrowUpRight size={14} />, add: () => addRubric("plusLoin", "bullet") },
@@ -210,7 +207,12 @@ function Editor({ l, module, crumbs, reload, refetch }: { l: Lesson; module: Rou
   }, [saver.saveNow]);
 
   // Arrivée depuis « Écrire la présentation » : la page descend jusqu'à la rubrique
-  useEffect(() => { if (window.location.hash === "#presentation") document.getElementById("presentation")?.scrollIntoView({ block: "start" }); }, []);
+  useEffect(() => {
+    if (window.location.hash !== "#presentation") return;
+    const el = document.querySelector('[data-page-field="presentation"]') as HTMLElement | null;
+    el?.scrollIntoView({ block: "center" });
+    el?.focus({ preventScroll: true });
+  }, []);
 
   const place = lessonPlace(module, l.id);
   const prev = place?.prev;
@@ -258,37 +260,30 @@ function Editor({ l, module, crumbs, reload, refetch }: { l: Lesson; module: Rou
                 </PropRow>
               )}
               {shown.has("intention") && <PropRow icon={<Target size={15} strokeWidth={1.6} />} label="Intention" onRemove={() => { set({ intention: "" }); conceal("intention"); }}><AutoGrow field="intention" label="Intention" className="cr-prop" placeholder="Ce que l’expérience permet…" value={f.intention} onChange={(intention) => set({ intention })} /></PropRow>}
+              {/* La fiche de l'expérience : des champs de la base Expériences, lus en page 1 côté membre */}
+              {shown.has("presentation") && (
+                <PropRow icon={<BookOpenText size={15} strokeWidth={1.6} />} label="Présentation" onRemove={() => { set({ presentation: "" }); conceal("presentation"); }}>
+                  <AutoGrow field="presentation" label="Présentation" className="cr-prop" placeholder="Ce que la personne lit avant de commencer…" value={f.presentation} onChange={(presentation) => set({ presentation })} />
+                  <span className="block text-[11.5px] p-muted leading-snug">Page 1 de l’expérience, avant « Continuer vers l’expérience ». Une ligne vide sépare deux paragraphes.</span>
+                </PropRow>
+              )}
+              {shown.has("vivre") && (
+                <PropRow icon={<ListOrdered size={15} strokeWidth={1.6} />} label="Ce que vous allez vivre" onRemove={() => { set({ steps: "" }); conceal("vivre"); }}>
+                  <AutoGrow field="steps" label="Ce que vous allez vivre" className="cr-prop" placeholder="Une étape par ligne…" value={f.steps} onChange={(steps) => set({ steps })} />
+                  <span className="block text-[11.5px] p-muted leading-snug">Une étape par ligne, dans l’encadré, avec la durée.</span>
+                </PropRow>
+              )}
+              {shown.has("repartez") && (
+                <PropRow icon={<Gift size={15} strokeWidth={1.6} />} label="Vous repartez avec" onRemove={() => { set({ takeaway: "" }); conceal("repartez"); }}>
+                  <AutoGrow field="repartez" label="Vous repartez avec" className="cr-prop" placeholder="Ce que la personne emporte, en une ligne…" value={f.takeaway} onChange={(takeaway) => set({ takeaway: takeaway.replace(/\n+/g, " ") })} onEnter={() => undefined} />
+                </PropRow>
+              )}
             </div>
             <DocToolbar />
-            {shown.has("presentation") && (
-              <section className="cr-removable flex flex-col mb-7" aria-labelledby="presentation">
-                <div className="px-2 flex flex-wrap items-start justify-between gap-x-3"><h2 id="presentation" className="cr-doc-h flex-1 scroll-mt-24">Présentation</h2><RemoveBlock label="Présentation" filled={hasWritten(rubrics.presentation)} onRemove={() => removeRubric("presentation")} /><p className="m-0 mt-0.5 mb-2 basis-full text-[12px] p-muted">La première page de l’expérience pour le membre, avec l’encadré « Ce que vous allez vivre », avant « Continuer vers l’expérience ». Les vidéos n’y sont pas affichées.</p></div>
-                <BlockEditor label="Présentation" placeholder="Présentez l’expérience, ou tapez « / » pour insérer un bloc…" blocks={rubrics.presentation} onChange={(b) => setBlocks("presentation", b)} />
-              </section>
-            )}
             {shown.has("contenu") && (
               <section className="cr-removable flex flex-col" aria-label="Bloc Contenu">
                 <div className="flex flex-wrap items-center justify-between min-h-[28px] px-2"><span className="cr-remove text-[10px] font-medium tracking-[0.12em] p-muted">CONTENU</span><RemoveBlock label="Contenu" filled={hasWritten(rubrics.contenu)} onRemove={() => removeRubric("contenu")} /></div>
                 <BlockEditor label="Contenu" emptyHeight blocks={rubrics.contenu} onChange={(b) => setBlocks("contenu", b)} />
-              </section>
-            )}
-
-            {(shown.has("vivre") || shown.has("repartez")) && (
-              <section className="flex flex-col mt-7" aria-labelledby="vivre">
-                {shown.has("vivre") && (
-                  <div className="cr-removable flex flex-col">
-                    <div className="px-2 flex flex-wrap items-start justify-between gap-x-3"><h2 id="vivre" className="cr-doc-h flex-1">Ce que vous allez vivre</h2><RemoveBlock label="Ce que vous allez vivre" filled={hasWritten(rubrics.vivre)} onRemove={() => removeRubric("vivre")} /><p className="m-0 mt-0.5 mb-2 basis-full text-[12px] p-muted">Les étapes s’affichent dans l’encadré de présentation, avec la durée.</p></div>
-                    <BlockEditor label="Ce que vous allez vivre" addKind="number" addLabel="Ajouter une étape" placeholder="Une étape…" blocks={rubrics.vivre} onChange={(b) => setBlocks("vivre", b)} />
-                  </div>
-                )}
-                {shown.has("repartez") && (
-                  <div className="cr-removable flex flex-wrap items-start gap-x-3 mt-4 px-2">
-                    {!shown.has("vivre") && <h2 id="vivre" className="sr-only">Vous repartez avec</h2>}
-                    <span className="flex-[0_0_150px] pt-[7px] text-[14px] p-muted">Vous repartez avec</span>
-                    <div className="flex-[1_1_200px] min-w-0"><AutoGrow field="repartez" label="Vous repartez avec" className="cr-prop" placeholder="Ce que la personne emporte, en une ligne…" value={repartez} onChange={setRepartez} /></div>
-                    <RemoveBlock label="Vous repartez avec" filled={hasWritten(rubrics.repartez)} onRemove={() => removeRubric("repartez")} />
-                  </div>
-                )}
               </section>
             )}
 

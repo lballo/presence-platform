@@ -725,6 +725,10 @@ export const courseLessons = pgTable(
     testUrl: text("test_url").notNull().default(""),
     experiencePart: varchar("experience_part", { length: 16 }).notNull().default(""), // « Partie de l'expérience » : presentation, experience, prolonger
     exerciseKey: varchar("exercise_key", { length: 40 }).notNull().default(""), // « Exercice intégré » : constellation…, vide = aucun
+    // La fiche de l'expérience, en champs Notion : la page 1 côté membre et son encadré
+    presentation: text("presentation").notNull().default(""), // « Présentation »
+    steps: text("steps").notNull().default(""), // « Ce que vous allez vivre », une étape par ligne
+    takeaway: text("takeaway").notNull().default(""), // « Vous repartez avec »
     content: jsonb("content").$type<PageContent>().notNull().default({}),
     issues: jsonb("issues").$type<string[]>().notNull().default([]),
     notionEditedAt: timestamp("notion_edited_at", { withTimezone: true }),

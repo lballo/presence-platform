@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { lessonContentFromBlocks, lessonIssues, sameBlock, toCourseBlock, toNotionBlock } from "./notionBlocks";
-import { exerciseKeyIn, lineOfBlocks, stepsOfBlocks, type CourseBlock } from "./courseBlocks";
+import { exerciseKeyIn, paragraphsOf, type CourseBlock } from "./courseBlocks";
 import { exerciseKeyOfTitle, exerciseTitleOf } from "./exerciseList";
 import { brickSummary } from "./experiencePath";
 import type { NotionBlock, RichText } from "./notion";
@@ -30,34 +30,28 @@ describe("bloc Audio", () => {
   });
 });
 
-describe("« Ce que vous allez vivre » et « Vous repartez avec »", () => {
-  const page = [
-    text("heading_2", "Intention"), text("paragraph", "Passer de valeurs affichées à des choix concrets."),
-    text("heading_2", "Contenu"), text("paragraph", "Vos valeurs donnent une direction."),
-    text("heading_2", "Ce que vous allez vivre"), text("numbered_list_item", "Allumer une étoile"), text("numbered_list_item", "La relier à un souvenir"),
-    text("heading_2", "Vous repartez avec"), text("paragraph", "Vos trois valeurs clés."),
-    text("heading_2", "Exercice"), text("bulleted_list_item", "Quelle valeur avez-vous allumée en premier ?"),
-    text("heading_2", "Défi dans le réseau"), text("paragraph", "Partagez une valeur."),
-  ];
-  const content = lessonContentFromBlocks(page);
-  it("deux titres de rubrique de plus, reconnus comme Intention ou Défi", () => {
-    expect(Object.keys(content.headings!)).toEqual(["intention", "contenu", "vivre", "repartez", "exercice", "defi"]);
-    expect(stepsOfBlocks(content.rubrics!.vivre!)).toEqual(["Allumer une étoile", "La relier à un souvenir"]);
-    expect(lineOfBlocks(content.rubrics!.repartez!)).toBe("Vos trois valeurs clés.");
-    // Les étapes ne deviennent pas des questions
-    expect(content.rubrics!.exercice).toHaveLength(1);
+describe("la fiche de l'expérience en champs : Présentation, Ce que vous allez vivre, Vous repartez avec", () => {
+  it("l'encadré vient de la première expérience principale qui le remplit, avec sa durée", () => {
+    const vide = { steps: "", takeaway: "", durationMin: 5 };
+    const pleine = { steps: "1. Allumer une étoile\n- La relier à un souvenir\n\n", takeaway: " Vos trois valeurs clés. ", durationMin: 25 };
+    expect(brickSummary({ minutes: null }, [vide, pleine])).toEqual({ steps: ["Allumer une étoile", "La relier à un souvenir"], takeaway: "Vos trois valeurs clés.", minutes: 25 });
   });
-  it("facultatives : leur absence n'est pas signalée", () => {
-    const issues = lessonIssues(lessonContentFromBlocks(page.filter((_, i) => i < 4 || i > 8)), { type: "contenu", intention: "Passer de valeurs affichées à des choix concrets.", videoUrl: "", testUrl: "" });
-    expect(issues.join(" ")).not.toMatch(/vivre|repartez/i);
+  it("sans encadré écrit : pas d'étapes, la durée de l'expérience principale", () => {
+    expect(brickSummary({ minutes: null }, [{ steps: "", takeaway: "", durationMin: 15 }])).toEqual({ steps: [], takeaway: "", minutes: 15 });
+    expect(brickSummary({ minutes: null }, [])).toEqual({ steps: [], takeaway: "", minutes: null });
   });
-  it("l'encadré de la brique vient de la première expérience principale qui le remplit, avec sa durée", () => {
-    const module = { steps: "Ancienne étape", takeaway: "Ancien", minutes: 10 };
-    const vide = { content: { rubrics: {} }, durationMin: 5 };
-    const pleine = { content, durationMin: 25 };
-    expect(brickSummary(module, [vide, pleine])).toEqual({ steps: ["Allumer une étoile", "La relier à un souvenir"], takeaway: "Vos trois valeurs clés.", minutes: 25 });
-    // Aucune expérience ne le remplit : la fiche du module, comme avant
-    expect(brickSummary(module, [vide])).toEqual({ steps: ["Ancienne étape"], takeaway: "Ancien", minutes: 10 });
+  it("la Présentation devient des paragraphes : une ligne vide les sépare, un retour simple reste un retour", () => {
+    const blocks = paragraphsOf("Chaque oui est un non.\nÀ autre chose.\n\nDans cette expérience, vous <apprenez>.", "p4");
+    expect(blocks).toEqual([
+      { id: "p4-0", type: "paragraph", html: "Chaque oui est un non.<br>À autre chose." },
+      { id: "p4-1", type: "paragraph", html: "Dans cette expérience, vous &lt;apprenez&gt;." },
+    ]);
+    expect(paragraphsOf("  \n ", "x")).toEqual([]);
+  });
+  it("les anciens titres de rubrique ne sont plus attendus dans la page", () => {
+    const page = [text("heading_2", "Intention"), text("paragraph", "Passer à l'action."), text("heading_2", "Contenu"), text("paragraph", "Texte."), text("heading_2", "Exercice"), text("bulleted_list_item", "Une question ?"), text("heading_2", "Défi dans le réseau"), text("paragraph", "Un défi.")];
+    const issues = lessonIssues(lessonContentFromBlocks(page), { type: "contenu", intention: "Passer à l'action.", videoUrl: "", testUrl: "" });
+    expect(issues.join(" ")).not.toMatch(/Présentation|vivre|repartez/i);
   });
 });
 
@@ -75,26 +69,13 @@ describe("Exercice intégré", () => {
   });
 });
 
-describe("la Présentation, rubrique de l'expérience principale", () => {
+describe("Test intégré", () => {
   const page = [
     text("heading_2", "Intention"), text("paragraph", "Dire non sans se justifier."),
-    text("heading_2", "Présentation"), text("paragraph", "Poser une limite, c’est se respecter."), text("paragraph", "Voici ce qui vous attend."),
     text("heading_2", "Contenu"), text("paragraph", "L’autorité intérieure."),
     text("heading_2", "Exercice"), text("bulleted_list_item", "Où avez-vous dit oui trop vite ?"),
     text("heading_2", "Défi dans le réseau"), text("paragraph", "Partagez un non posé cette semaine."),
   ];
-  it("le titre « Présentation » ouvre sa rubrique, séparée du contenu", () => {
-    const c = lessonContentFromBlocks(page);
-    expect(c.rubrics?.presentation?.map((b) => ("html" in b ? b.html : ""))).toEqual(["Poser une limite, c’est se respecter.", "Voici ce qui vous attend."]);
-    expect(c.rubrics?.contenu?.map((b) => ("html" in b ? b.html : ""))).toEqual(["L’autorité intérieure."]);
-    expect(c.headings?.presentation).toBeTruthy();
-  });
-  it("une page sans Présentation n'est pas signalée : la rubrique est facultative", () => {
-    const without = page.filter((_, i) => i < 2 || i > 4);
-    const c = lessonContentFromBlocks(without);
-    expect(c.rubrics?.presentation).toEqual([]);
-    expect(lessonIssues(c, { type: "contenu", intention: "Dire non sans se justifier.", videoUrl: "", testUrl: "" }).join(" ")).not.toContain("Présentation");
-  });
   it("un test relié par « Tests liés » suffit pour une expérience de type Test", () => {
     const c = lessonContentFromBlocks(page);
     expect(lessonIssues(c, { type: "test", intention: "Dire non sans se justifier.", videoUrl: "", testUrl: "" }).join(" ")).toContain("aucun test intégré");

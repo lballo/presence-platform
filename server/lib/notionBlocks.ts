@@ -217,7 +217,7 @@ function pageIssues(content: PageContent, rubrics: readonly Rubric[], optional: 
 /** Le type d'une leçon sert d'étiquette et d'alerte : il ne change pas ce qu'elle peut contenir. */
 export function lessonIssues(content: PageContent, props: { type: LessonType; intention: string; videoUrl: string; testUrl: string; testProblem?: string | null; linkedTest?: boolean }): string[] {
   // « Pour aller plus loin » n'est pas attendu : il s'ajoute quand il sert
-  const out = pageIssues(content, LESSON_RUBRICS, ["plusLoin", "vivre", "repartez", "presentation"], props.intention);
+  const out = pageIssues(content, LESSON_RUBRICS, ["plusLoin"], props.intention);
   const shown = (key: RubricKey) => memberBlocks(content.rubrics?.[key] ?? []);
   const drafted = (key: RubricKey) => (content.rubrics?.[key] ?? []).some((b) => "draft" in b && b.draft);
   const label = LESSON_TYPE_LABEL[props.type];

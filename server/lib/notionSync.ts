@@ -150,6 +150,8 @@ export async function syncLessonPage(page: NotionPage, module: Pick<MethodModule
     intention, durationMin: num(page, "Durée estimée (min)"), videoUrl, testUrl, content, experiencePart: PART_OF[choice(page, "Partie de l'expérience")] ?? "",
     // « Exercice intégré » ; à défaut, un lien vers l'exercice laissé dans le contenu (les pages d'avant)
     exerciseKey: exerciseKeyOfTitle(choice(page, "Exercice intégré")) || exerciseKeyIn(LESSON_RUBRICS.flatMap(({ key }) => content.rubrics?.[key] ?? [])) || "",
+    // La fiche de l'expérience : la page 1 côté membre et son encadré
+    presentation: text(page, "Présentation"), steps: text(page, "Ce que vous allez vivre"), takeaway: text(page, "Vous repartez avec"),
     issues: [...lessonIssues(content, { type, intention, videoUrl, testUrl, testProblem: testUrlProblem(testUrl, env.appUrl), linkedTest: testPages.length > 0 }), ...copyIssues],
     notionEditedAt: new Date(page.last_edited_time), archivedAt: null, updatedAt: new Date(),
   };

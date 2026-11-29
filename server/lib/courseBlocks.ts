@@ -20,11 +20,8 @@ export type CourseBlock =
 /** Les rubriques d'une page de leçon, dans l'ordre de la page Notion. */
 export const LESSON_RUBRICS = [
   { key: "intention", title: "Intention" },
-  // Le texte d'ouverture de l'expérience principale (page 1 côté membre) : il vit dans sa fiche, pas dans une fiche à part
-  { key: "presentation", title: "Présentation" },
+  // « Présentation », « Ce que vous allez vivre » et « Vous repartez avec » sont des champs de la base Expériences, pas des rubriques
   { key: "contenu", title: "Contenu" },
-  { key: "vivre", title: "Ce que vous allez vivre" },
-  { key: "repartez", title: "Vous repartez avec" },
   { key: "exercice", title: "Exercice" },
   { key: "defi", title: "Défi dans le réseau" },
   { key: "plusLoin", title: "Pour aller plus loin" },
@@ -56,6 +53,13 @@ export function exerciseKeyIn(blocks: CourseBlock[]): string | null {
     if ("children" in b && b.children) { const k = exerciseKeyIn(b.children); if (k) return k; }
   }
   return null;
+}
+
+/** Un champ de texte de Notion en paragraphes : une ligne vide sépare deux paragraphes, un retour simple reste un retour. */
+export function paragraphsOf(text: string, idPrefix: string): CourseBlock[] {
+  const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  return text.replace(/\r\n?/g, "\n").split(/\n\s*\n/).map((s) => s.trim()).filter(Boolean)
+    .map((s, i): CourseBlock => ({ id: `${idPrefix}-${i}`, type: "paragraph", html: esc(s).replace(/\n/g, "<br>") }));
 }
 
 /** Texte sans mise en forme, pour comparer ou transmettre au coach. */

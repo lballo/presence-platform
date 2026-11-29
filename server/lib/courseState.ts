@@ -4,7 +4,7 @@ import { getDb } from "../queries/connection";
 import { courseLessonHashtags, courseLessons, courses, hashtags, methodModules, testLessonLinks, tests, type Course, type CourseLesson, type Member, type MethodModule } from "../../db/schema";
 import { testOpens } from "./testCatalog";
 import { LESSON_RUBRICS, memberBlocks, type Rubrics } from "./courseBlocks";
-import { brickFor, brickName, brickOrder } from "./experiencePath";
+import { brickFor, brickName, brickOrder, stepsOf } from "./experiencePath";
 
 const parisDay = (d: Date) => d.toLocaleDateString("fr-FR", { dateStyle: "long", timeZone: "Europe/Paris" });
 
@@ -22,6 +22,8 @@ export async function lessonView(lesson: CourseLesson, module: Pick<MethodModule
   return {
     id: lesson.id, title: lesson.title, position: lesson.position, type: lesson.type, intention: lesson.intention, durationMin: lesson.durationMin, videoUrl: lesson.videoUrl, testUrl: lesson.testUrl,
     part: lesson.experiencePart, exerciseKey: lesson.exerciseKey,
+    // L'encadré « Ce que vous allez vivre » / « Vous repartez avec », pris dans les champs de l'expérience
+    steps: stepsOf(lesson.steps), takeaway: lesson.takeaway.trim(),
     module: module ? { id: module.id, title: brickName(module) } : null,
     course: course ? { id: course.id, title: course.title, emoji: course.emoji } : null,
     hashtags: tags, rubrics,
