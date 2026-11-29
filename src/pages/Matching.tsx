@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router";
-import { Heart, X, RotateCcw, Pencil } from "lucide-react";
+import { Heart, X, RotateCcw, Pencil, ArrowLeft, UserRound } from "lucide-react";
 import { trpc } from "@/providers/trpc";
 import { PageHeader } from "@/components/Layout";
 import { Avatar } from "@/components/Avatar";
 import { plural } from "@/lib/format";
+import { ProfileView } from "./Profil";
 
 export default function Matching() {
   const utils = trpc.useUtils();
@@ -24,6 +25,17 @@ export default function Matching() {
   const [leaving, setLeaving] = useState<"left" | "right" | null>(null);
   const [gone, setGone] = useState<number[]>([]);
   const busy = useRef(false);
+  // Un clic (sans glisser) sur la fiche ouvre le profil complet par-dessus la pile
+  const moved = useRef(0);
+  const [viewing, setViewing] = useState<number | null>(null);
+  useEffect(() => {
+    if (viewing === null) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setViewing(null); };
+    const overflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    window.addEventListener("keydown", onKey);
+    return () => { window.removeEventListener("keydown", onKey); document.body.style.overflow = overflow; };
+  }, [viewing]);
 
   const visible = (deck.data ?? []).filter((m) => !gone.includes(m.id));
   const cur = visible[0];
@@ -63,13 +75,14 @@ export default function Matching() {
                 key={cur.id}
                 className="absolute inset-0 rounded-3xl overflow-hidden select-none cursor-grab touch-none shadow-xl"
                 style={{ background: "#141211", transform: cardTransform, opacity: leaving ? 0 : 1, transition: leaving ? "transform .36s cubic-bezier(.4,0,.8,.6), opacity .36s ease-in" : startX === null ? "transform .25s" : "none" }}
-                onPointerDown={(e) => { if (leaving) return; setStartX(e.clientX); e.currentTarget.setPointerCapture(e.pointerId); }}
-                onPointerMove={(e) => { if (startX !== null && !leaving) setDx(e.clientX - startX); }}
-                onPointerUp={() => { if (leaving) return; if (dx > 110) decide(true); else if (dx < -110) decide(false); else setDx(0); setStartX(null); }}
+                onPointerDown={(e) => { if (leaving) return; moved.current = 0; setStartX(e.clientX); e.currentTarget.setPointerCapture(e.pointerId); }}
+                onPointerMove={(e) => { if (startX !== null && !leaving) { setDx(e.clientX - startX); moved.current = Math.max(moved.current, Math.abs(e.clientX - startX)); } }}
+                onPointerUp={() => { if (leaving) return; if (dx > 110) decide(true); else if (dx < -110) decide(false); else { setDx(0); if (moved.current < 6) setViewing(cur.id); } setStartX(null); }}
               >
                 {cur.photoUrl ? <img src={cur.photoUrl} alt="" className="absolute inset-0 w-full h-full object-cover object-top pointer-events-none" /> : <span className="absolute inset-0 flex items-start justify-center pt-[22%] serif text-[150px] italic" style={{ color: "var(--p-gold-bright)", background: "linear-gradient(160deg,#46403C,#141211)" }}>{cur.initials}</span>}
                 <span className="absolute inset-0" style={{ background: "linear-gradient(180deg, rgba(14,13,12,0) 38%, rgba(14,13,12,0.6) 62%, rgba(14,13,12,0.94) 100%)" }} />
                 <span className="absolute top-4 left-4 h-8 px-3.5 rounded-full bg-white text-[13px] font-medium flex items-center gap-2" style={{ color: "#141211" }}><span className="w-1.5 h-1.5 rounded-full" style={{ background: "var(--p-accent)" }} />Affinité {cur.affinity}</span>
+                <button type="button" className="absolute top-4 right-4 h-8 px-3.5 rounded-full bg-white text-[13px] font-medium flex items-center gap-1.5 cursor-pointer" style={{ color: "#141211" }} onPointerDown={(e) => e.stopPropagation()} onPointerUp={(e) => e.stopPropagation()} onClick={() => setViewing(cur.id)}><UserRound size={14} /> Voir le profil</button>
                 <span className="absolute top-[74px] left-5 px-3 py-1 border-[3px] border-white rounded-lg text-white text-[22px] font-semibold tracking-widest -rotate-12" style={{ opacity: Math.max(0, Math.min(1, -stamp)) }}>PASSER</span>
                 <span className="absolute top-[74px] right-5 px-3 py-1 border-[3px] rounded-lg bg-white/90 text-[22px] font-semibold tracking-widest rotate-12" style={{ opacity: Math.max(0, Math.min(1, stamp)), borderColor: "var(--p-accent)", color: "var(--p-accent)" }}>{isAmour ? "OUI" : "ÉCHANGER"}</span>
                 <div className="absolute left-0 right-0 bottom-0 p-6 flex flex-col gap-2.5 text-white">
@@ -123,6 +136,23 @@ export default function Matching() {
           </section>
         </aside>
       </div>
+
+      {viewing !== null && (
+        <div role="dialog" aria-modal="true" aria-label="Profil" className="fixed inset-0 z-50 overflow-y-auto" style={{ background: "rgba(14,13,12,0.72)" }} onClick={() => setViewing(null)}>
+          <div className="max-w-[1100px] mx-auto sm:my-8 sm:rounded-3xl px-5 sm:px-8 pb-8 min-h-full sm:min-h-0" style={{ background: "var(--p-bg)" }} onClick={(e) => e.stopPropagation()}>
+            <div className="sticky top-0 z-10 -mx-5 sm:-mx-8 px-5 sm:px-8 py-4 mb-2 flex flex-wrap items-center justify-between gap-3 sm:rounded-t-3xl" style={{ background: "var(--p-bg)", borderBottom: "1px solid var(--p-line)" }}>
+              <button type="button" className="p-btn-outline p-btn-sm" onClick={() => setViewing(null)}><ArrowLeft size={15} /> Retour aux profils</button>
+              {cur && viewing === cur.id && (
+                <div className="flex items-center gap-2">
+                  <button type="button" className="p-btn-outline p-btn-sm" disabled={!!leaving} onClick={() => { setViewing(null); decide(false); }}><X size={15} /> Passer</button>
+                  <button type="button" className="p-btn-primary p-btn-sm" disabled={!!leaving} onClick={() => { setViewing(null); decide(true); }}><Heart size={15} fill="currentColor" /> {isAmour ? "Oui" : "Proposer un échange"}</button>
+                </div>
+              )}
+            </div>
+            <div className="pt-4"><ProfileView id={viewing} onClose={() => setViewing(null)} /></div>
+          </div>
+        </div>
+      )}
 
       {match && (
         <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 flex items-center justify-center p-6" style={{ background: "rgba(14,13,12,0.9)" }} onClick={() => setMatch(null)}>

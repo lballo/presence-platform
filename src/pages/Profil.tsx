@@ -22,8 +22,9 @@ export default function Profil() {
 /**
  * La fiche elle-même. Pour la mienne : pas de bouton retour, la modification s'ouvre sur place,
  * et « extra » ajoute ce que moi seul vois (objectifs, réservation).
+ * Ouverte par-dessus une autre page (Trouver mon binôme), « onClose » remplace le retour.
  */
-export function ProfileView({ id, onEdit, extra }: { id: number; onEdit?: () => void; extra?: ReactNode }) {
+export function ProfileView({ id, onEdit, extra, onClose }: { id: number; onEdit?: () => void; extra?: ReactNode; onClose?: () => void }) {
   const navigate = useNavigate();
   const me = trpc.members.me.useQuery();
   const p = trpc.members.profile.useQuery({ id }, { enabled: !!id });
@@ -36,7 +37,7 @@ export function ProfileView({ id, onEdit, extra }: { id: number; onEdit?: () => 
 
   return (
     <>
-      {!m.isMe && <button type="button" className="p-btn-outline p-btn-sm mb-5" onClick={() => (window.history.length > 1 ? navigate(-1) : navigate("/membres"))}><ArrowLeft size={15} /> Retour</button>}
+      {!m.isMe && !onClose && <button type="button" className="p-btn-outline p-btn-sm mb-5" onClick={() => (window.history.length > 1 ? navigate(-1) : navigate("/membres"))}><ArrowLeft size={15} /> Retour</button>}
 
       <article className="p-card overflow-hidden flex flex-wrap mb-6">
         <div className="flex-[1_1_280px] max-w-full h-[300px] sm:h-auto sm:min-h-[340px]" style={{ background: "var(--p-surface-2)" }}>
