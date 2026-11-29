@@ -23,14 +23,14 @@ export default function BuildTests() {
   useFreshNotion(status.data);
   const d = q.data;
   return (
-    <CreatorShell crumbs={[{ label: "Tests de Mes ressources" }]}>
+    <CreatorShell crumbs={[{ label: "Mes tests" }]}>
     <main className="w-full max-w-[1350px] mx-auto px-4 lg:px-10 pt-8 pb-14 flex flex-col gap-6">
       <div><p className="m-0 mb-2 text-[12px] font-medium" style={{ color: "var(--p-accent)" }}>VOTRE ESPACE DE TRANSMISSION</p><h1 className="m-0 text-[30px] leading-9">Vos tests.</h1><p className="m-0 mt-2 text-[14px] p-muted">Déposez un fichier, essayez-le, suivez les passages.</p></div>
       <NotionBar />
       <section className="flex flex-col gap-3" aria-labelledby="themes-tests">
         <div className="flex flex-col gap-1">
           <h2 id="themes-tests" className="m-0 text-[20px]">Thèmes</h2>
-          <span className="text-[14px] p-muted">Titres, introductions, ordre et statut se modifient dans la page Notion « Catalogue de tests ». Seul un thème publié apparaît dans Mes ressources.</span>
+          <span className="text-[14px] p-muted">Titres, introductions, ordre et statut se modifient dans la page Notion « Catalogue de tests ». Seul un thème publié apparaît dans Mes tests.</span>
         </div>
         {d?.themes.length === 0 && <div className="p-soft p-6 text-center p-muted">Aucun thème pour l’instant : synchronisez pour reprendre ceux de Notion.</div>}
         <div className="flex flex-wrap gap-2">

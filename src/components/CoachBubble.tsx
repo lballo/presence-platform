@@ -51,8 +51,10 @@ export function CoachBubble() {
   }, [inTour]);
   const dismissHint = () => { setHint(false); try { sessionStorage.setItem(HINT_KEY, "1"); } catch { /* ignore */ } };
 
-  // La page Présence IA contient déjà le coach en grand format
-  if (pathname.startsWith("/parcours/presence-ia")) return null;
+  // La page Coach IA contient déjà le coach en grand format
+  if (pathname.startsWith("/parcours/coach-ia") || pathname.startsWith("/parcours/presence-ia")) return null;
+  // Un exercice occupe tout l'écran : la bulle en couvrirait le bas.
+  if (pathname.startsWith("/parcours/exercices/")) return null;
 
   return (
     <div className="fixed z-40 right-3 bottom-[80px] sm:right-6 lg:bottom-6 flex flex-col items-end gap-3 pointer-events-none" style={{ marginBottom: "env(safe-area-inset-bottom)" }}>

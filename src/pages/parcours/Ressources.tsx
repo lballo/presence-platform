@@ -9,7 +9,7 @@ import { parisLongDate } from "@/lib/format";
 
 type Theme = RouterOutputs["resources"]["catalog"]["themes"][number];
 
-/** Mes ressources : une rubrique par thème publié, avec ses tests. Plus tard, d'autres ressources viendront ici. */
+/** Mes tests (anciennement Mes ressources) : une rubrique par thème publié, avec ses tests. Plus tard, d'autres ressources viendront ici. */
 export default function Ressources() {
   const q = trpc.resources.catalog.useQuery();
   const [params, setParams] = useSearchParams();
@@ -20,7 +20,7 @@ export default function Ressources() {
   const shown = (d?.themes ?? []).map((t) => ({ ...t, tests: todoOnly ? t.tests.filter((x) => !x.lastPassedAt) : t.tests })).filter((t) => !todoOnly || t.tests.length > 0);
   return (
     <>
-      <PageHeader eyebrow="Mon parcours" title="Mes ressources" intro="Des tests pour mieux vous connaître. Vos résultats restent privés : vous choisissez ce que vous montrez, thème par thème, depuis votre profil." />
+      <PageHeader eyebrow="Mon parcours" title="Mes tests" intro="Des tests pour mieux vous connaître. Vos résultats restent privés : vous choisissez ce que vous montrez, thème par thème, depuis votre profil." />
       <ConsentDialog open={asking} onDone={() => setAsking(false)} />
       {q.isLoading && <p className="p-muted text-center py-10 m-0">Chargement…</p>}
       {d && d.themes.length === 0 && <div className="p-soft p-10 text-center p-muted">Vos premiers tests arrivent bientôt.</div>}
@@ -55,7 +55,7 @@ function ThemeSection({ theme }: { theme: Theme }) {
           const done = !!x.lastPassedAt;
           return (
             <li key={x.id} className="flex">
-              <Link to={`/parcours/ressources/test/${x.id}`} className="p-card p-4 flex items-start gap-3 no-underline flex-1 min-w-0" style={{ color: "var(--p-ink)" }}>
+              <Link to={`/parcours/tests/${x.id}`} className="p-card p-4 flex items-start gap-3 no-underline flex-1 min-w-0" style={{ color: "var(--p-ink)" }}>
                 <span aria-hidden="true" className="w-7 h-7 rounded-full flex items-center justify-center flex-none mt-0.5" style={done ? { background: "var(--p-accent)", color: "#fff" } : { border: "1.5px solid var(--p-line-2)" }}>{done && <Check size={15} />}</span>
                 <span className="flex flex-col gap-1.5 min-w-0 flex-1">
                   <span className="font-medium text-[16.5px] leading-snug">{x.title}</span>

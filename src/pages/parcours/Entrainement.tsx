@@ -807,8 +807,8 @@ function Result({ summary: s, vision: v, transcript, recording, audioOnly, title
           )}
           {sending === "sent" && (
             <>
-              <p className="m-0 text-[14px]">C’est parti : l’analyse prend quelques minutes. Vous la retrouverez dans Présence IA, rubrique « Mes analyses ».</p>
-              <Link to="/parcours/presence-ia?onglet=video" className="p-btn-ghost text-[13.5px] no-underline self-start">Aller à Présence IA <ArrowRight size={14} /></Link>
+              <p className="m-0 text-[14px]">C’est parti : l’analyse prend quelques minutes. Vous la retrouverez dans l’onglet Analyse vidéo, rubrique « Mes analyses ».</p>
+              <Link to="/parcours/analyse-video" className="p-btn-ghost text-[13.5px] no-underline self-start">Aller à Analyse vidéo <ArrowRight size={14} /></Link>
             </>
           )}
           {sending === "error" && (

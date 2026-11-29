@@ -87,7 +87,7 @@ const refuse = (status: number, text: string) => new Response(text, { status, he
 export async function serveTest(testId: number, token: string | undefined): Promise<Response> {
   if (!Number.isInteger(testId)) return refuse(404, "Ce test n’existe pas.");
   const access = readTestToken(token, testId);
-  if (!access) return refuse(403, "Ce lien n’est plus valable. Rouvrez le test depuis Mes ressources.");
+  if (!access) return refuse(403, "Ce lien n’est plus valable. Rouvrez le test depuis Mes tests.");
   const [test] = await getDb().select({ path: tests.htmlPath, status: tests.status, archivedAt: tests.archivedAt }).from(tests).where(eq(tests.id, testId)).limit(1);
   if (!test?.path || test.archivedAt || (test.status !== "publie" && !access.preview)) return refuse(404, "Ce test n’est pas disponible.");
   const data = await downloadBuffer("testFile", test.path);

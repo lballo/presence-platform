@@ -24,7 +24,9 @@ import Confidentialite from "@/pages/parametres/Confidentialite";
 import Documents from "@/pages/parametres/Documents";
 import DocumentPage from "@/pages/documents/DocumentPage";
 import CompteSupprime from "@/pages/auth/CompteSupprime";
-import PresenceIA from "@/pages/PresenceIA";
+import { AnalyseVideoPage, CoachIAPage } from "@/pages/PresenceIA";
+import TableauDeBord from "@/pages/parcours/TableauDeBord";
+import ExercicePage from "@/pages/parcours/ExercicePage";
 import Entrainement from "@/pages/parcours/Entrainement";
 import Analysis from "@/pages/Analysis";
 import TalkShow from "@/pages/TalkShow";
@@ -67,6 +69,12 @@ import ChoisirMotDePasse from "@/pages/auth/ChoisirMotDePasse";
 import Invitation from "@/pages/auth/Invitation";
 import AccesTermine from "@/pages/auth/AccesTermine";
 import Desinscription from "@/pages/auth/Desinscription";
+
+/** L'ancien onglet « Présence IA » : l'analyse vidéo (« ?onglet=video ») ou le coach. */
+function PresenceIaMoved() {
+  const { search } = useLocation();
+  return <Navigate to={new URLSearchParams(search).get("onglet") === "video" ? "/parcours/analyse-video" : "/parcours/coach-ia"} replace />;
+}
 
 /** Une ancienne adresse : on garde la suite du chemin et les paramètres, pour ne casser aucun lien. */
 function Moved({ from, to }: { from: string; to: string }) {
@@ -117,21 +125,28 @@ export default function App() {
           <Route path="/profil/localisation" element={<Localisation />} />
           <Route path="/profil/coaching" element={<Coaching />} />
         </Route>
+        {/* Mon parcours (29 nov. 2026) : tableau de bord, Mes parcours, Mes tests, Coach IA, Entraînement direct, Analyse vidéo */}
         <Route path="/parcours" element={<ParcoursLayout />}>
-          <Route index element={<Parcours />} />
-          <Route path="ressources" element={<Ressources />} />
-          <Route path="presence-ia" element={<PresenceIA />} />
+          <Route index element={<TableauDeBord />} />
+          <Route path="formations" element={<Parcours />} />
+          <Route path="tests" element={<Ressources />} />
+          <Route path="coach-ia" element={<CoachIAPage />} />
           <Route path="entrainement" element={<Entrainement />} />
+          <Route path="analyse-video" element={<AnalyseVideoPage />} />
           <Route path="accompagnement" element={<AccompagnementPage />} />
         </Route>
-        <Route path="/parcours/presence-ia/analyse/:id" element={<Analysis />} />
-        <Route path="/parcours/formations" element={<Navigate to="/parcours" replace />} />
-        <Route path="/parcours/tests" element={<Navigate to="/parcours/ressources" replace />} />
+        <Route path="/parcours/analyse-video/:id" element={<Analysis />} />
+        <Route path="/parcours/tests/:id" element={<TestPage />} />
+        <Route path="/parcours/exercices/:key" element={<ExercicePage />} />
+        {/* Anciennes adresses de Mon parcours */}
+        <Route path="/parcours/presence-ia" element={<PresenceIaMoved />} />
+        <Route path="/parcours/presence-ia/analyse/*" element={<Moved from="/parcours/presence-ia/analyse" to="/parcours/analyse-video" />} />
+        <Route path="/parcours/ressources" element={<Moved from="/parcours/ressources" to="/parcours/tests" />} />
+        <Route path="/parcours/ressources/test/*" element={<Moved from="/parcours/ressources/test" to="/parcours/tests" />} />
         {/* Mon journal personnel retiré pour le moment : JournalPage.tsx reste prêt à revenir */}
         <Route path="/parcours/journal" element={<Navigate to="/parcours" replace />} />
         <Route path="/parcours/coach" element={<Navigate to="/parametres/confidentialite/memoire" replace />} />
         <Route path="/parcours/memoire" element={<Navigate to="/parametres/confidentialite/memoire" replace />} />
-        <Route path="/parcours/ressources/test/:id" element={<TestPage />} />
         <Route path="/parcours/:courseId" element={<CoursePage />} />
         <Route path="/parcours/:courseId/lecon/:lessonId" element={<LessonPage />} />
         <Route path="/parcours/:courseId/module/:moduleId" element={<LegacyModuleRedirect />} />

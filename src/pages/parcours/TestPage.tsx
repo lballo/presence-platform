@@ -15,7 +15,7 @@ export default function TestPage() {
   const { id } = useParams();
   const testId = Number(id);
   const q = trpc.resources.test.useQuery({ id: testId }, { enabled: !!testId });
-  const back = <Link to="/parcours/ressources" className="p-btn-ghost no-underline self-start"><ArrowLeft size={15} /> Mes ressources</Link>;
+  const back = <Link to="/parcours/tests" className="p-btn-ghost no-underline self-start"><ArrowLeft size={15} /> Mes tests</Link>;
   if (q.error) return <div className="flex flex-col gap-4">{back}<p className="p-soft p-8 text-center p-muted m-0">Ce test n’est pas disponible.</p></div>;
   if (!q.data) return <p className="p-muted text-center py-20 m-0">Chargement…</p>;
   return <div className="flex flex-col gap-5 max-w-[860px]">{back}<Test key={q.data.id} t={q.data} /></div>;

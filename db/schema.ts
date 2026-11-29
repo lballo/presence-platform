@@ -1222,3 +1222,19 @@ export const coachingSyncRuns = pgTable("coaching_sync_runs", {
   status: varchar("status", { length: 12 }).notNull().default("en_cours"),
   detail: text("detail").notNull().default(""),
 });
+
+/**
+ * Les exercices intégrés à Présence (la constellation de valeurs…) : ce qu'ils gardent d'une visite à
+ * l'autre, chiffré pour le seul membre. Une ligne par membre et par exercice ; `key` désigne l'exercice
+ * (voir server/lib/exerciseHost.ts). Migration : 0026_exercise_states.sql.
+ */
+export const exerciseStates = pgTable(
+  "exercise_states",
+  {
+    memberId: integer("member_id").notNull().references(() => members.id, { onDelete: "cascade" }),
+    key: varchar("key", { length: 40 }).notNull(),
+    stateEnc: text("state_enc").notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (t) => ({ pk: primaryKey({ columns: [t.memberId, t.key] }) }),
+);

@@ -33,7 +33,7 @@ export const PANELS = {
 
 /** Le tuto du coach : une bulle par étape, deux phrases au plus. */
 export const TOUR_STEPS = [
-  { target: "/parcours", text: "Dans Mon parcours, retrouvez vos formations et Présence IA, pour vous entraîner à la prise de parole et faire analyser vos vidéos." },
+  { target: "/parcours", text: "Dans Mon parcours, retrouvez votre tableau de bord, vos parcours, vos tests, le coach IA, l’entraînement en direct et l’analyse de vos vidéos." },
   { target: "coach", text: "Et moi, je suis votre coach. Posez-moi vos questions, je vous guide au quotidien." },
   { target: "/membres", text: "Dans Membres, « Trouver mon binôme » vous fait découvrir ceux qui correspondent à vos objectifs." },
   { target: "/ruches", text: "Les ruches sont nos petits cercles. Rejoignez ou créez une communauté ou un projet." },
@@ -49,7 +49,7 @@ export const SECTION_BUBBLES: Record<string, string> = {
   "/messages": "Écrivez directement à un membre. Votre premier message rapporte 10 miels.",
   "/membres": "L’annuaire du réseau. Cherchez un parcours, une ville, une envie, ou trouvez votre binôme.",
   "/talk-show": "Les talks des membres. Regardez, inspirez-vous, et proposez le vôtre.",
-  "/parcours": "Vos formations, vos tests, votre journal et Présence IA. Une section s’ouvre chaque semaine, et vos réponses restent privées.",
+  "/parcours": "Votre tableau de bord, vos parcours, vos tests, le coach IA, l’entraînement en direct et l’analyse vidéo. Une section s’ouvre chaque semaine, et vos réponses restent privées.",
 };
 
 /** La rubrique dont la bulle reste à montrer sur cette page. */

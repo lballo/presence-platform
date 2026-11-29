@@ -4,7 +4,7 @@ import { TRPCError } from "@trpc/server";
 import { createRouter, procFor } from "../middleware";
 import { getDb } from "../queries/connection";
 import {
-  adminLog, coachMemory, coachMessages, coachSettings, courseAssignments, courseEnrollments, emailPreferences, emailSends, eventRegistrations, events, forumDrafts, forumPosts, forumReplies, hiveMembers, hivePosts, hives,
+  adminLog, coachMemory, exerciseStates, coachMessages, coachSettings, courseAssignments, courseEnrollments, emailPreferences, emailSends, eventRegistrations, events, forumDrafts, forumPosts, forumReplies, hiveMembers, hivePosts, hives,
   eventSeries, honeyLedger, invitations, journalEntries, lessonProgress, memberActivity, memberTagLinks, members, messages, moduleProgress, notifications, profileThemeShares, reports, sectionProgress, swipes, talks, testResults, workflowRuns, type Member,
   coachingEngagements, coachingJournal,
 } from "../../db/schema";
@@ -95,6 +95,7 @@ export async function anonymize(m: Member) {
     db.delete(testResults).where(eq(testResults.memberId, m.id)),
     db.delete(profileThemeShares).where(eq(profileThemeShares.memberId, m.id)),
     db.delete(coachMemory).where(eq(coachMemory.memberId, m.id)),
+    db.delete(exerciseStates).where(eq(exerciseStates.memberId, m.id)),
     db.delete(coachSettings).where(eq(coachSettings.memberId, m.id)),
     db.delete(moduleProgress).where(eq(moduleProgress.memberId, m.id)),
     db.delete(lessonProgress).where(eq(lessonProgress.memberId, m.id)),

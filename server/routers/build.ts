@@ -782,7 +782,7 @@ export const buildRouter = createRouter({
     if (!model) throw new TRPCError({ code: "NOT_FOUND", message: "Modèle introuvable." });
     if (!emailReady()) throw new TRPCError({ code: "PRECONDITION_FAILED", message: SKIP_LABEL.sans_cle });
     const values = { prenom: ctx.member.firstName, section: "Exemple de section", lecon: "Exemple de leçon", formation: "Exemple de formation" };
-    const r = await sendMemberEmail(ctx.member, { category: "formations", kind: "essai", template: model.key, subject: `[Essai] ${fillTemplate(model.emailSubject, values)}`, body: fillTemplate(model.emailBody, values), cta: { label: "Voir mes formations", href: `${env.appUrl}/parcours` } });
+    const r = await sendMemberEmail(ctx.member, { category: "formations", kind: "essai", template: model.key, subject: `[Essai] ${fillTemplate(model.emailSubject, values)}`, body: fillTemplate(model.emailBody, values), cta: { label: "Voir mes parcours", href: `${env.appUrl}/parcours/formations` } });
     if (r.status !== "envoye") throw new TRPCError({ code: "BAD_GATEWAY", message: SKIP_LABEL[r.reason] ?? "L’envoi a échoué." });
     return { to: ctx.member.email };
   }),

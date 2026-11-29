@@ -31,7 +31,7 @@ export default function CoursePage() {
     },
     onError: (e) => toast.error(e.message),
   });
-  const back = <Link to="/parcours" className="p-btn-ghost no-underline self-start"><ArrowLeft size={15} /> Mes formations</Link>;
+  const back = <Link to="/parcours/formations" className="p-btn-ghost no-underline self-start"><ArrowLeft size={15} /> Mes parcours</Link>;
   if (q.isLoading) return <p className="p-muted text-center py-10 m-0">Chargement…</p>;
   if (!q.data) return <div className="flex flex-col gap-4">{back}<p className="p-muted m-0">{q.error?.message ?? "Cette formation n’est pas accessible."}</p></div>;
   const c = q.data;

@@ -6,12 +6,12 @@ import { parisLongDate } from "@/lib/format";
 
 type Card = RouterOutputs["courses"]["list"][number];
 
-/** Mes formations, côte à côte : couverture, titre, progression, prochaine leçon. */
+/** Mes parcours (les formations), côte à côte : couverture, titre, progression, prochaine leçon. */
 export default function Parcours() {
   const list = trpc.courses.list.useQuery();
   return (
     <>
-      <PageHeader eyebrow="Mon parcours" title="Mes formations" intro="Une section s’ouvre chaque semaine. Avancez à votre rythme : tout ce que vous écrivez reste dans votre journal privé." />
+      <PageHeader eyebrow="Mon parcours" title="Mes parcours" intro="Une section s’ouvre chaque semaine. Avancez à votre rythme : vos réponses restent privées." />
       {list.isLoading && <p className="p-muted text-center py-10 m-0">Chargement…</p>}
       {list.data?.length === 0 && <div className="p-soft p-10 text-center p-muted flex flex-col items-center gap-3"><Compass size={28} /><span>Votre première formation arrive bientôt.</span></div>}
       <div className="grid gap-5" style={{ gridTemplateColumns: "repeat(auto-fill, minmax(min(320px, 100%), 1fr))" }}>

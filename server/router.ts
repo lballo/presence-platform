@@ -24,6 +24,7 @@ import { coachMemoryRouter } from "./routers/coachMemory";
 import { buildRouter } from "./routers/build";
 import { emailPrefsRouter } from "./routers/emailPrefs";
 import { accountRouter } from "./routers/account";
+import { parcoursRouter } from "./routers/parcours";
 
 export const appRouter = createRouter({
   ping: publicProc.query(() => ({ ok: true, ts: Date.now() })),
@@ -50,6 +51,7 @@ export const appRouter = createRouter({
   coaching: coachingRouter,
   coachMemory: coachMemoryRouter,
   build: buildRouter,
+  parcours: parcoursRouter,
   emailPrefs: emailPrefsRouter,
   account: accountRouter,
 });

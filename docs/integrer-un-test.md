@@ -4,15 +4,15 @@ Réseau Présence : https://presence-platform.onrender.com
 
 Vos tests sont des pages HTML autonomes. Il y a deux façons de les proposer :
 
-- **Dans Mes ressources** (`/parcours/ressources`) : le test est catalogué dans Notion et son fichier est déposé sur le réseau. C'est la façon conseillée, voir plus bas.
+- **Dans Mes tests** (`/parcours/tests`) : le test est catalogué dans Notion et son fichier est déposé sur le réseau. C'est la façon conseillée, voir plus bas.
 - **Dans une leçon** : le test est hébergé ailleurs et son adresse va dans le champ **Test intégré**.
 
 Dans les deux cas, le réseau récupère le résultat à une condition : ajouter quelques lignes à la fin du test.
 
-## Mes ressources : le catalogue de tests
+## Mes tests : le catalogue de tests
 
 1. Dans Notion, page **Catalogue de tests**, remplissez la fiche du test dans la base **Catalogue des tests** : thèmes, description, durée, leçons liées, « Peut être refait », statut. Notion fait foi pour tout cela, et l'application ne l'écrit jamais.
-2. Déposez le fichier : dans le champ **Fichier HTML** de Notion, ou depuis `/admin`, onglet Construire, **Tests de Mes ressources**. Inutile de passer par GitHub. Le dernier fichier déposé, d'un côté ou de l'autre, est celui qui s'affiche.
+2. Déposez le fichier : dans le champ **Fichier HTML** de Notion, ou depuis `/admin`, onglet Construire, **Tests de Mes tests**. Inutile de passer par GitHub. Le dernier fichier déposé, d'un côté ou de l'autre, est celui qui s'affiche.
 3. Cochez **Résultat enregistré** si le fichier contient le code ci-dessous. Construire signale un désaccord entre la case et le fichier.
 4. Dans Construire, **Essayer** ouvre le test comme un membre, même en brouillon, sans rien enregistrer.
 5. Passez le test et son thème au statut publié : une rubrique apparaît par thème publié, et un test à plusieurs thèmes apparaît dans chacune.
@@ -73,11 +73,11 @@ envoyerResultat({
 | `score` | non | un nombre, ou un texte de 40 caractères |
 | `details` | non | 40 valeurs simples : texte, nombre, vrai ou faux |
 
-Le membre peut refaire le test : chaque résultat s'ajoute à ses passages, et le dernier s'affiche. Dans Mes ressources, c'est aussi le plus récent qui s'affiche dans son profil : `label` est le seul champ que les autres membres peuvent voir, et seulement si le membre le choisit. Si `label` est vide, c'est `score`. `summary` reste privé. Donnez donc à `label` une forme courte et montrable.
+Le membre peut refaire le test : chaque résultat s'ajoute à ses passages, et le dernier s'affiche. Dans Mes tests, c'est aussi le plus récent qui s'affiche dans son profil : `label` est le seul champ que les autres membres peuvent voir, et seulement si le membre le choisit. Si `label` est vide, c'est `score`. `summary` reste privé. Donnez donc à `label` une forme courte et montrable.
 
 ## Hauteur de la page (facultatif)
 
-Dans Mes ressources, le cadre s'ajuste tout seul. Pour un test hébergé ailleurs, il s'affiche par défaut sur 640 pixels de haut. Pour qu'il s'ajuste à votre page :
+Dans Mes tests, le cadre s'ajuste tout seul. Pour un test hébergé ailleurs, il s'affiche par défaut sur 640 pixels de haut. Pour qu'il s'ajuste à votre page :
 
 ```js
 window.parent.postMessage(

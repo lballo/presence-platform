@@ -1,0 +1,793 @@
+<!DOCTYPE html>
+<!-- Ma constellation de valeurs : exercice fourni par Laura Ballo (29 nov. 2026), servi par Présence (server/lib/exerciseHost.ts). Seuls les textes sur l'enregistrement ont été adaptés : les réponses vont dans l'espace Présence du membre, chiffrées. -->
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ma constellation de valeurs · Présence</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,300;0,400;0,500;0,600;1,400;1,500&family=Playfair+Display:wght@400;500;600&family=Open+Sans:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{
+  --nuit:#000; --nuit2:#3d3128; --or:#c4a574; --or-clair:#e0d3bd; --creme:#f3ece8; --creme2:#faf4ef;
+  --brun:#3d3128; --gris:#6c6059; --rouge:#a83932; --rouge2:#8f2f29; --filet:#dccfc6;
+  --titre:"Playfair Display",Georgia,serif; --texte:"Cormorant Garamond",Georgia,serif; --ui:"Open Sans",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --panel:460px;
+}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{background:var(--nuit);color:var(--creme);font-family:var(--ui);font-size:15px;line-height:1.5;overflow:hidden}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:2px solid var(--or);outline-offset:2px}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+
+/* Ciel */
+#sky{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:grab;
+  background:radial-gradient(ellipse at 50% 35%,#0d0d14 0%,#050507 55%,#000 100%)}
+#sky.drag{cursor:grabbing}
+.dust{fill:var(--or-clair)}
+.star{cursor:pointer;outline:none}
+.star .halo{fill:url(#gHalo);opacity:.9}
+.star .core{fill:url(#gStar)}
+.star .spike{fill:#fff4dc;opacity:.85}
+.star .spike.d{opacity:.4}
+.star .hot{fill:#fff;filter:url(#fBlur)}
+.star text{fill:#fff;font-family:var(--texte);font-weight:300;font-size:20px;letter-spacing:.05em;text-anchor:middle;stroke:none}
+.star.dim{opacity:.38}
+.star.sel .halo{opacity:1}
+.star:focus-visible .ring,.star.sel .ring{stroke:var(--or-clair);opacity:1}
+.star .ring{fill:none;stroke:transparent;stroke-width:1.5;stroke-dasharray:3 4;opacity:0}
+.star.linked text{fill:#fff}
+@keyframes twinkle{0%,100%{opacity:.72}50%{opacity:1}}
+.star .halo{animation:twinkle 5s ease-in-out infinite}
+.link{stroke:var(--or);stroke-width:1;opacity:.55;fill:none}
+.link.far{stroke-dasharray:2 5;opacity:.5}
+.link.soft{opacity:.16}
+.sat{cursor:pointer;outline:none}
+.sat .dot{fill:var(--or-clair);stroke:#000;stroke-width:1.5}
+.sat.influence .dot{fill:#000;stroke:var(--or-clair);stroke-width:2}
+.sat.decision .dot{fill:#d98b7f}
+.sat text{fill:var(--or-clair);font-family:var(--ui);font-size:11px;paint-order:stroke;stroke:#000;stroke-width:3px}
+.sat:focus-visible .dot{stroke:#fff;stroke-width:2.5}
+
+/* Barre haute */
+#top{position:fixed;top:0;left:0;right:0;display:flex;align-items:center;gap:8px;padding:12px 16px;z-index:5;
+  background:linear-gradient(#000e,#0000);pointer-events:none;flex-wrap:wrap}
+#top>*{pointer-events:auto}
+#top h1{font-family:var(--titre);font-weight:500;font-size:19px;margin:0 auto 0 0;color:var(--creme2);letter-spacing:.01em}
+#top h1 small{display:block;font-family:var(--ui);font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--or)}
+.tb{background:#14141acc;border:1px solid #6c605980;color:var(--creme2);border-radius:999px;padding:7px 14px;font-size:13px}
+.tb:hover{border-color:var(--or)}
+.tb.primary{background:var(--rouge);border-color:var(--rouge)}
+.tb.primary:hover{background:var(--rouge2)}
+#zoom{position:fixed;left:16px;bottom:16px;display:flex;flex-direction:column;gap:6px;z-index:5}
+#zoom button{width:38px;height:38px;border-radius:50%;background:#14141acc;border:1px solid #6c605980;color:var(--creme2);font-size:18px;line-height:1}
+#zoom button:hover{border-color:var(--or)}
+#legend{position:fixed;left:66px;bottom:20px;z-index:4;font-size:12px;color:var(--or-clair);display:flex;gap:14px;flex-wrap:wrap;max-width:60vw}
+#legend i{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:5px;vertical-align:middle;background:var(--or-clair)}
+#legend i.inf{background:transparent;border:2px solid var(--or-clair)}
+#legend i.dec{background:#d98b7f;border-radius:1px;transform:rotate(45deg)}
+#banner{position:fixed;bottom:68px;left:50%;transform:translateX(-50%);z-index:6;background:var(--or);color:#1f1814;border-radius:999px;padding:6px 8px 6px 16px;font-size:13px;display:none;align-items:center;gap:10px;max-width:92vw}
+#banner button{background:#1f1814;color:var(--creme2);border:0;border-radius:999px;padding:5px 12px;font-size:12px}
+#savestate{font-size:12px;color:var(--or-clair);opacity:.85}
+
+/* Panneau */
+#panel{position:fixed;top:0;right:0;bottom:0;width:var(--panel);max-width:100%;background:var(--creme);color:var(--brun);z-index:10;
+  display:none;flex-direction:column;box-shadow:-12px 0 40px #0008}
+#panel.open{display:flex}
+.ph{padding:18px 22px 10px;border-bottom:1px solid var(--filet);background:var(--creme2)}
+.ph .row{display:flex;align-items:center;gap:8px}
+.ph input.name{flex:1;min-width:0;font-family:var(--texte);font-weight:300;letter-spacing:.02em;font-size:32px;border:0;border-bottom:1px solid transparent;background:transparent;padding:2px 0;color:var(--brun)}
+.ph input.name:hover,.ph input.name:focus{border-bottom-color:var(--or)}
+.icon{background:transparent;border:1px solid var(--filet);border-radius:50%;width:34px;height:34px;color:var(--gris);font-size:16px;line-height:1;flex:none}
+.icon:hover{border-color:var(--rouge);color:var(--rouge)}
+.meta{font-size:12.5px;color:var(--gris);margin-top:6px;display:flex;gap:10px;flex-wrap:wrap}
+.meta b{color:var(--brun);font-weight:600}
+.pas{margin-top:8px;font-family:var(--texte);font-size:18px;font-style:italic;color:var(--rouge)}
+.tabs{display:flex;gap:4px;padding:10px 16px;overflow-x:auto;border-bottom:1px solid var(--filet);background:var(--creme2);scrollbar-width:thin}
+.tab{flex:none;background:transparent;border:1px solid transparent;border-radius:999px;padding:5px 11px;font-size:12.5px;color:var(--gris);white-space:nowrap}
+.tab .l{font-family:var(--titre);margin-right:5px;color:var(--rouge)}
+.tab.on{background:var(--brun);color:var(--creme2)}
+.tab.on .l{color:var(--or)}
+.tab.done::after{content:"";display:inline-block;width:5px;height:5px;border-radius:50%;background:var(--or);margin-left:6px;vertical-align:middle}
+.pb{flex:1;overflow-y:auto;padding:20px 22px 30px}
+.pb h2{font-family:var(--titre);font-weight:500;font-size:21px;margin:0 0 4px}
+.pb .lead{color:var(--gris);font-size:13.5px;margin:0 0 18px}
+.q{margin:0 0 20px}
+.q label,.qmain{display:block;font-family:var(--texte);font-size:21px;line-height:1.25;font-weight:500;margin-bottom:8px;color:var(--brun)}
+textarea,input[type=text],select{width:100%;background:#fff;border:1px solid var(--filet);border-radius:8px;padding:10px 12px;color:var(--brun);font-size:15px}
+textarea{min-height:92px;resize:vertical;font-family:var(--ui);line-height:1.55}
+textarea:focus,input[type=text]:focus,select:focus{border-color:var(--or);outline:2px solid #c4a57455;outline-offset:0}
+details.rel{margin-top:8px}
+details.rel summary{font-size:13px;color:var(--rouge);cursor:pointer}
+details.rel .q{margin:10px 0 0}
+details.rel label{font-size:18px}
+.hint{font-size:13px;color:var(--gris);margin:6px 0 0}
+.btn{background:var(--rouge);color:#fff;border:0;border-radius:999px;padding:9px 18px;font-size:14px}
+.btn:hover{background:var(--rouge2)}
+.btn.ghost{background:transparent;color:var(--brun);border:1px solid var(--gris)}
+.btn.ghost:hover{background:#fff;border-color:var(--brun)}
+.btn.small{padding:6px 13px;font-size:13px}
+.linkb{background:none;border:0;padding:0;color:var(--rouge);text-decoration:underline;font-size:13.5px}
+.imp{background:#fff;border:1px solid var(--filet);border-radius:12px;padding:14px 16px;margin:4px 0 20px}
+.imp .v{font-family:var(--titre);font-size:28px;color:var(--rouge)}
+.imp input[type=range]{width:100%;accent-color:var(--rouge)}
+.imp .sc{display:flex;justify-content:space-between;font-size:12px;color:var(--gris)}
+.card{background:#fff;border:1px solid var(--filet);border-radius:12px;padding:12px 14px;margin:0 0 10px}
+.card h3{font-family:var(--titre);font-weight:500;font-size:17px;margin:0 0 2px}
+.card p{margin:4px 0 0;font-size:14px;white-space:pre-wrap}
+.card .k{font-size:12px;color:var(--gris)}
+.chips{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+.chip{font-size:12px;border:1px solid var(--or);border-radius:999px;padding:2px 9px;background:var(--creme2);color:var(--brun)}
+.chip.dom{border-color:var(--filet);color:var(--gris)}
+.entry{background:#fff;border:1px solid var(--filet);border-radius:12px;padding:10px;margin:0 0 10px}
+.entry textarea{min-height:64px;border:0;padding:4px 6px}
+.entry .r{display:flex;gap:8px;align-items:center;margin-top:6px;flex-wrap:wrap}
+.entry select,.entry input[type=text]{width:auto;flex:1;min-width:120px;padding:6px 9px;font-size:13px}
+.foot{display:flex;justify-content:space-between;gap:10px;margin-top:26px;padding-top:16px;border-top:1px solid var(--filet)}
+.syn h3{font-family:var(--titre);font-weight:500;font-size:16px;margin:18px 0 4px;color:var(--rouge);display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.syn p{margin:0 0 6px;white-space:pre-wrap;font-size:14.5px}
+.syn .q0{font-family:var(--texte);font-style:italic;font-size:16.5px;color:var(--gris);margin:8px 0 1px}
+.syn .empty{color:var(--gris);font-style:italic;font-size:13.5px}
+
+/* Fenêtres */
+#modal{position:fixed;inset:0;background:#000c;z-index:30;display:none;align-items:flex-start;justify-content:center;overflow-y:auto;padding:5vh 14px}
+#modal.open{display:flex}
+.box{background:var(--creme);color:var(--brun);border-radius:16px;width:560px;max-width:100%;padding:24px 26px;box-shadow:0 20px 60px #000a}
+.box h2{font-family:var(--titre);font-weight:500;font-size:23px;margin:0 0 6px}
+.box .lead{color:var(--gris);font-size:14px;margin:0 0 16px}
+.box .q label{font-size:19px}
+.box .acts{display:flex;gap:10px;justify-content:flex-end;flex-wrap:wrap;margin-top:18px}
+.seg{display:flex;gap:8px;margin-bottom:16px;flex-wrap:wrap}
+.seg label{font-family:var(--ui);font-size:14px;border:1px solid var(--filet);border-radius:999px;padding:6px 14px;background:#fff;cursor:pointer;margin:0}
+.seg input{position:absolute;opacity:0}
+.seg input:checked+span{font-weight:600;color:var(--rouge)}
+.seg label:has(input:checked){border-color:var(--rouge)}
+.seg label:has(input:focus-visible){outline:2px solid var(--or)}
+.vals{display:flex;gap:8px;flex-wrap:wrap}
+.vals label{font-family:var(--ui);font-size:14px;border:1px solid var(--filet);border-radius:999px;padding:5px 12px;background:#fff;cursor:pointer;margin:0;display:flex;align-items:center;gap:6px}
+.vals input{accent-color:var(--rouge)}
+.addv{display:flex;gap:8px;margin-top:10px}
+.addv input{flex:1}
+
+/* Accueil */
+#welcome{position:fixed;inset:0;z-index:8;display:none;align-items:center;justify-content:center;padding:20px;text-align:center;pointer-events:none}
+#welcome.open{display:flex}
+#welcome .in{max-width:560px;pointer-events:auto}
+#welcome .ey{font-size:12px;letter-spacing:.2em;text-transform:uppercase;color:var(--or)}
+#welcome h2{font-family:var(--titre);font-weight:400;font-size:clamp(30px,5vw,46px);line-height:1.1;margin:10px 0 14px;color:var(--creme2)}
+#welcome p{font-family:var(--texte);font-size:21px;line-height:1.35;color:var(--or-clair);margin:0 0 24px}
+#welcome form{display:flex;gap:8px;max-width:440px;margin:0 auto 18px}
+#welcome input{flex:1;background:#fff;color:var(--brun);border-radius:999px;border:0;padding:12px 18px}
+#welcome .alt{display:flex;gap:18px;justify-content:center;flex-wrap:wrap}
+#welcome .alt button{background:none;border:0;color:var(--or-clair);text-decoration:underline;font-size:14px;padding:4px}
+#welcome .alt button:hover{color:#fff}
+
+/* Vues pleine page */
+.page{position:fixed;inset:0;z-index:20;background:var(--creme);color:var(--brun);display:none;overflow-y:auto}
+.page.open{display:block}
+.page .wrap{max-width:820px;margin:0 auto;padding:28px 22px 60px}
+.page header{display:flex;align-items:flex-start;gap:12px;flex-wrap:wrap;margin-bottom:8px}
+.page h2{font-family:var(--titre);font-weight:500;font-size:30px;margin:0 auto 0 0}
+.page .bar{display:flex;gap:8px;flex-wrap:wrap;margin:14px 0 26px}
+.vblock{border-top:1px solid var(--filet);padding:22px 0}
+.vblock h3.vn{font-family:var(--titre);font-weight:500;font-size:25px;margin:0;display:flex;gap:12px;align-items:baseline;flex-wrap:wrap}
+.vblock h3.vn span{font-family:var(--ui);font-size:13px;color:var(--gris)}
+.listv{list-style:none;padding:0;margin:0}
+.listv>li{border-top:1px solid var(--filet);padding:16px 0}
+.listv button.vbtn{background:none;border:0;padding:0;font-family:var(--titre);font-size:22px;color:var(--brun);text-align:left}
+.listv button.vbtn:hover{color:var(--rouge)}
+.listv ul{margin:8px 0 0;padding-left:20px}
+.listv ul button{background:none;border:0;padding:2px 0;color:var(--brun);text-decoration:underline;text-align:left}
+#toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);background:var(--creme2);color:var(--brun);border-radius:999px;padding:9px 18px;font-size:13.5px;z-index:40;box-shadow:0 6px 24px #0007;display:none}
+
+/* Ciel et étoiles : univers visuel de Miracle Routine */
+:root{--lav:#9b8ec4;--lav2:#cfc6ea;--minuit:#0a0a0f;--charbon:#141420}
+body{background:#000}
+#bg{position:fixed;inset:0;overflow:hidden;background-color:var(--minuit);
+  background-image:radial-gradient(white,rgba(255,255,255,.2) 2px,transparent 3px),radial-gradient(white,rgba(255,255,255,.15) 1px,transparent 2px),radial-gradient(white,rgba(255,255,255,.1) 2px,transparent 3px);
+  background-size:550px 550px,350px 350px,250px 250px;background-position:0 0,40px 60px,130px 270px}
+#bg i{position:absolute;border-radius:50%;background:var(--lav);filter:blur(70px);opacity:.14;animation:flotte 14s ease-in-out infinite}
+#bg i:nth-child(1){width:340px;height:340px;left:8%;top:12%}
+#bg i:nth-child(2){width:260px;height:260px;right:14%;top:48%;animation-delay:-5s;background:#6b5fa0;opacity:.2}
+#bg i:nth-child(3){width:220px;height:220px;left:38%;bottom:4%;animation-delay:-9s;opacity:.1}
+@keyframes flotte{0%,100%{transform:translateY(0)}50%{transform:translateY(-18px)}}
+#sky{background:transparent}
+.dust{display:none}
+.star .spike{fill:#fff}
+.star:focus-visible .ring,.star.sel .ring{stroke:var(--lav2)}
+.link{stroke:var(--lav);opacity:.7}
+.link.soft{opacity:.22}
+.sat .dot{fill:#f0ede8;stroke:var(--minuit)}
+.sat.influence .dot{fill:var(--minuit);stroke:var(--lav2)}
+.sat.decision .dot{fill:var(--lav)}
+.sat text{fill:#f0ede8;stroke:var(--minuit)}
+#sky :focus-visible,#sky:focus-visible,#top :focus-visible,#zoom :focus-visible,#welcome :focus-visible{outline-color:var(--lav2)}
+#top{background:linear-gradient(#0a0a0fee,#0a0a0f00)}
+#top h1{color:#fff}
+#top h1 small{color:var(--lav)}
+.tb{background:#141420e6;border-color:#9b8ec433;color:#f0ede8}
+.tb:hover{border-color:#9b8ec480;background:#9b8ec433;box-shadow:0 0 20px #9b8ec426}
+.tb.primary{background:var(--lav);border-color:var(--lav);color:var(--minuit);font-weight:600;box-shadow:0 0 20px #9b8ec440}
+.tb.primary:hover{background:#fff;border-color:#fff}
+#zoom button{background:#141420e6;border-color:#9b8ec433;color:#f0ede8}
+#zoom button:hover{border-color:#9b8ec480;background:#9b8ec433}
+#legend,#savestate{color:#8a8a9a}
+#legend i{background:#f0ede8}
+#legend i.inf{background:transparent;border-color:var(--lav2)}
+#legend i.dec{background:var(--lav)}
+#banner{background:var(--lav);color:var(--minuit)}
+#banner button{background:var(--minuit);color:#f0ede8}
+#welcome .ey{color:var(--lav)}
+#welcome h2{color:#fff}
+#welcome p{color:#f0ede8}
+#welcome .btn{background:var(--lav);color:var(--minuit);font-weight:600;box-shadow:0 0 30px #9b8ec480}
+#welcome .btn:hover{background:#fff}
+#welcome .alt button{color:var(--lav2)}
+
+@media (min-width:821px){
+  body.panel-open #top{right:var(--panel)}
+  body.panel-open #banner{left:calc((100% - var(--panel))/2)}
+}
+@media (max-width:820px){
+  #panel{top:auto;left:0;width:100%;height:64vh;border-radius:18px 18px 0 0;box-shadow:0 -12px 40px #0008}
+  #panel .ph{border-radius:18px 18px 0 0}
+  #top{flex-wrap:nowrap;overflow-x:auto;padding:44px 12px 12px;scrollbar-width:none}
+  #top h1{font-size:16px;position:fixed;top:10px;left:14px;margin:0}
+  #top h1 small{display:none}
+  #welcome form{flex-direction:column}
+  #welcome input{padding:13px 18px;text-align:center}
+  #top>*{flex:none}
+  #savestate{position:fixed;top:14px;right:14px;font-size:11px;max-width:46vw;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  #banner{left:10px;right:10px;transform:none;border-radius:14px;font-size:12.5px;justify-content:space-between}
+  body.panel-open #banner{bottom:calc(64vh + 8px)}
+  #banner button{flex:none}
+  #legend{display:none}
+  .tb{padding:6px 11px;font-size:12.5px}
+  body.panel-open #zoom{display:none}
+}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+@media print{
+  body{overflow:visible;background:#fff}
+  body>*:not(#overview){display:none!important}
+  #overview{display:block!important;position:static;background:#fff}
+  #overview .bar,#overview .noprint{display:none!important}
+  .vblock{break-inside:avoid-page}
+}
+</style>
+</head>
+<body>
+<div id="bg" aria-hidden="true"><i></i><i></i><i></i></div>
+<svg id="sky" role="application" aria-label="Constellation de valeurs. Utilise la touche Tab pour passer d'une étoile à l'autre, Entrée pour l'explorer, les flèches pour te déplacer, plus et moins pour zoomer." tabindex="0"></svg>
+
+<div id="top">
+  <h1><small>Présence</small>Ma constellation de valeurs</h1>
+  <span id="savestate" aria-live="polite"></span>
+  <button class="tb primary" data-act="new-value">+ Une étoile</button>
+  <button class="tb" data-act="new-item">+ Un souvenir ou une décision</button>
+  <button class="tb" data-act="list">Vue en liste</button>
+  <button class="tb" data-act="overview">Synthèse</button>
+  <button class="tb" data-act="data">Mes données</button>
+</div>
+<div id="banner" role="status"><span>Exemple fictif « Transmission ». Tes réponses personnelles ne sont pas modifiées.</span><button data-act="quit-demo">Quitter l'exemple</button></div>
+
+<div id="zoom" aria-label="Navigation dans le ciel">
+  <button data-act="zin" aria-label="Zoomer">+</button>
+  <button data-act="zout" aria-label="Dézoomer">−</button>
+  <button data-act="zfit" aria-label="Recentrer sur toute la constellation" title="Recentrer">◎</button>
+</div>
+<div id="legend" aria-hidden="true"><span><i class="inf"></i>Ce qui l'a nourrie</span><span><i></i>Souvenir</span><span><i class="dec"></i>Décision</span></div>
+
+<div id="welcome"><div class="in">
+  <div class="ey">Réseau Présence</div>
+  <h2>Ma constellation de valeurs</h2>
+  <p>Chaque étoile est une valeur que tu nommes. Tu explores son histoire, les choix qu'elle a guidés, et ce qui résonne ou dissonne avec elle aujourd'hui.</p>
+  <form id="firstForm"><label class="sr" for="firstName">Le nom de ta première valeur</label><input id="firstName" type="text" maxlength="40" placeholder="Une valeur qui compte pour toi" autocomplete="off"><button class="btn" type="submit">Allumer ma première étoile</button></form>
+  <div class="alt"><button data-act="new-item">Partir d'un souvenir ou d'une décision</button><button data-act="demo">Découvrir avec l'exemple « Transmission »</button></div>
+</div></div>
+
+<aside id="panel" aria-label="Exploration de la valeur"></aside>
+<div id="listview" class="page" role="dialog" aria-label="Vue en liste"></div>
+<div id="overview" class="page" role="dialog" aria-label="Synthèse de ma constellation"></div>
+<div id="modal" role="dialog" aria-modal="true"></div>
+<div id="toast" role="status" aria-live="polite"></div>
+<input id="importFile" type="file" accept=".json,application/json" class="sr" tabindex="-1" aria-hidden="true">
+
+<script>
+(function(){
+"use strict";
+var KEY="presence.constellation.v1";
+var $=function(s,r){return (r||document).querySelector(s)};
+var $$=function(s,r){return Array.prototype.slice.call((r||document).querySelectorAll(s))};
+function esc(s){return String(s==null?"":s).replace(/[&<>"']/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]})}
+function uid(){return Math.random().toString(36).slice(2,9)+Date.now().toString(36).slice(-4)}
+var reduce=window.matchMedia&&window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+/* ---------- Données ---------- */
+function blank(){return{version:1,values:[],items:[]}}
+var storageOK=true;
+function load(){try{var r=localStorage.getItem(KEY);if(r){var d=JSON.parse(r);if(valid(d))return d}}catch(e){storageOK=false}return blank()}
+function valid(d){return d&&Array.isArray(d.values)&&Array.isArray(d.items)}
+var store=load(), demo=null;
+function S(){return demo||store}
+var saveT=null;
+function save(){
+  if(demo){setSave("Exemple : rien n'est enregistré");return}
+  clearTimeout(saveT);
+  saveT=setTimeout(function(){
+    try{localStorage.setItem(KEY,JSON.stringify(store));storageOK=true;setSave("Enregistrement…")}
+    catch(e){storageOK=false;setSave("Sauvegarde indisponible ici : pense à exporter")}
+  },250);
+}
+function setSave(t){$("#savestate").textContent=t}
+function val(id){return S().values.filter(function(v){return v.id===id})[0]}
+function item(id){return S().items.filter(function(i){return i.id===id})[0]}
+function itemsOf(vid,type){return S().items.filter(function(i){return i.valueIds.indexOf(vid)>-1&&(!type||i.type===type)})}
+function newValue(name){
+  var n=S().values.length,a=n*2.39996,r=n===0?0:150*Math.sqrt(n);
+  var v={id:uid(),name:name,importance:5,x:Math.round(Math.cos(a)*r),y:Math.round(Math.sin(a)*r),answers:{},seen:{},now:[],action:"",actionWhen:"",note:""};
+  S().values.push(v);return v;
+}
+function radius(v){return 5+v.importance*2.2}
+
+/* ---------- Questions ---------- */
+var STEPS=[
+ {id:"A",t:"Sens",h:"Le sens de cette valeur"},
+ {id:"B",t:"Racines",h:"Ce qui l'a nourrie"},
+ {id:"C",t:"Expériences",h:"Les expériences associées"},
+ {id:"D",t:"Choix",h:"Les choix guidés par cette valeur"},
+ {id:"E",t:"Cohérence",h:"Ma définition de la cohérence et de la dissonance"},
+ {id:"F",t:"Aujourd'hui",h:"Ce qui résonne et ce qui dissonne actuellement"},
+ {id:"G",t:"Ajuster",h:"Aligner mon comportement"},
+ {id:"S",t:"Synthèse",h:"La synthèse de cette valeur"}
+];
+var Q={
+ A:[["a1","Qu'est-ce que cette valeur signifie pour moi ?"],["a2","Pourquoi compte-t-elle dans ma vie aujourd'hui ?"]],
+ B:[["b1","Qu'est-ce qui a rendu cette valeur importante pour moi ?"],["b2","Quelles personnes, expériences ou périodes de ma vie ont contribué à lui donner cette place ?"]],
+ E:[["e1","Qu'est-ce qu'agir en cohérence avec cette valeur signifie pour moi ?"],["e2","Quels comportements concrets me donnent ce sentiment de cohérence ?"],["e3","Qu'est-ce qu'agir en dissonance avec cette valeur signifie pour moi ?"],["e4","À quels comportements ou situations est-ce que je reconnais ce décalage ?"]],
+ G:[["g1","Comment puis-je aligner mon comportement ?"],["g2","De quoi aurais-je besoin ?"],["g3","Quel pas concret serait à ma portée ?"]]
+};
+var NOW=[
+ ["coh","Quand est-ce que je me sens en cohérence avec cette valeur ?","res"],
+ ["res","Qu'est-ce qui, dans ma vie actuelle, résonne avec elle ?","res"],
+ ["dis","Dans quelles situations est-ce que je ressens un décalage avec elle ?","dis"]
+];
+var DOMAINS=["","Travail","Relations","Rapport à soi","Vie quotidienne","Autre"];
+var KINDS=["Une personne","Une transmission familiale","Une expérience heureuse","Une situation où cette valeur a manqué","Une découverte progressive","Autre chose"];
+var TYPES={influence:"Ce qui l'a nourrie",souvenir:"Souvenir",decision:"Décision"};
+var IF={ /* champs des éléments */
+ influence:[["story","Qu'est-ce que cela m'a transmis ou appris ?"]],
+ souvenir:[["story","Que s'est-il passé ?"],["mattered","Qu'est-ce qui comptait pour moi à ce moment-là ?"],["felt","Comment est-ce que je me suis sentie ou senti ?"]],
+ decision:[["preserved","Qu'ai-je cherché à préserver à travers ce choix ?"],["renounced","À quoi ai-je renoncé, s'il y a eu un renoncement ?"]]
+};
+
+/* ---------- Interface : état ---------- */
+var ui={sel:null,step:"A",view:{x:0,y:0,k:1}};
+var sky=$("#sky"),panel=$("#panel");
+function size(){return{w:window.innerWidth,h:window.innerHeight}}
+function mobile(){return window.innerWidth<=820}
+function offset(){ if(!ui.sel)return{x:0,y:0}; var s=size(); return mobile()?{x:0,y:-s.h*0.30}:{x:-Math.min(460,s.w)/2,y:0} }
+
+/* ---------- Ciel ---------- */
+var dust=(function(){var o="",seed=7;function rnd(){seed=(seed*16807)%2147483647;return seed/2147483647}
+  for(var i=0;i<170;i++){o+='<circle class="dust" cx="'+(rnd()*3200-1600).toFixed(0)+'" cy="'+(rnd()*2400-1200).toFixed(0)+'" r="'+(rnd()*1.1+0.3).toFixed(2)+'" opacity="'+(rnd()*0.45+0.12).toFixed(2)+'"/>'}return o})();
+function satPos(v,its){
+  var out={},n=its.length,R=radius(v)+54+(n>9?16:0);
+  its.forEach(function(it,i){var a=-Math.PI/2+i*(2*Math.PI/Math.max(n,1));out[it.id]={x:v.x+Math.cos(a)*R,y:v.y+Math.sin(a)*R,a:a}});
+  return out;
+}
+function renderSky(){
+  var s=size(),st=S(),sel=ui.sel&&val(ui.sel),v=ui.view;
+  var h='<defs><radialGradient id="gStar"><stop offset="0" stop-color="#fff"/><stop offset=".3" stop-color="#f6f3ff"/><stop offset=".62" stop-color="#cfc6ea" stop-opacity=".7"/><stop offset="1" stop-color="#9b8ec4" stop-opacity="0"/></radialGradient><radialGradient id="gHalo"><stop offset="0" stop-color="#cfc6ea" stop-opacity=".5"/><stop offset=".35" stop-color="#9b8ec4" stop-opacity=".2"/><stop offset="1" stop-color="#6b5fa0" stop-opacity="0"/></radialGradient><filter id="fBlur" x="-100%" y="-100%" width="300%" height="300%"><feGaussianBlur stdDeviation="1.2"/></filter></defs>';
+  h+='<g transform="translate('+(s.w/2+v.x).toFixed(1)+','+(s.h/2+v.y).toFixed(1)+') scale('+v.k.toFixed(3)+')">';
+  h+='<g transform="scale(1)">'+dust+'</g>';
+  var linked={};
+  if(sel){
+    var its=itemsOf(sel.id),pos=satPos(sel,its);
+    its.forEach(function(it){var p=pos[it.id];
+      h+='<line class="link" x1="'+sel.x+'" y1="'+sel.y+'" x2="'+p.x.toFixed(1)+'" y2="'+p.y.toFixed(1)+'"/>';
+      it.valueIds.forEach(function(oid){if(oid!==sel.id){var o=val(oid);if(o){linked[oid]=1;h+='<line class="link far" x1="'+p.x.toFixed(1)+'" y1="'+p.y.toFixed(1)+'" x2="'+o.x+'" y2="'+o.y+'"/>'}}});
+    });
+  }else{
+    var seen={};
+    st.items.forEach(function(it){for(var i=0;i<it.valueIds.length;i++)for(var j=i+1;j<it.valueIds.length;j++){var a=val(it.valueIds[i]),b=val(it.valueIds[j]),k=[it.valueIds[i],it.valueIds[j]].sort().join("-");
+      if(a&&b&&!seen[k]){seen[k]=1;h+='<line class="link soft" x1="'+a.x+'" y1="'+a.y+'" x2="'+b.x+'" y2="'+b.y+'"/>'}}});
+  }
+  st.values.forEach(function(x){
+    var r=radius(x),cls="star"+(sel?(x.id===sel.id?" sel":(linked[x.id]?" linked":" dim")):"");
+    h+='<g class="'+cls+'" data-star="'+x.id+'" tabindex="0" role="button" aria-label="'+esc(x.name)+', importance '+x.importance+' sur 10'+(x.id===ui.sel?", sélectionnée":"")+'" transform="translate('+x.x+','+x.y+')">';
+    h+='<circle class="halo" r="'+(r*3).toFixed(1)+'"/><circle class="ring" r="'+(r+9).toFixed(1)+'"/>';
+    var L=(r*3.1).toFixed(1),w=Math.max(0.9,r*0.085).toFixed(2),sp='-'+L+',0 0,-'+w+' '+L+',0 0,'+w;
+    h+='<polygon class="spike" points="'+sp+'"/><polygon class="spike" points="'+sp+'" transform="rotate(90)"/><polygon class="spike d" points="'+sp+'" transform="rotate(45) scale(.42)"/><polygon class="spike d" points="'+sp+'" transform="rotate(135) scale(.42)"/>';
+    h+='<circle class="core" r="'+r.toFixed(1)+'"/><circle class="hot" r="'+(r*0.3).toFixed(1)+'"/><text y="'+(r+26).toFixed(1)+'">'+esc(x.name)+'</text></g>';
+  });
+  if(sel){
+    var its2=itemsOf(sel.id),pos2=satPos(sel,its2);
+    its2.forEach(function(it){var p=pos2[it.id],right=Math.cos(p.a)>=-0.01;
+      var shape=it.type==="decision"?'<rect class="dot" x="-5.5" y="-5.5" width="11" height="11" transform="rotate(45)"/>':'<circle class="dot" r="6"/>';
+      var t=it.title.length>26?it.title.slice(0,25)+"…":it.title;
+      h+='<g class="sat '+it.type+'" data-item="'+it.id+'" tabindex="0" role="button" aria-label="'+esc(TYPES[it.type]+" : "+it.title)+'" transform="translate('+p.x.toFixed(1)+','+p.y.toFixed(1)+')">'+shape+'<circle r="16" fill="transparent"/><text x="'+(right?12:-12)+'" y="4" text-anchor="'+(right?"start":"end")+'">'+esc(t)+'</text></g>';
+    });
+  }
+  h+='</g>';
+  sky.innerHTML=h;
+}
+var anim=null;
+function moveTo(t){
+  cancelAnimationFrame(anim);
+  if(reduce){ui.view=t;renderSky();return}
+  var f={x:ui.view.x,y:ui.view.y,k:ui.view.k},t0=performance.now();
+  (function step(now){var p=Math.min(1,(now-t0)/420),e=1-Math.pow(1-p,3);
+    ui.view={x:f.x+(t.x-f.x)*e,y:f.y+(t.y-f.y)*e,k:f.k+(t.k-f.k)*e};renderSky();if(p<1)anim=requestAnimationFrame(step)})(t0);
+}
+function centerOn(v,k){k=k||Math.max(ui.view.k,1);var o=offset();moveTo({x:o.x-v.x*k,y:o.y-v.y*k,k:k})}
+function fit(){
+  var vs=S().values;if(!vs.length){moveTo({x:0,y:0,k:1});return}
+  var x0=1e9,x1=-1e9,y0=1e9,y1=-1e9;vs.forEach(function(v){x0=Math.min(x0,v.x-110);x1=Math.max(x1,v.x+110);y0=Math.min(y0,v.y-90);y1=Math.max(y1,v.y+110)});
+  var s=size(),o=offset(),aw=s.w-(ui.sel&&!mobile()?460:0),ah=s.h*(ui.sel&&mobile()?0.4:1)-90;
+  var k=Math.max(0.35,Math.min(1.4,Math.min(aw/(x1-x0),ah/(y1-y0))));
+  moveTo({x:o.x-(x0+x1)/2*k,y:o.y-(y0+y1)/2*k+20,k:k});
+}
+function zoom(f,px,py){var s=size();px=px==null?s.w/2+offset().x:px;py=py==null?s.h/2+offset().y:py;
+  var k=Math.max(0.3,Math.min(3,ui.view.k*f)),wx=(px-s.w/2-ui.view.x)/ui.view.k,wy=(py-s.h/2-ui.view.y)/ui.view.k;
+  ui.view={x:px-s.w/2-wx*k,y:py-s.h/2-wy*k,k:k};renderSky()}
+
+var drag=null;
+sky.addEventListener("pointerdown",function(e){
+  var g=e.target.closest("[data-star]"),it=e.target.closest("[data-item]");
+  if(it){drag={item:it.getAttribute("data-item"),sx:e.clientX,sy:e.clientY,moved:false}}
+  else if(g){var v=val(g.getAttribute("data-star"));drag={star:v,sx:e.clientX,sy:e.clientY,ox:v.x,oy:v.y,moved:false}}
+  else drag={pan:true,sx:e.clientX,sy:e.clientY,ox:ui.view.x,oy:ui.view.y,moved:false};
+  try{sky.setPointerCapture(e.pointerId)}catch(x){}
+});
+sky.addEventListener("pointermove",function(e){
+  if(!drag)return;var dx=e.clientX-drag.sx,dy=e.clientY-drag.sy;
+  if(!drag.moved&&Math.abs(dx)+Math.abs(dy)<5)return;drag.moved=true;cancelAnimationFrame(anim);
+  if(drag.star){drag.star.x=Math.round(drag.ox+dx/ui.view.k);drag.star.y=Math.round(drag.oy+dy/ui.view.k);renderSky()}
+  else if(drag.pan){sky.classList.add("drag");ui.view.x=drag.ox+dx;ui.view.y=drag.oy+dy;renderSky()}
+});
+function endDrag(){
+  if(!drag)return;var d=drag;drag=null;sky.classList.remove("drag");
+  if(d.star){if(d.moved)save();else select(d.star.id)}
+  else if(d.item&&!d.moved)openItem(d.item);
+}
+sky.addEventListener("pointerup",endDrag);sky.addEventListener("pointercancel",function(){drag=null;sky.classList.remove("drag")});
+sky.addEventListener("wheel",function(e){e.preventDefault();zoom(e.deltaY<0?1.12:1/1.12,e.clientX,e.clientY)},{passive:false});
+sky.addEventListener("keydown",function(e){
+  var g=e.target.closest&&e.target.closest("[data-star]"),it=e.target.closest&&e.target.closest("[data-item]");
+  if((e.key==="Enter"||e.key===" ")&&(g||it)){e.preventDefault();if(g)select(g.getAttribute("data-star"),true);else openItem(it.getAttribute("data-item"));return}
+  var m={ArrowLeft:[60,0],ArrowRight:[-60,0],ArrowUp:[0,60],ArrowDown:[0,-60]}[e.key];
+  if(m){e.preventDefault();ui.view.x+=m[0];ui.view.y+=m[1];renderSky();refocus(e.target)}
+  else if(e.key==="+"||e.key==="="){zoom(1.2);refocus(e.target)}else if(e.key==="-"){zoom(1/1.2);refocus(e.target)}
+  else if(e.key==="0"){fit()}
+});
+function refocus(t){var id=t.getAttribute&&t.getAttribute("data-star");if(id){var n=$('[data-star="'+id+'"]',sky);if(n)n.focus()}else sky.focus()}
+
+/* ---------- Sélection et panneau ---------- */
+function select(id,focusPanel){
+  ui.sel=id;if(ui.step==="S"&&!id)ui.step="A";
+  document.body.classList.toggle("panel-open",!!id);
+  renderPanel();var v=val(id);if(v)centerOn(v);else renderSky();
+  if(id&&focusPanel){var n=$(".ph input.name",panel);if(n)n.focus()}
+}
+function closePanel(){var id=ui.sel;ui.sel=null;document.body.classList.remove("panel-open");renderPanel();fit();setTimeout(function(){var n=$('[data-star="'+id+'"]',sky);if(n)n.focus()},reduce?0:450)}
+function stepDone(v,id){
+  var a=v.answers;function any(ks){return ks.some(function(k){return a[k]&&a[k].trim()})}
+  if(Q[id]&&any(Q[id].map(function(q){return q[0]})))return true;
+  if(id==="B")return itemsOf(v.id,"influence").length>0;
+  if(id==="C")return itemsOf(v.id,"souvenir").length>0;
+  if(id==="D")return itemsOf(v.id,"decision").length>0;
+  if(id==="F")return v.now.some(function(n){return n.text.trim()});
+  if(id==="G")return !!(v.action&&v.action.trim());
+  return false;
+}
+function qBlock(v,step){
+  var qs=Q[step],last=-1;qs.forEach(function(q,i){if(v.answers[q[0]]&&v.answers[q[0]].trim())last=i});
+  var n=Math.min(qs.length,Math.max(v.seen[step]||1,last+2)),h="";
+  for(var i=0;i<n;i++){var k=qs[i][0];h+='<div class="q"><label for="q_'+k+'">'+esc(qs[i][1])+'</label><textarea id="q_'+k+'" data-k="'+k+'">'+esc(v.answers[k]||"")+'</textarea></div>'}
+  if(n<qs.length){var empty=!(v.answers[qs[n-1][0]]||"").trim();
+    h+='<p style="margin:-8px 0 20px"><button class="linkb" data-act="next-q" data-step="'+step+'" data-n="'+(n+1)+'">'+(empty?"Passer cette question, j'y reviendrai":"Question suivante")+'</button></p>'}
+  return h;
+}
+function itemCard(it,vid){
+  var h='<div class="card"><div class="k">'+esc(TYPES[it.type])+(it.kind?" · "+esc(it.kind):"")+(it.date?" · "+esc(it.date):"")+'</div><h3>'+esc(it.title)+'</h3>';
+  var ex=it.type==="decision"?it.preserved:it.story;
+  if(ex)h+='<p>'+esc(ex.length>220?ex.slice(0,219)+"…":ex)+'</p>';
+  var others=it.valueIds.filter(function(x){return x!==vid}).map(val).filter(Boolean);
+  if(others.length)h+='<div class="chips">'+others.map(function(o){return'<span class="chip">Aussi relié à : '+esc(o.name)+'</span>'}).join("")+'</div>';
+  h+='<p><button class="linkb" data-act="edit-item" data-id="'+it.id+'">Ouvrir et modifier</button></p></div>';return h;
+}
+function nowEntry(n){
+  var h='<div class="entry"><label class="sr" for="n_'+n.id+'">Une expérience</label><textarea id="n_'+n.id+'" data-now="'+n.id+'" data-nf="text" placeholder="Une expérience, avec mes mots…">'+esc(n.text)+'</textarea><div class="r" style="justify-content:flex-end">';
+  h+='<button class="icon" data-act="del-now" data-id="'+n.id+'" aria-label="Retirer cette expérience">×</button></div>';
+  if(n.kind==="dis")h+='<details class="rel"'+(n.other?" open":"")+'><summary>Une relance, si tu veux</summary><div class="q"><label for="o_'+n.id+'">Quelle autre valeur est-ce que je cherche à préserver dans cette situation ?</label><input type="text" id="o_'+n.id+'" data-now="'+n.id+'" data-nf="other" value="'+esc(n.other||"")+'"></div></details>';
+  return h+'</div>';
+}
+function synth(v){
+  var a=v.answers,out=[];
+  function qa(step){return Q[step].map(function(q){return{q:q[1],t:a[q[0]]||""}}).filter(function(x){return x.t.trim()})}
+  function its(type){return itemsOf(v.id,type).map(function(it){
+    var t=it.title+(it.kind?" ("+it.kind.toLowerCase()+")":"")+(it.date?", "+it.date:"");
+    var body=IF[it.type].map(function(f){return it[f[0]]?f[1]+" "+it[f[0]]:""}).filter(Boolean).join("\n");
+    var o=it.valueIds.filter(function(x){return x!==v.id}).map(val).filter(Boolean).map(function(x){return x.name});
+    return{q:t,t:body+(o.length?(body?"\n":"")+"Aussi relié à : "+o.join(", "):"")}})}
+  out.push({step:"A",h:"Sa signification pour moi",rows:qa("A").concat([{q:"Son importance aujourd'hui",t:v.importance+" sur 10"}])});
+  out.push({step:"B",h:"Ce qui l'a nourrie",rows:qa("B").concat(its("influence"))});
+  out.push({step:"C",h:"Les expériences associées",rows:its("souvenir")});
+  out.push({step:"D",h:"Les décisions qu'elle a guidées",rows:its("decision")});
+  out.push({step:"E",h:"Ce que cohérence et dissonance signifient pour moi",rows:qa("E")});
+  var now=[];NOW.forEach(function(k){v.now.filter(function(n){return n.kind===k[0]&&n.text.trim()}).forEach(function(n){now.push({q:k[1],t:n.text+(n.other?"\nAutre valeur que je cherche à préserver : "+n.other:"")})})});
+  out.push({step:"F",h:"Ce qui résonne et ce qui dissonne aujourd'hui",rows:now});
+  var g=qa("G");if(v.action&&v.action.trim())g.push({q:"L'action que je choisis",t:v.action+(v.actionWhen?"\nQuand, dans quel contexte : "+v.actionWhen:"")});
+  out.push({step:"G",h:"Mon ajustement",rows:g});
+  if(v.note&&v.note.trim())out.push({step:"S",h:"Ce que je retiens",rows:[{q:"",t:v.note}]});
+  return out;
+}
+function synthHTML(v,withEdit){
+  return synth(v).map(function(s){
+    var h='<h3>'+esc(s.h)+(withEdit&&s.step!=="S"?'<button class="linkb noprint" data-act="go-step" data-step="'+s.step+'" data-id="'+v.id+'">Modifier</button>':"")+'</h3>';
+    if(!s.rows.length)return h+'<p class="empty">Pas encore exploré.</p>';
+    return h+s.rows.map(function(r){return(r.q?'<p class="q0">'+esc(r.q)+'</p>':"")+(r.t?'<p>'+esc(r.t)+'</p>':"")}).join("");
+  }).join("");
+}
+function renderPanel(){
+  var v=ui.sel&&val(ui.sel);
+  panel.classList.toggle("open",!!v);
+  if(!v){panel.innerHTML="";return}
+  var res=v.now.filter(function(n){return n.text.trim()&&(n.kind==="coh"||n.kind==="res"||n.kind==="aide")}).length;
+  var dis=v.now.filter(function(n){return n.text.trim()&&(n.kind==="dis"||n.kind==="frein")}).length;
+  var h='<div class="ph"><div class="row"><label class="sr" for="vname">Nom de la valeur</label><input class="name" id="vname" type="text" maxlength="40" data-f="name" value="'+esc(v.name)+'">';
+  h+='<button class="icon" data-act="del-value" aria-label="Supprimer cette valeur" title="Supprimer cette valeur">🗑</button><button class="icon" data-act="close-panel" aria-label="Fermer et revenir au ciel" title="Fermer">×</button></div>';
+  h+='<div class="meta"><span>Importance <b id="impMeta">'+v.importance+'</b> / 10</span><span><b>'+res+'</b> résonance'+(res>1?"s":"")+'</span><span><b>'+dis+'</b> dissonance'+(dis>1?"s":"")+'</span></div>';
+  if(v.action&&v.action.trim())h+='<div class="pas">Mon prochain pas : '+esc(v.action)+(v.actionWhen?" ("+esc(v.actionWhen)+")":"")+'</div>';
+  h+='</div><div class="tabs" role="tablist" aria-label="Étapes de l\'exploration">'+STEPS.map(function(s){return'<button class="tab'+(ui.step===s.id?" on":"")+(stepDone(v,s.id)?" done":"")+'" role="tab" aria-selected="'+(ui.step===s.id)+'" data-act="step" data-step="'+s.id+'">'+(s.id==="S"?"":'<span class="l">'+s.id+'</span>')+esc(s.t)+'</button>'}).join("")+'</div>';
+  var st=STEPS.filter(function(s){return s.id===ui.step})[0],b='<h2>'+esc(st.h)+'</h2>';
+  if(st.id==="A"){
+    b+='<p class="lead">Tu peux répondre en quelques mots. Tout reste modifiable.</p>'+qBlock(v,"A");
+    b+='<div class="imp"><label for="imp" class="qmain" style="font-size:19px">Quelle importance a-t-elle pour moi aujourd\'hui ?</label><div class="v" id="impV">'+v.importance+'</div><input id="imp" type="range" min="1" max="10" step="1" value="'+v.importance+'" data-imp aria-valuetext="'+v.importance+' sur 10"><div class="sc"><span>1 · présente</span><span>10 · essentielle</span></div><p class="hint">La taille de l\'étoile suit ce réglage, et rien d\'autre.</p></div>';
+  }else if(st.id==="B"){
+    b+='<p class="lead">Tu peux laisser cette origine ouverte et l\'enrichir plus tard.</p>'+qBlock(v,"B");
+    b+=itemsOf(v.id,"influence").map(function(i){return itemCard(i,v.id)}).join("");
+    b+='<button class="btn small" data-act="add-item" data-type="influence">+ Ajouter une personne, une expérience, une période</button>';
+  }else if(st.id==="C"){
+    b+='<p class="qmain">Quelle situation précise me revient lorsque je pense à cette valeur ?</p><p class="lead">Ajoute autant de souvenirs que tu veux. Un même souvenir peut être relié à plusieurs étoiles.</p>';
+    b+=itemsOf(v.id,"souvenir").map(function(i){return itemCard(i,v.id)}).join("");
+    b+='<button class="btn small" data-act="add-item" data-type="souvenir">+ Ajouter un souvenir</button>';
+  }else if(st.id==="D"){
+    b+='<p class="qmain">Quels choix ai-je faits en m\'appuyant sur cette valeur ?</p><p class="lead">Une grande décision ou un geste du quotidien : ce que tu as accepté, refusé, quitté, commencé ou défendu.</p>';
+    b+=itemsOf(v.id,"decision").map(function(i){return itemCard(i,v.id)}).join("");
+    b+='<button class="btn small" data-act="add-item" data-type="decision">+ Ajouter une décision</button>';
+  }else if(st.id==="E"){
+    b+='<p class="lead">Tes définitions sont les tiennes. Illustre-les par des exemples si cela t\'aide.</p>'+qBlock(v,"E");
+  }else if(st.id==="F"){
+    b+='<p class="lead">Résonances et dissonances peuvent coexister pour une même valeur. Une entrée correspond à une expérience : ajoute-en autant que tu veux.</p>';
+    NOW.forEach(function(k){
+      b+='<div class="q"><p class="qmain">'+esc(k[1])+'</p>'+v.now.filter(function(n){return n.kind===k[0]}).map(nowEntry).join("")+'<button class="btn ghost small" data-act="add-now" data-kind="'+k[0]+'">+ Ajouter une expérience</button></div>';
+    });
+  }else if(st.id==="G"){
+    b+='<p class="lead">Un ajustement à ta portée, que tu choisis toi-même.</p>'+qBlock(v,"G");
+    b+='<div class="imp"><div class="q"><label for="act" style="font-size:19px">L\'action que je choisis</label><input id="act" type="text" data-f="action" value="'+esc(v.action||"")+'" placeholder="Une action concrète, formulée avec tes mots"></div><div class="q" style="margin:0"><label for="actw" style="font-size:19px">À quel moment, ou dans quel contexte ?</label><input id="actw" type="text" data-f="actionWhen" value="'+esc(v.actionWhen||"")+'" placeholder="Facultatif"></div><p class="hint">Cette action reste affichée en haut de ce panneau.</p></div>';
+  }else{
+    b+='<p class="lead">Ce sont tes mots, repris tels quels. Utilise « Modifier » pour revenir à une étape.</p><div class="syn">'+synthHTML(v,true)+'</div>';
+    b+='<div class="q" style="margin-top:22px"><label for="note">Ce que je retiens de cette valeur</label><textarea id="note" data-f="note">'+esc(v.note||"")+'</textarea></div>';
+    b+='<button class="btn ghost small" data-act="overview">Voir la synthèse de toute ma constellation</button>';
+  }
+  var idx=STEPS.indexOf(st);
+  b+='<div class="foot">'+(idx>0?'<button class="btn ghost small" data-act="step" data-step="'+STEPS[idx-1].id+'">← '+esc(STEPS[idx-1].t)+'</button>':"<span></span>")+(idx<STEPS.length-1?'<button class="btn small" data-act="step" data-step="'+STEPS[idx+1].id+'">'+esc(STEPS[idx+1].t)+' →</button>':"")+'</div>';
+  panel.innerHTML=h+'<div class="pb" role="tabpanel">'+b+'</div>';
+}
+panel.addEventListener("input",function(e){
+  var t=e.target,v=val(ui.sel);if(!v)return;
+  if(t.hasAttribute("data-k")){v.answers[t.getAttribute("data-k")]=t.value}
+  else if(t.hasAttribute("data-imp")){v.importance=+t.value;$("#impV").textContent=t.value;$("#impMeta").textContent=t.value;t.setAttribute("aria-valuetext",t.value+" sur 10");renderSky()}
+  else if(t.hasAttribute("data-f")){var f=t.getAttribute("data-f");v[f]=t.value;if(f==="name")renderSky()}
+  else if(t.hasAttribute("data-now")){var n=v.now.filter(function(x){return x.id===t.getAttribute("data-now")})[0],nf=t.getAttribute("data-nf");if(!n)return;
+    if(nf==="dsel"){n.domain=t.value;save();renderPanelKeep();return}n[nf]=t.value}
+  save();
+});
+panel.addEventListener("change",function(e){var t=e.target;if(t.hasAttribute("data-f")&&t.getAttribute("data-f")==="name"){var v=val(ui.sel);if(v&&!v.name.trim()){v.name="Valeur sans nom";save();renderPanelKeep();renderSky()}}});
+function renderPanelKeep(){var pb=$(".pb",panel),s=pb?pb.scrollTop:0;renderPanel();pb=$(".pb",panel);if(pb)pb.scrollTop=s}
+
+/* ---------- Fenêtres ---------- */
+var modal=$("#modal"),lastFocus=null;
+function openModal(html,bind){lastFocus=document.activeElement;modal.innerHTML='<div class="box">'+html+'</div>';modal.classList.add("open");modal.scrollTop=0;if(bind)bind(modal);var f=$("[autofocus]",modal)||$("input,textarea,button",modal);if(f)f.focus()}
+function closeModal(){modal.classList.remove("open");modal.innerHTML="";if(lastFocus&&document.contains(lastFocus))lastFocus.focus()}
+modal.addEventListener("pointerdown",function(e){if(e.target===modal)closeModal()});
+function confirmBox(title,text,ok,cb){
+  openModal('<h2>'+esc(title)+'</h2><p class="lead">'+esc(text)+'</p><div class="acts"><button class="btn ghost" data-x="no" autofocus>Annuler</button><button class="btn" data-x="yes">'+esc(ok)+'</button></div>',function(m){
+    $('[data-x="no"]',m).onclick=closeModal;$('[data-x="yes"]',m).onclick=function(){closeModal();cb()}});
+}
+var toastT;function toast(t){var n=$("#toast");n.textContent=t;n.style.display="block";clearTimeout(toastT);toastT=setTimeout(function(){n.style.display="none"},3200)}
+
+function valuePicker(checked){
+  return '<div class="vals" id="vals">'+S().values.map(function(v){return'<label><input type="checkbox" value="'+v.id+'"'+(checked.indexOf(v.id)>-1?" checked":"")+'><span>'+esc(v.name)+'</span></label>'}).join("")+'</div><div class="addv"><label class="sr" for="nv">Nommer une autre valeur</label><input type="text" id="nv" maxlength="40" placeholder="Nommer une autre valeur"><button type="button" class="btn ghost small" id="nvb">Ajouter cette étoile</button></div>';
+}
+function openItem(id,preset){
+  var it=id?item(id):null,isNew=!it;
+  var d=it?JSON.parse(JSON.stringify(it)):{id:uid(),type:(preset&&preset.type)||"souvenir",title:"",date:"",kind:"",valueIds:preset&&preset.valueId?[preset.valueId]:[]};
+  var free=isNew&&!(preset&&preset.type);
+  function body(){
+    var h='<h2>'+(isNew?(free?"Partir d'un souvenir ou d'une décision":"Ajouter : "+TYPES[d.type].toLowerCase()):esc(TYPES[d.type]))+'</h2>';
+    h+='<p class="lead">'+(free?"Raconte d'abord. Tu nommeras ensuite les valeurs que tu y reconnais.":"Écris avec tes mots. Tu pourras y revenir.")+'</p><form id="itf">';
+    if(free)h+='<div class="seg" role="radiogroup" aria-label="Nature de l\'élément"><label><input type="radio" name="ty" value="souvenir"'+(d.type==="souvenir"?" checked":"")+'><span>Un souvenir</span></label><label><input type="radio" name="ty" value="decision"'+(d.type==="decision"?" checked":"")+'><span>Une décision</span></label></div>';
+    h+='<div class="q"><label for="it_title">'+(d.type==="influence"?"Qui, ou quoi ?":d.type==="decision"?"La décision, en quelques mots":"Un titre court")+'</label><input type="text" id="it_title" maxlength="60" value="'+esc(d.title)+'" required autofocus></div>';
+    if(d.type==="influence")h+='<div class="q"><label for="it_kind">De quelle nature ?</label><select id="it_kind">'+KINDS.map(function(k){return'<option'+(d.kind===k?" selected":"")+'>'+esc(k)+'</option>'}).join("")+'</select></div>';
+    IF[d.type].forEach(function(f){h+='<div class="q"><label for="it_'+f[0]+'">'+esc(f[1])+'</label><textarea id="it_'+f[0]+'" data-if="'+f[0]+'">'+esc(d[f[0]]||"")+'</textarea></div>'});
+    if(d.type!=="influence")h+='<div class="q"><label for="it_date">Une date ou une période (facultatif)</label><input type="text" id="it_date" value="'+esc(d.date||"")+'" placeholder="2019, mes années d\'études…"></div>';
+    h+='<div class="q"><label>'+(d.type==="decision"?"Quelles valeurs ont compté dans cette décision ?":"À quelles valeurs est-ce relié ?")+'</label>'+valuePicker(d.valueIds)+'<p class="hint">Tu peux en cocher plusieurs.</p></div>';
+    h+='<div class="acts">'+(isNew?"":'<button type="button" class="btn ghost" id="itdel" style="margin-right:auto">Supprimer</button>')+'<button type="button" class="btn ghost" id="itno">Annuler</button><button class="btn" type="submit">Enregistrer</button></div></form>';
+    return h;
+  }
+  function collect(m){
+    d.title=$("#it_title",m).value;if($("#it_kind",m))d.kind=$("#it_kind",m).value;if($("#it_date",m))d.date=$("#it_date",m).value;
+    $$("[data-if]",m).forEach(function(t){d[t.getAttribute("data-if")]=t.value});
+    d.valueIds=$$("#vals input:checked",m).map(function(c){return c.value});
+  }
+  function bind(m){
+    $$('input[name="ty"]',m).forEach(function(r){r.onchange=function(){collect(m);d.type=r.value;openModalKeep()}});
+    $("#nvb",m).onclick=function(){var n=$("#nv",m).value.trim();if(!n){$("#nv",m).focus();return}collect(m);var v=newValue(n);d.valueIds.push(v.id);save();renderSky();openModalKeep();toast("L'étoile « "+n+" » est ajoutée à ta constellation.")};
+    $("#nv",m).addEventListener("keydown",function(e){if(e.key==="Enter"){e.preventDefault();$("#nvb",m).click()}});
+    $("#itno",m).onclick=closeModal;
+    if($("#itdel",m))$("#itdel",m).onclick=function(){confirmBox("Supprimer cet élément ?","« "+it.title+" » sera retiré de toutes les étoiles auxquelles il est relié.","Supprimer",function(){var st=S();st.items=st.items.filter(function(x){return x.id!==it.id});save();renderAll()})};
+    $("#itf",m).onsubmit=function(e){e.preventDefault();collect(m);if(!d.title.trim()){$("#it_title",m).focus();return}
+      d.title=d.title.trim();if(isNew)S().items.push(d);else{var i=S().items.indexOf(it);S().items[i]=d}
+      save();closeModal();renderAll();
+      if(!ui.sel&&d.valueIds.length){ui.step=d.type==="decision"?"D":d.type==="souvenir"?"C":"B";select(d.valueIds[0])}
+      else if(!d.valueIds.length)toast("Enregistré. Tu pourras le relier à une valeur depuis la vue en liste.");
+    };
+  }
+  function openModalKeep(){var lf=lastFocus;openModal(body(),bind);lastFocus=lf}
+  openModal(body(),bind);
+}
+function openNewValue(){
+  openModal('<h2>Une nouvelle étoile</h2><p class="lead">Nomme une valeur avec ton propre mot. Tu préciseras ensuite ce qu\'elle signifie pour toi.</p><form id="nvf"><div class="q"><label for="nvn">Le nom de cette valeur</label><input type="text" id="nvn" maxlength="40" required autofocus></div><div class="acts"><button type="button" class="btn ghost" id="nvno">Annuler</button><button class="btn" type="submit">Allumer cette étoile</button></div></form>',function(m){
+    $("#nvno",m).onclick=closeModal;$("#nvf",m).onsubmit=function(e){e.preventDefault();var n=$("#nvn",m).value.trim();if(!n)return;closeModal();createValue(n)}});
+}
+function createValue(n){var v=newValue(n);save();ui.step="A";renderAll();select(v.id,true)}
+
+/* ---------- Vues pleine page ---------- */
+function openList(){
+  var st=S(),orph=st.items.filter(function(i){return !i.valueIds.filter(val).length});
+  var h='<div class="wrap"><header><h2>Ma constellation, en liste</h2><button class="btn ghost small" data-act="close-page">Revenir au ciel</button></header><p class="lead" style="color:var(--gris)">La même constellation, sans le ciel. Chaque élément s\'ouvre et se modifie d\'ici.</p>';
+  if(!st.values.length&&!orph.length)h+='<p>Ta constellation est encore vide.</p>';
+  h+='<ul class="listv">'+st.values.slice().sort(function(a,b){return b.importance-a.importance}).map(function(v){
+    var its=itemsOf(v.id);
+    return'<li><button class="vbtn" data-act="open-value" data-id="'+v.id+'">'+esc(v.name)+'</button> <span style="color:var(--gris);font-size:13px">importance '+v.importance+' sur 10</span>'+(v.answers.a1?'<p style="margin:4px 0 0">'+esc(v.answers.a1)+'</p>':"")+(v.action?'<p style="margin:4px 0 0;color:var(--rouge)">Mon prochain pas : '+esc(v.action)+'</p>':"")+(its.length?'<ul>'+its.map(function(i){return'<li>'+esc(TYPES[i.type])+' : <button data-act="edit-item" data-id="'+i.id+'">'+esc(i.title)+'</button></li>'}).join("")+'</ul>':"")+'</li>'}).join("")+'</ul>';
+  if(orph.length)h+='<h3 style="font-family:var(--titre);font-weight:500;margin-top:26px">À relier à une valeur</h3><ul>'+orph.map(function(i){return'<li>'+esc(TYPES[i.type])+' : <button class="linkb" data-act="edit-item" data-id="'+i.id+'">'+esc(i.title)+'</button></li>'}).join("")+'</ul>';
+  h+='<div class="bar"><button class="btn small" data-act="new-value">+ Une étoile</button><button class="btn ghost small" data-act="new-item">+ Un souvenir ou une décision</button></div></div>';
+  var p=$("#listview");p.innerHTML=h;p.classList.add("open");p.scrollTop=0;$("button",p).focus();
+}
+var canPrint=!window.claude;
+function openOverview(){
+  var st=S(),h='<div class="wrap"><header><h2>Ma constellation de valeurs</h2><button class="btn ghost small noprint" data-act="close-page">Revenir au ciel</button></header>';
+  h+='<div class="bar">'+(canPrint?'<button class="btn small" data-act="print">Imprimer</button>':"")+'<button class="btn small'+(canPrint?" ghost":"")+'" data-act="dl-html">Télécharger la synthèse</button><button class="btn ghost small" data-act="copy-text">Copier le texte</button><button class="btn ghost small" data-act="data">Exporter mes données</button></div>';
+  if(!st.values.length)h+='<p>Aucune valeur pour le moment.</p>';
+  h+=st.values.slice().sort(function(a,b){return b.importance-a.importance}).map(function(v){return'<section class="vblock syn"><h3 class="vn">'+esc(v.name)+'<span>importance '+v.importance+' sur 10</span></h3>'+synthHTML(v,true)+'</section>'}).join("");
+  h+='</div>';var p=$("#overview");p.innerHTML=h;p.classList.add("open");p.scrollTop=0;$("button",p).focus();
+}
+function closePages(){$$(".page").forEach(function(p){p.classList.remove("open");p.innerHTML=""})}
+function summaryText(){
+  return "MA CONSTELLATION DE VALEURS\n\n"+S().values.slice().sort(function(a,b){return b.importance-a.importance}).map(function(v){
+    return "== "+v.name.toUpperCase()+" ==\n"+synth(v).map(function(s){return "\n"+s.h+"\n"+(s.rows.length?s.rows.map(function(r){return(r.q?"– "+r.q+"\n":"")+(r.t?r.t+"\n":"")}).join(""):"(pas encore exploré)\n")}).join("")}).join("\n\n");
+}
+function summaryDoc(){
+  return '<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8"><title>Ma constellation de valeurs</title><style>body{font-family:Georgia,serif;color:#3d3128;max-width:760px;margin:40px auto;padding:0 20px;line-height:1.5}h1{font-weight:400}h2{border-top:1px solid #dccfc6;padding-top:22px;margin-top:30px;font-weight:400}h2 span{font-size:14px;color:#6c6059;margin-left:10px}h3{color:#a83932;font-size:16px;margin:18px 0 4px}p{margin:0 0 6px;white-space:pre-wrap}.q0{font-style:italic;color:#6c6059;margin-top:8px}.empty{color:#6c6059;font-style:italic}button{display:none}section{break-inside:avoid-page}</style></head><body><h1>Ma constellation de valeurs</h1>'+
+    S().values.slice().sort(function(a,b){return b.importance-a.importance}).map(function(v){return'<section><h2>'+esc(v.name)+'<span>importance '+v.importance+' sur 10</span></h2>'+synthHTML(v,false)+'</section>'}).join("")+'</body></html>';
+}
+function saveFile(name,data,mime){
+  var p=(window.claude&&window.claude.use)?window.claude.use("downloads"):Promise.resolve(null);
+  return p.then(function(d){
+    if(d)return d.save({filename:name,data:data}).then(function(){toast("Fichier enregistré.")});
+    var a=document.createElement("a");a.href=URL.createObjectURL(new Blob([data],{type:mime}));a.download=name;document.body.appendChild(a);a.click();a.remove();toast("Téléchargement lancé.");
+  }).catch(function(e){if(!e||e.code!=="declined")toast("Le téléchargement n'est pas possible ici. Utilise « Copier ».")});
+}
+function copy(text,ok){
+  function fb(){openModal('<h2>Copier</h2><p class="lead">Sélectionne tout le texte, puis copie-le.</p><textarea style="min-height:260px" readonly autofocus>'+esc(text)+'</textarea><div class="acts"><button class="btn" id="cx">Fermer</button></div>',function(m){$("#cx",m).onclick=closeModal;$("textarea",m).select()})}
+  try{navigator.clipboard.writeText(text).then(function(){toast(ok)},fb)}catch(e){fb()}
+}
+function openData(){
+  var h='<h2>Mes données</h2><p class="lead">Tes réponses sont enregistrées dans ton espace Présence, chiffrées : tu les retrouves à chaque visite, sur tous tes appareils. Personne d\'autre n\'y a accès, ni Laura ni le réseau. Tu peux aussi les exporter pour en garder une copie.</p>';
+  if(!storageOK)h+='<p class="lead" style="color:var(--rouge)">La sauvegarde automatique n\'est pas disponible dans ce contexte. Exporte tes données avant de fermer la page.</p>';
+  if(demo)h+='<p class="lead" style="color:var(--rouge)">Tu regardes l\'exemple fictif. Quitte-le pour gérer tes propres données.</p>';
+  h+='<div class="acts" style="justify-content:flex-start"><button class="btn" id="dx"'+(demo?" disabled":"")+'>Exporter (fichier)</button><button class="btn ghost" id="dc"'+(demo?" disabled":"")+'>Copier mes données</button><button class="btn ghost" id="di"'+(demo?" disabled":"")+'>Importer un fichier</button></div>';
+  h+='<details class="rel" style="margin-top:16px"><summary>Importer en collant des données copiées</summary><div class="q"><label for="dp" style="font-size:17px">Colle ici tes données exportées</label><textarea id="dp"></textarea><p style="margin-top:8px"><button class="btn ghost small" id="dpb"'+(demo?" disabled":"")+'>Importer ce texte</button></p></div></details>';
+  h+='<div class="acts"><button class="btn ghost" id="dz" style="margin-right:auto;color:var(--rouge);border-color:var(--rouge)"'+(demo?" disabled":"")+'>Tout effacer</button><button class="btn ghost" id="dno">Fermer</button></div>';
+  openModal(h,function(m){
+    $("#dno",m).onclick=closeModal;
+    $("#dx",m).onclick=function(){saveFile("ma-constellation-de-valeurs.json",JSON.stringify(store,null,2),"application/json")};
+    $("#dc",m).onclick=function(){copy(JSON.stringify(store),"Données copiées.")};
+    $("#di",m).onclick=function(){$("#importFile").click()};
+    $("#dpb",m).onclick=function(){importText($("#dp",m).value)};
+    $("#dz",m).onclick=function(){confirmBox("Tout effacer ?","Toutes tes valeurs, souvenirs et décisions seront supprimés de ton espace Présence. Cette action ne peut pas être annulée.","Tout effacer",function(){store=blank();ui.sel=null;save();renderAll();fit()})};
+  });
+}
+function importText(t){
+  var d;try{d=JSON.parse(t)}catch(e){d=null}
+  if(!valid(d)){toast("Ce contenu n'est pas un export de constellation.");return}
+  d.values.forEach(function(v){v.answers=v.answers||{};v.seen=v.seen||{};v.now=v.now||[];v.importance=Math.max(1,Math.min(10,+v.importance||5));v.name=String(v.name||"Valeur")});
+  d.items.forEach(function(i){i.valueIds=i.valueIds||[];if(!IF[i.type])i.type="souvenir";i.title=String(i.title||"Sans titre")});
+  function go(){store=d;demo=null;ui.sel=null;try{localStorage.setItem(KEY,JSON.stringify(store))}catch(e){}closeModal();renderAll();fit();toast("Constellation importée.")}
+  if(store.values.length||store.items.length)confirmBox("Remplacer ma constellation ?","L'import remplace la constellation enregistrée dans ton espace Présence par celle du fichier.","Remplacer",go);else go();
+}
+$("#importFile").addEventListener("change",function(e){var f=e.target.files[0];if(!f)return;var r=new FileReader();r.onload=function(){importText(String(r.result))};r.readAsText(f);e.target.value=""});
+
+/* ---------- Exemple fictif ---------- */
+function demoData(){
+  return{version:1,values:[
+   {id:"d1",name:"Transmission",importance:9,x:0,y:0,seen:{},note:"Transmettre, pour moi, c'est rendre quelqu'un capable de se passer de moi.",
+    answers:{a1:"Donner à quelqu'un de quoi avancer seul. Partager ce que j'ai compris sans le garder pour moi.",a2:"Parce que c'est là que mon travail prend son sens. Quand je n'ai rien transmis de la semaine, je la trouve vide.",
+     b1:"J'ai reçu beaucoup de personnes qui ont pris le temps de m'expliquer. Je sais ce que cela change.",b2:"Ma professeure de français au lycée, et ma grand-mère, qui m'a appris à faire en me laissant faire.",
+     e1:"Prendre le temps d'expliquer le pourquoi, même quand je suis pressée.",e2:"Je laisse l'autre essayer avant de montrer. Je prépare mes réunions pour qu'on en reparte avec quelque chose.",
+     e3:"Faire à la place de l'autre pour aller plus vite.",e4:"Quand je reprends un dossier sans rien dire. Quand je réponds « laisse, je m'en occupe ».",
+     g1:"En réservant un vrai temps pour accompagner, au lieu de le caser entre deux urgences.",g2:"D'un créneau protégé dans mon agenda, et d'accepter que ce soit plus lent au début.",g3:"Un point de trente minutes par semaine avec la personne qui vient d'arriver dans l'équipe."},
+    now:[{id:"n1",kind:"coh",text:"Quand j'anime l'atelier du jeudi et que quelqu'un reformule avec ses propres mots.",domain:"Travail",other:""},
+         {id:"n2",kind:"dis",text:"En période de bouclage, je reprends les dossiers de l'équipe au lieu de les accompagner.",domain:"Travail",other:"La fiabilité : je veux que le travail soit rendu à l'heure."}],
+    action:"Un point de trente minutes chaque semaine avec Inès",actionWhen:"le mardi matin, avant la réunion d'équipe"},
+   {id:"d2",name:"Liberté",importance:6,x:250,y:-150,seen:{},note:"",
+    answers:{a1:"Pouvoir choisir mon rythme et la façon dont je fais les choses.",a2:"J'en ai besoin pour rester créative."},now:[],action:"",actionWhen:""}
+  ],items:[
+   {id:"i1",type:"influence",title:"Madame Roussel",kind:"Une personne",story:"Ma professeure de français. Elle rendait les copies en disant ce qui était réussi avant ce qui manquait. J'ai compris qu'on apprend mieux quand on se sent capable.",valueIds:["d1"]},
+   {id:"i2",type:"influence",title:"Les dimanches chez ma grand-mère",kind:"Une transmission familiale",story:"Elle me donnait le couteau et me laissait rater la pâte. Elle corrigeait après, jamais pendant.",valueIds:["d1"]},
+   {id:"i3",type:"souvenir",title:"Mon premier atelier",date:"2016",story:"J'ai animé un atelier pour six collègues. J'avais tout préparé, et c'est une question imprévue qui a lancé la meilleure discussion.",mattered:"Qu'ils repartent avec quelque chose d'utilisable dès le lendemain.",felt:"Vivante, et à ma place.",valueIds:["d1"]},
+   {id:"i4",type:"decision",title:"Quitter la direction pour former",date:"2021",preserved:"Le temps passé avec les personnes, plutôt qu'avec les tableaux de bord.",renounced:"Un salaire stable et un titre.",valueIds:["d1","d2"]}
+  ]};
+}
+function startDemo(){demo=demoData();ui.sel=null;ui.step="A";$("#banner").style.display="flex";closeModal();renderAll();setSave("Exemple : rien n'est enregistré");select("d1")}
+function quitDemo(){demo=null;ui.sel=null;ui.step="A";$("#banner").style.display="none";document.body.classList.remove("panel-open");renderAll();fit();setSave(storageOK?"":"Sauvegarde indisponible ici : pense à exporter")}
+
+/* ---------- Actions ---------- */
+function renderAll(){
+  if(ui.sel&&!val(ui.sel)){ui.sel=null;document.body.classList.remove("panel-open")}
+  var st=S();$("#welcome").classList.toggle("open",!st.values.length&&!st.items.length);
+  renderSky();renderPanel();
+  if($("#listview").classList.contains("open"))openList();
+  if($("#overview").classList.contains("open"))openOverview();
+}
+document.addEventListener("click",function(e){
+  var b=e.target.closest("[data-act]");if(!b)return;var a=b.getAttribute("data-act"),v=val(ui.sel);
+  if(a==="new-value")openNewValue();
+  else if(a==="new-item")openItem(null,null);
+  else if(a==="demo")startDemo();
+  else if(a==="quit-demo")quitDemo();
+  else if(a==="list"){closePages();openList()}
+  else if(a==="overview"){closePages();openOverview()}
+  else if(a==="data")openData();
+  else if(a==="close-page"){closePages();sky.focus()}
+  else if(a==="zin")zoom(1.25);else if(a==="zout")zoom(1/1.25);else if(a==="zfit")fit();
+  else if(a==="close-panel")closePanel();
+  else if(a==="step"){ui.step=b.getAttribute("data-step");renderPanel();$(".pb",panel).scrollTop=0;var t=$(".tab.on",panel);if(t){t.focus();if(t.scrollIntoView)t.scrollIntoView({block:"nearest",inline:"nearest"})}}
+  else if(a==="go-step"){closePages();ui.step=b.getAttribute("data-step");select(b.getAttribute("data-id"),true)}
+  else if(a==="open-value"){closePages();select(b.getAttribute("data-id"),true)}
+  else if(a==="next-q"&&v){v.seen[b.getAttribute("data-step")]=+b.getAttribute("data-n");save();renderPanelKeep();var ta=$$(".pb textarea[data-k]",panel);if(ta.length)ta[ta.length-1].focus()}
+  else if(a==="add-item"&&v)openItem(null,{type:b.getAttribute("data-type"),valueId:v.id});
+  else if(a==="edit-item")openItem(b.getAttribute("data-id"));
+  else if(a==="add-now"&&v){var n={id:uid(),kind:b.getAttribute("data-kind"),text:"",domain:"",other:""};v.now.push(n);save();renderPanelKeep();var f=$("#n_"+n.id);if(f)f.focus()}
+  else if(a==="del-now"&&v){v.now=v.now.filter(function(x){return x.id!==b.getAttribute("data-id")});save();renderPanelKeep()}
+  else if(a==="del-value"&&v){confirmBox("Supprimer « "+v.name+" » ?","L'étoile et ses réponses seront supprimées. Les souvenirs et décisions reliés à d'autres valeurs sont conservés.","Supprimer",function(){
+      var st=S();st.values=st.values.filter(function(x){return x.id!==v.id});
+      st.items.forEach(function(i){i.valueIds=i.valueIds.filter(function(x){return x!==v.id})});
+      st.items=st.items.filter(function(i){return i.valueIds.length||i.type!=="influence"});
+      ui.sel=null;document.body.classList.remove("panel-open");save();renderAll();fit()})}
+  else if(a==="print"){try{window.print()}catch(x){toast("L'impression n'est pas possible ici.")}}
+  else if(a==="dl-html")saveFile("ma-constellation-de-valeurs.html",summaryDoc(),"text/html");
+  else if(a==="copy-text")copy(summaryText(),"Synthèse copiée.");
+});
+$("#firstForm").addEventListener("submit",function(e){e.preventDefault();var n=$("#firstName").value.trim();if(!n){$("#firstName").focus();return}$("#firstName").value="";createValue(n)});
+document.addEventListener("keydown",function(e){
+  if(e.key!=="Escape")return;
+  if(modal.classList.contains("open"))closeModal();
+  else if($(".page.open"))closePages();
+  else if(ui.sel)closePanel();
+});
+window.addEventListener("resize",function(){renderSky()});
+
+/* ---------- Démarrage ---------- */
+if(!storageOK)setSave("Sauvegarde indisponible ici : pense à exporter");
+renderAll();
+if(S().values.length)fit();
+window.__constellation={state:S,select:select};
+})();
+</script>
+</body>
+</html>

@@ -1,4 +1,6 @@
-import { Download, ExternalLink } from "lucide-react";
+import { ArrowRight, Download, ExternalLink, Sparkles } from "lucide-react";
+import { Link } from "react-router";
+import { exercisePath } from "@/lib/exercises";
 import type { ReactNode } from "react";
 import { VideoEmbed } from "@/components/VideoEmbed";
 import type { CourseBlock } from "../../../server/lib/courseBlocks";
@@ -21,7 +23,18 @@ function One({ b }: { b: CourseBlock }) {
     case "image": return <figure className="m-0"><img src={b.url} alt={b.caption} loading="lazy" />{b.caption && <figcaption className="text-[13.5px] p-muted mt-1.5">{b.caption}</figcaption>}</figure>;
     case "video": return <figure className="m-0"><VideoEmbed url={b.url} title={b.caption || "Vidéo"} />{b.caption && <figcaption className="text-[13.5px] p-muted mt-1.5">{b.caption}</figcaption>}</figure>;
     case "file": return <a href={b.url} target="_blank" rel="noopener noreferrer" className="p-btn-outline p-btn-sm no-underline inline-flex" style={{ color: "var(--p-ink)" }}><Download size={15} /> {b.name}</a>;
-    case "link": return <a href={b.url} target="_blank" rel="noopener noreferrer" className="flex items-center gap-3 p-3.5 rounded-2xl border no-underline" style={{ borderColor: "var(--p-line)", color: "var(--p-ink)" }}><ExternalLink size={16} className="flex-none" style={{ color: "var(--p-accent-text)" }} /><span className="min-w-0 flex-1 break-words font-medium">{b.title || b.url}</span></a>;
+    case "link": {
+      // Un lien vers un exercice de Présence (…/parcours/exercices/constellation) s'ouvre dans l'application.
+      const exercise = exercisePath(b.url);
+      if (exercise) return (
+        <Link to={exercise} className="flex items-center gap-3 p-4 rounded-2xl border no-underline" style={{ borderColor: "var(--p-accent)", background: "var(--p-accent-soft)", color: "var(--p-ink)" }}>
+          <Sparkles size={18} className="flex-none" style={{ color: "var(--p-accent-text)" }} />
+          <span className="min-w-0 flex-1 flex flex-col"><span className="text-[12.5px] p-muted">Exercice</span><span className="font-medium">{b.title && !/^https?:/.test(b.title) ? b.title : "Ouvrir l’exercice"}</span></span>
+          <ArrowRight size={16} className="flex-none" />
+        </Link>
+      );
+      return <a href={b.url} target="_blank" rel="noopener noreferrer" className="flex items-center gap-3 p-3.5 rounded-2xl border no-underline" style={{ borderColor: "var(--p-line)", color: "var(--p-ink)" }}><ExternalLink size={16} className="flex-none" style={{ color: "var(--p-accent-text)" }} /><span className="min-w-0 flex-1 break-words font-medium">{b.title || b.url}</span></a>;
+    }
     default: return null;
   }
 }

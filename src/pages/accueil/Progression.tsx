@@ -28,8 +28,8 @@ export default function Progression() {
       </div>
 
       <div className="flex flex-wrap gap-6 items-start mt-6">
-        <div className="flex-[2_1_420px] min-w-0 flex flex-col gap-3" aria-label="Mes formations">
-          <h3 className="m-0 font-['Newsreader'] font-normal text-[24px]" style={{ color: "var(--p-ink)" }}>Mes formations</h3>
+        <div className="flex-[2_1_420px] min-w-0 flex flex-col gap-3" aria-label="Mes parcours">
+          <h3 className="m-0 font-['Newsreader'] font-normal text-[24px]" style={{ color: "var(--p-ink)" }}>Mes parcours</h3>
           {courses.data?.length === 0 && <div className="p-soft p-7 text-center p-muted">Votre première formation arrive bientôt.</div>}
           {courses.data?.map((c) => {
             const pct = c.total ? Math.round((c.done / c.total) * 100) : 0;

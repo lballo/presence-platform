@@ -26,7 +26,7 @@ function handleAccessError(error: unknown) {
 export const queryClient = new QueryClient({
   queryCache: new QueryCache({ onError: handleAccessError }),
   // Après chaque action, on regarde si du miel a été gagné (le coach l'annonce).
-  mutationCache: new MutationCache({ onError: handleAccessError, onSuccess: (_d, _v, _c, mutation) => { const key = mutation.options.mutationKey as unknown[] | undefined; if (!JSON.stringify(key ?? "").includes("honey")) void queryClient.invalidateQueries({ queryKey: [["honey"]] }); } }),
+  mutationCache: new MutationCache({ onError: handleAccessError, onSuccess: (_d, _v, _c, mutation) => { const key = mutation.options.mutationKey as unknown[] | undefined; const k = JSON.stringify(key ?? ""); if (!k.includes("honey") && !k.includes("saveExercise")) void queryClient.invalidateQueries({ queryKey: [["honey"]] }); } }),
   defaultOptions: {
     queries: {
       retry: (count, error) => {

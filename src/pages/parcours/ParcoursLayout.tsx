@@ -1,14 +1,17 @@
 import { Outlet } from "react-router";
-import { GraduationCap, Layers, MessageSquareHeart, Mic, Sparkles } from "lucide-react";
+import { Bot, GraduationCap, LayoutDashboard, Layers, MessageSquareHeart, Mic, Video } from "lucide-react";
 import { trpc } from "@/providers/trpc";
 import { SubNav, type SubPage } from "@/components/SubNav";
 
+// Les onglets voulus par Laura le 29 nov. 2026. « Mon journal personnel » (/parcours/journal) est retiré
+// pour le moment (28 nov.) ; « Présence IA » est séparé en Coach IA et Analyse vidéo.
 const PAGES: SubPage[] = [
-  { to: "/parcours", label: "Mes formations", end: true, icon: <GraduationCap size={16} className="flex-none" /> },
-  { to: "/parcours/ressources", label: "Mes ressources", icon: <Layers size={16} className="flex-none" /> },
-  // « Mon journal personnel » (/parcours/journal) retiré pour le moment à la demande de Laura (28 nov. 2026)
-  { to: "/parcours/presence-ia", label: "Présence IA", icon: <Sparkles size={16} className="flex-none" /> },
-  { to: "/parcours/entrainement", label: "Entraînement en direct", icon: <Mic size={16} className="flex-none" /> },
+  { to: "/parcours", label: "Tableau de bord", end: true, icon: <LayoutDashboard size={16} className="flex-none" /> },
+  { to: "/parcours/formations", label: "Mes parcours", icon: <GraduationCap size={16} className="flex-none" /> },
+  { to: "/parcours/tests", label: "Mes tests", icon: <Layers size={16} className="flex-none" /> },
+  { to: "/parcours/coach-ia", label: "Coach IA", icon: <Bot size={16} className="flex-none" /> },
+  { to: "/parcours/entrainement", label: "Entraînement direct", icon: <Mic size={16} className="flex-none" /> },
+  { to: "/parcours/analyse-video", label: "Analyse vidéo", icon: <Video size={16} className="flex-none" /> },
 ];
 
 // Réservée aux clients du coaching individuel (voir server/lib/coachingClient.ts)

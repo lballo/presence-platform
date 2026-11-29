@@ -25,7 +25,7 @@ export function MyThemeResults() {
       <ul className="list-none m-0 p-0 flex flex-col">
         {d.themes.map((t) => <ThemeRow key={t.id} t={t} shown={set.isPending && set.variables.themeId === t.id ? set.variables.public : t.public} busy={set.isPending} onToggle={(on) => set.mutate({ themeId: t.id, public: on })} />)}
       </ul>
-      {d.untaken > 0 && <Link to="/parcours/ressources?filtre=a-faire" className="p-btn-outline p-btn-sm no-underline self-start">{d.untaken > 1 ? `Passer les ${d.untaken} tests qui restent` : "Passer le test qui reste"} <ArrowRight size={14} /></Link>}
+      {d.untaken > 0 && <Link to="/parcours/tests?filtre=a-faire" className="p-btn-outline p-btn-sm no-underline self-start">{d.untaken > 1 ? `Passer les ${d.untaken} tests qui restent` : "Passer le test qui reste"} <ArrowRight size={14} /></Link>}
     </section>
   );
 }
@@ -45,7 +45,7 @@ function ThemeRow({ t, shown, busy, onToggle }: { t: RouterOutputs["resources"][
             : <span className="text-[13px] p-muted">Ce test ne renvoie pas de titre : rien à montrer aux autres membres.</span>}
         </>
       ) : t.testCount > 0
-        ? <Link to="/parcours/ressources?filtre=a-faire" className="p-link text-[14.5px] self-start">Pas encore de résultat : voir les tests à passer</Link>
+        ? <Link to="/parcours/tests?filtre=a-faire" className="p-link text-[14.5px] self-start">Pas encore de résultat : voir les tests à passer</Link>
         : <span className="text-[14px] p-muted">Les tests de ce thème arrivent bientôt.</span>}
     </li>
   );

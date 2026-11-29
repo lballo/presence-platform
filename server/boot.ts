@@ -60,6 +60,12 @@ app.get("/api/test-html/:id", async (c) => {
   return serveTest(Number(c.req.param("id")), c.req.query("t"));
 });
 
+// Les exercices intégrés (la constellation de valeurs…) : isolés comme les tests (voir exerciseHost.ts).
+app.get("/api/exercice-html/:key", async (c) => {
+  const { serveExercise } = await import("./lib/exerciseHost");
+  return serveExercise(c.req.param("key"), c.req.query("t"));
+});
+
 // Mon calendrier en abonnement (Google Agenda, Apple Calendrier, Outlook) : sans compte, le lien signé suffit.
 app.get("/api/agenda/:file", async (c) => {
   const { agendaItems, buildIcs, memberFromAgendaFile } = await import("./lib/agenda");

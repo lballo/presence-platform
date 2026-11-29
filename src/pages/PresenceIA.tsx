@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Link, useNavigate, useSearchParams } from "react-router";
+import { Link, useNavigate } from "react-router";
 import { useDropzone, type FileRejection } from "react-dropzone";
 import { Send, RotateCcw, UploadCloud, Loader2, AlertCircle, Video, Clock, ArrowRight } from "lucide-react";
 import { toast } from "sonner";
@@ -10,18 +10,23 @@ import { CoachMascot } from "@/components/CoachMascot";
 import { ago } from "@/lib/format";
 import { sendVideoInChunks, videoDuration } from "@/lib/videoUpload";
 
-export default function PresenceIA() {
-  const [params] = useSearchParams();
-  const [tab, setTab] = useState<"coach" | "video">(params.get("onglet") === "video" ? "video" : "coach");
+/* Mon parcours : le coach IA (une conversation) et l'analyse vidéo (une vidéo envoyée, un bilan détaillé)
+   sont deux onglets distincts depuis le 29 novembre 2026 ; ils ont été réunis sous « Présence IA ». */
+
+export function CoachIAPage() {
   return (
     <>
-      <PageHeader eyebrow="Mon parcours" title="Présence IA" intro="Votre coach, à toute heure, pour préparer vos moments importants, et l’analyse de vos vidéos de prise de parole, reprise de PresenceAI." />
-      <div className="flex gap-2 mb-6">
-        {([["coach", "Coach IA"], ["video", "Analyse vidéo"]] as const).map(([k, l]) => (
-          <button key={k} type="button" className={`p-chip h-10 ${tab === k ? "p-chip-on" : ""}`} onClick={() => setTab(k)}>{l}</button>
-        ))}
-      </div>
-      {tab === "coach" ? <Coach /> : <VideoAnalysis />}
+      <PageHeader eyebrow="Mon parcours" title="Coach IA" intro="Votre coach, à toute heure, pour préparer vos moments importants : une décision à prendre, une prise de parole, une relation qui pèse." />
+      <Coach />
+    </>
+  );
+}
+
+export function AnalyseVideoPage() {
+  return (
+    <>
+      <PageHeader eyebrow="Mon parcours" title="Analyse vidéo" intro="Déposez une vidéo de vous en train de parler : Présence IA examine votre voix, votre posture et la structure de votre message, puis vous rend un bilan détaillé." />
+      <VideoAnalysis />
     </>
   );
 }
@@ -120,7 +125,7 @@ function VideoAnalysis() {
 
   const result = state === "processing" ? watched.data : undefined;
   useEffect(() => {
-    if (result?.status === "completed") navigate(`/parcours/presence-ia/analyse/${result.id}`);
+    if (result?.status === "completed") navigate(`/parcours/analyse-video/${result.id}`);
     if (result?.status === "completed" || result?.status === "failed") utils.speech.list.invalidate();
   }, [result?.status, result?.id, navigate, utils]);
   // Une analyse en échec s'affiche comme une erreur d'envoi : le résumé porte sa raison.
@@ -201,7 +206,7 @@ function VideoAnalysis() {
         <span className="p-eyebrow">Mes analyses</span>
         {list.data?.length === 0 && <p className="text-[14px] p-muted m-0">Aucune analyse pour l’instant.</p>}
         {list.data?.map((s) => (
-          <Link key={s.id} to={s.status === "completed" ? `/parcours/presence-ia/analyse/${s.id}` : "#"} className="p-card p-4 flex items-center gap-3 no-underline" style={{ color: "var(--p-ink)" }}>
+          <Link key={s.id} to={s.status === "completed" ? `/parcours/analyse-video/${s.id}` : "#"} className="p-card p-4 flex items-center gap-3 no-underline" style={{ color: "var(--p-ink)" }}>
             <span className="w-11 h-11 rounded-xl flex items-center justify-center flex-none" style={{ background: "var(--p-accent-soft)", color: "var(--p-accent-text)" }}><Video size={18} /></span>
             <span className="flex flex-col min-w-0 flex-1"><span className="font-semibold truncate">{s.title}</span><span className="text-[12.5px] p-muted">{ago(new Date(s.createdAt))} · {s.status === "completed" ? `score ${s.overallScore}` : s.status === "failed" ? "échec" : s.status === "uploading" ? "envoi en cours" : "analyse en cours"}</span></span>
             {s.status === "completed" && <ArrowRight size={16} className="p-faint" />}

@@ -8,6 +8,7 @@ import {
   journalEntries, lessonProgress, members, messages, testResults, courseLessons,
 } from "../../db/schema";
 import { open } from "../lib/privateBox";
+import { EXERCISES, exerciseItems } from "../lib/exerciseHost";
 import { memorySettings } from "../lib/coachMemory";
 import { memberPreferences } from "../lib/email";
 import { BELL_CATEGORIES, bellKey, notify, type BellCategory } from "../lib/notify";
@@ -144,6 +145,14 @@ export const accountRouter = createRouter({
       db.select({ lesson: courseLessons.title, completedAt: lessonProgress.completedAt, challengeDoneAt: lessonProgress.challengeDoneAt, challengeNoteEnc: lessonProgress.challengeNoteEnc }).from(lessonProgress).leftJoin(courseLessons, eq(courseLessons.id, lessonProgress.lessonId)).where(eq(lessonProgress.memberId, me)),
       memberPreferences(me),
     ]);
+    // Les exercices intégrés (la constellation de valeurs…), déchiffrés pour moi seul
+    const exercises = await Promise.all((Object.keys(EXERCISES) as (keyof typeof EXERCISES)[]).map(async (key) => {
+      const { items, updatedAt } = await exerciseItems(me, key).catch(() => ({ items: {} as Record<string, string>, updatedAt: null }));
+      const raw = items[EXERCISES[key].storageKey];
+      let data: unknown = raw ?? null;
+      try { data = raw ? JSON.parse(raw) : null; } catch { /* gardé tel quel */ }
+      return { exercise: EXERCISES[key].title, updatedAt, data };
+    }));
     const peerIds = [...new Set([...sent.map((x) => x.toId), ...received.map((x) => x.fromId)])];
     const peers = peerIds.length ? await db.select({ id: members.id, firstName: members.firstName, lastName: members.lastName }).from(members).where(inArray(members.id, peerIds)) : [];
     const who = (id: number) => { const p = peers.find((x) => x.id === id); return p ? fullName(p) : `Membre n° ${id}`; };
@@ -158,6 +167,7 @@ export const accountRouter = createRouter({
       journal: journal.map((e) => ({ course: e.courseTitle, lesson: e.lessonTitle || e.moduleTitle, question: e.questionText, answer: clear(e.answerEnc), sharedWithLaura: !!e.sharedAt, createdAt: e.createdAt, updatedAt: e.updatedAt })),
       lessons: progress.map((p) => ({ lesson: p.lesson, completedAt: p.completedAt, challengeDoneAt: p.challengeDoneAt, challengeNote: clear(p.challengeNoteEnc) })),
       tests: tests.map((t) => ({ test: t.lessonTitle || t.moduleTitle, course: t.courseTitle, result: clear(t.resultEnc), passedAt: t.passedAt, sharedAt: t.sharedAt })),
+      exercises: exercises.filter((x) => x.data !== null),
       coachMemory: { consent: memoryState, items: memory.map((i) => ({ source: i.sourceLabel, text: clear(i.contentEnc), createdAt: i.createdAt })) },
       coachConversation: coach.map((c) => ({ from: c.role === "user" ? "moi" : "coach", text: c.text, at: c.createdAt })),
       messages: [...sent.filter(visible).map((x) => ({ to: who(x.toId), text: x.text, attachment: x.attachmentName, at: x.createdAt })), ...received.filter(visible).map((x) => ({ from: who(x.fromId), text: x.text, attachment: x.attachmentName, at: x.createdAt }))],
