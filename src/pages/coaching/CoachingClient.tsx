@@ -244,8 +244,44 @@ function Assignments({ f, meetingId }: { f: Fiche; meetingId?: number }) {
       {!f.member && <p className="m-0 text-[13px]" style={{ color: "var(--p-accent-text)" }}>Pas de compte Présence à cette adresse : la personne ne verra rien tant qu’elle n’est pas invitée.</p>}
       {[...open, ...done].map((a) => <AssignmentRow key={a.id} a={a} f={f} showMeeting={meetingId === undefined} />)}
       {!list.length && <p className="m-0 text-[14px] p-muted">Aucun défi ni exercice pour l’instant.</p>}
+      <GivenHistory f={f} meetingId={meetingId} />
       <AddAssignment f={f} meetingId={meetingId} />
     </section>
+  );
+}
+
+/** Tout ce qui a été donné à la personne, ici et lors de ses accompagnements précédents, le plus récent d'abord. */
+type Given = { id: string; kind: Assignment["kind"]; ref: string; title: string; href: string | null; at: Date; where: string; past: boolean; meetingId: number | null; state: string };
+const stateOf = (a: Pick<Assignment, "kind" | "doneAt" | "sharedAt">) => (a.doneAt ? (a.kind === "defi" ? "relevé" : "fait") : a.sharedAt ? "en cours" : "pas encore partagé");
+function givenTo(f: Fiche): Given[] {
+  const one = (a: Assignment, where: string, past: boolean): Given => ({ id: `${past ? "p" : "c"}${a.id}`, kind: a.kind, ref: a.ref, title: a.title, href: a.href, at: new Date(a.sharedAt ?? a.createdAt), where, past, meetingId: past ? null : a.meetingId, state: stateOf(a) });
+  return [
+    ...f.assignments.map((a) => { const m = f.meetings.find((x) => x.id === a.meetingId); return one(a, m ? label(m) : "Tout l’accompagnement", false); }),
+    ...f.pastAssignments.map((a) => one(a, a.engagementTitle ? `Accompagnement précédent · ${a.engagementTitle}` : "Accompagnement précédent", true)),
+  ].sort((x, y) => +y.at - +x.at);
+}
+const sameText = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
+
+/**
+ * L'historique sous les yeux au moment de donner : dans une séance, ce qui a été donné aux autres séances et
+ * aux accompagnements précédents ; dans l'onglet de tout l'accompagnement, ce qui précède cet accompagnement.
+ */
+function GivenHistory({ f, meetingId }: { f: Fiche; meetingId?: number }) {
+  const items = givenTo(f).filter((g) => g.past || (meetingId !== undefined && g.meetingId !== meetingId));
+  if (!items.length) return null;
+  const first = f.member?.firstName || f.clientName.split(" ")[0];
+  return (
+    <details className="p-soft p-3.5" open>
+      <summary className="cursor-pointer text-[13.5px] font-semibold">{meetingId === undefined ? `Lors de ses accompagnements précédents (${items.length})` : `Déjà donné à ${first} (${items.length})`}</summary>
+      <ul className="m-0 mt-2.5 p-0 list-none flex flex-col gap-2 max-h-[340px] overflow-y-auto">
+        {items.map((g) => (
+          <li key={g.id} className="flex flex-col gap-0.5 text-[14px] leading-snug">
+            <span><span className="text-[11.5px] font-semibold uppercase tracking-[0.08em] p-muted mr-2">{KIND_LABEL[g.kind]}</span>{g.href ? <a href={g.href} target="_blank" rel="noopener" className="p-link">{g.title}</a> : g.title}</span>
+            <span className="text-[12.5px] p-muted">{g.where} · {parisDateYear(g.at)} · {g.state}</span>
+          </li>
+        ))}
+      </ul>
+    </details>
   );
 }
 
@@ -282,6 +318,10 @@ function AddAssignment({ f, meetingId }: { f: Fiche; meetingId?: number }) {
   const options = kind === "exercice" ? choices?.exercises ?? [] : kind === "lecon" ? choices?.lessons ?? [] : kind === "test" ? choices?.tests ?? [] : [];
   const pick = (ref: string) => setV({ ...v, ref, title: options.find((o) => o.ref === ref)?.title ?? "" });
   const ready = kind === "defi" ? !!v.title.trim() : !!v.ref;
+  // Déjà donné : marqué dans la liste, et rappelé (où, quand, où elle en est) dès qu'on le choisit
+  const given = givenTo(f);
+  const givenRef = (ref: string) => given.find((g) => g.kind === kind && g.ref === ref);
+  const already = kind === "defi" ? (v.title.trim() ? given.find((g) => g.kind === "defi" && sameText(g.title, v.title)) : undefined) : v.ref ? givenRef(v.ref) : undefined;
   return (
     <form className="p-card p-4 flex flex-col gap-2.5" onSubmit={(e) => { e.preventDefault(); if (ready) add.mutate({ engagementId: f.id, meetingId: v.meetingId, kind, ref: v.ref, title: v.title, details: v.details, dueOn: v.dueOn || null }); }}>
       <span className="text-[13px] font-semibold flex items-center gap-1.5"><Plus size={14} /> Ajouter un défi, un exercice, une leçon ou un test</span>
@@ -293,9 +333,10 @@ function AddAssignment({ f, meetingId }: { f: Fiche; meetingId?: number }) {
           ? <input className="p-field flex-[1_1_260px]" value={v.title} maxLength={300} onChange={(e) => setV({ ...v, title: e.target.value })} placeholder="Prendre la parole en premier lundi au comité" aria-label="Le défi" />
           : <select className="p-field flex-[1_1_260px]" value={v.ref} aria-label="Choisir" onChange={(e) => pick(e.target.value)}>
               <option value="">{choices ? "Choisir…" : "Chargement…"}</option>
-              {options.map((o) => <option key={o.ref} value={o.ref}>{"group" in o && o.group ? `${o.group} › ${o.title}` : o.title}</option>)}
+              {options.map((o) => <option key={o.ref} value={o.ref}>{"group" in o && o.group ? `${o.group} › ${o.title}` : o.title}{givenRef(o.ref) ? " · déjà donné" : ""}</option>)}
             </select>}
       </div>
+      {already && <p className="m-0 text-[13px]" style={{ color: "var(--p-accent-text)" }}>Déjà donné : {already.where}, le {parisDateYear(already.at)} ({already.state}).</p>}
       <textarea className="p-field" rows={2} maxLength={8000} value={v.details} onChange={(e) => setV({ ...v, details: e.target.value })} placeholder="Consigne (facultatif)" aria-label="Consigne" />
       <div className="flex flex-wrap items-center gap-2">
         <label className="text-[13px] p-muted flex items-center gap-2">Pour le <input type="date" className="p-field w-auto" value={v.dueOn} onChange={(e) => setV({ ...v, dueOn: e.target.value })} /></label>

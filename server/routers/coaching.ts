@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { and, asc, desc, eq, inArray, isNotNull, isNull } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNotNull, isNull, ne, or } from "drizzle-orm";
 import { TRPCError } from "@trpc/server";
 import { createRouter, procFor } from "../middleware";
 import { getDb } from "../queries/connection";
@@ -52,6 +52,21 @@ async function assignmentsOf(engagementId: number, sharedOnly: boolean) {
   const list = sharedOnly ? rows.filter((a) => a.sharedAt) : rows;
   const links = await assignmentLinks(list);
   return list.map((a) => assignmentView(a, links));
+}
+
+/**
+ * Ce que Laura a déjà donné à la même personne lors de ses autres accompagnements (même compte Présence
+ * ou même fiche client dans Notion), le plus récent d'abord : chaque texte reste scellé pour son accompagnement.
+ */
+async function pastAssignmentsOf(e: CoachingEngagement) {
+  const db = getDb();
+  const same = [e.memberId ? eq(coachingEngagements.memberId, e.memberId) : undefined, e.clientPageId ? eq(coachingEngagements.clientPageId, e.clientPageId) : undefined].filter((c) => c !== undefined);
+  if (!same.length) return [];
+  const others = await db.select({ id: coachingEngagements.id, title: coachingEngagements.title }).from(coachingEngagements).where(and(or(...same), ne(coachingEngagements.id, e.id)));
+  if (!others.length) return [];
+  const rows = await db.select().from(coachingAssignments).where(inArray(coachingAssignments.engagementId, others.map((o) => o.id))).orderBy(desc(coachingAssignments.createdAt));
+  const links = await assignmentLinks(rows);
+  return rows.map((a) => ({ ...assignmentView(a, links), engagementTitle: others.find((o) => o.id === a.engagementId)?.title ?? "" }));
 }
 
 const meetingsOf = (engagementId: number) => getDb().select().from(coachingMeetings).where(and(eq(coachingMeetings.engagementId, engagementId), isNull(coachingMeetings.archivedAt))).orderBy(asc(coachingMeetings.startsAt), asc(coachingMeetings.number));
@@ -210,13 +225,14 @@ export const coachingRouter = createRouter({
   engagement: adminProc.input(z.object({ id: z.number().int() })).query(async ({ input }) => {
     const db = getDb();
     const e = await requireEngagement(input.id);
-    const [meetings, goals, notes, journal, [offer], member, assignments] = await Promise.all([
+    const [meetings, goals, notes, journal, [offer], member, assignments, pastAssignments] = await Promise.all([
       meetingsOf(e.id), goalsOf(e.id),
       db.select().from(coachingNotes).where(eq(coachingNotes.engagementId, e.id)).orderBy(desc(coachingNotes.createdAt)),
       db.select().from(coachingJournal).where(eq(coachingJournal.engagementId, e.id)).orderBy(desc(coachingJournal.createdAt)),
       e.offerId ? db.select().from(coachingOffers).where(eq(coachingOffers.id, e.offerId)) : Promise.resolve([]),
       e.memberId ? db.query.members.findFirst({ where: and(eq(members.id, e.memberId), isNull(members.deletedAt)) }) : Promise.resolve(undefined),
       assignmentsOf(e.id, false),
+      pastAssignmentsOf(e),
     ]);
     const marked = member ? await db.select({ e: journalEntries, sectionTitle: courseSections.title }).from(journalEntries)
       .leftJoin(courseLessons, eq(courseLessons.id, journalEntries.lessonId)).leftJoin(courseSections, eq(courseSections.id, courseLessons.sectionId))
@@ -235,6 +251,7 @@ export const coachingRouter = createRouter({
       notes: notes.map((n) => ({ id: n.id, meetingId: n.meetingId, text: reveal(e.id, n.textEnc), createdAt: n.createdAt, updatedAt: n.updatedAt })),
       inspiration: reveal(e.id, e.inspirationEnc),
       assignments,
+      pastAssignments,
       journal: journal.map((j) => ({ id: j.id, text: reveal(e.id, j.textEnc), createdAt: j.createdAt })),
       marked: marked.map(({ e: j, sectionTitle }) => ({ id: j.id, courseTitle: j.courseTitle, sectionTitle: sectionTitle ?? "", lessonTitle: j.lessonTitle, question: j.questionText, isNote: j.kind === "reflexion", answer: member ? open(member.id, j.answerEnc) : null, markedAt: j.sharedAt, discussedAt: j.coachingDiscussedAt })),
     };

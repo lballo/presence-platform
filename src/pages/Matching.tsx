@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router";
-import { Heart, X, RotateCcw, Pencil, ArrowLeft, UserRound } from "lucide-react";
+import type { PointerEvent, ReactNode } from "react";
+import { Heart, X, RotateCcw, Pencil, ArrowLeft, UserRound, MapPin } from "lucide-react";
 import { trpc } from "@/providers/trpc";
 import { PageHeader } from "@/components/Layout";
 import { Avatar } from "@/components/Avatar";
@@ -25,8 +26,9 @@ export default function Matching() {
   const [leaving, setLeaving] = useState<"left" | "right" | null>(null);
   const [gone, setGone] = useState<number[]>([]);
   const busy = useRef(false);
-  // Un clic (sans glisser) sur la fiche ouvre le profil complet par-dessus la pile
+  // Un clic (sans glisser) retourne la carte sur le résumé du profil ; la fiche complète s'ouvre par-dessus la pile
   const moved = useRef(0);
+  const [flipped, setFlipped] = useState<number | null>(null);
   const [viewing, setViewing] = useState<number | null>(null);
   useEffect(() => {
     if (viewing === null) return;
@@ -39,6 +41,14 @@ export default function Matching() {
 
   const visible = (deck.data ?? []).filter((m) => !gone.includes(m.id));
   const cur = visible[0];
+  const isFlipped = !!cur && flipped === cur.id;
+  const turn = () => { if (cur) setFlipped((f) => (f === cur.id ? null : cur.id)); };
+  useEffect(() => {
+    if (flipped === null || viewing !== null) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setFlipped(null); };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [flipped, viewing]);
   const next = visible[1];
   const isAmour = goal === "amour";
   const decide = (liked: boolean) => {
@@ -61,7 +71,7 @@ export default function Matching() {
 
   return (
     <>
-      <PageHeader eyebrow="Membres · Trouver mon binôme" title="Affinités & Rencontres" intro="Glissez vers la droite pour proposer un échange, vers la gauche pour passer. Quand l’envie est réciproque, c’est un match." />
+      <PageHeader eyebrow="Membres · Trouver mon binôme" title="Affinités & Rencontres" intro="Glissez vers la droite pour proposer un échange, vers la gauche pour passer. Cliquez sur la carte pour la retourner et découvrir le profil. Quand l’envie est réciproque, c’est un match." />
       <div className="flex flex-wrap gap-10 items-start">
         <section className="flex-[3_1_400px] min-w-0 flex flex-col items-center gap-5">
           <div className="flex items-center justify-between w-full max-w-[400px] text-[13.5px] p-muted">
@@ -73,25 +83,33 @@ export default function Matching() {
             {cur ? (
               <div
                 key={cur.id}
-                className="absolute inset-0 rounded-3xl overflow-hidden select-none cursor-grab touch-none shadow-xl"
-                style={{ background: "#141211", transform: cardTransform, opacity: leaving ? 0 : 1, transition: leaving ? "transform .36s cubic-bezier(.4,0,.8,.6), opacity .36s ease-in" : startX === null ? "transform .25s" : "none" }}
+                className="absolute inset-0 select-none cursor-grab touch-none"
+                style={{ transform: cardTransform, opacity: leaving ? 0 : 1, transition: leaving ? "transform .36s cubic-bezier(.4,0,.8,.6), opacity .36s ease-in" : startX === null ? "transform .25s" : "none" }}
                 onPointerDown={(e) => { if (leaving) return; moved.current = 0; setStartX(e.clientX); e.currentTarget.setPointerCapture(e.pointerId); }}
                 onPointerMove={(e) => { if (startX !== null && !leaving) { setDx(e.clientX - startX); moved.current = Math.max(moved.current, Math.abs(e.clientX - startX)); } }}
-                onPointerUp={() => { if (leaving) return; if (dx > 110) decide(true); else if (dx < -110) decide(false); else { setDx(0); if (moved.current < 6) setViewing(cur.id); } setStartX(null); }}
+                onPointerUp={() => { if (leaving) return; if (dx > 110) decide(true); else if (dx < -110) decide(false); else { setDx(0); if (moved.current < 6) turn(); } setStartX(null); }}
               >
-                {cur.photoUrl ? <img src={cur.photoUrl} alt="" className="absolute inset-0 w-full h-full object-cover object-top pointer-events-none" /> : <span className="absolute inset-0 flex items-start justify-center pt-[22%] serif text-[150px] italic" style={{ color: "var(--p-gold-bright)", background: "linear-gradient(160deg,#46403C,#141211)" }}>{cur.initials}</span>}
-                <span className="absolute inset-0" style={{ background: "linear-gradient(180deg, rgba(14,13,12,0) 38%, rgba(14,13,12,0.6) 62%, rgba(14,13,12,0.94) 100%)" }} />
-                <span className="absolute top-4 left-4 h-8 px-3.5 rounded-full bg-white text-[13px] font-medium flex items-center gap-2" style={{ color: "#141211" }}><span className="w-1.5 h-1.5 rounded-full" style={{ background: "var(--p-accent)" }} />Affinité {cur.affinity}</span>
-                <button type="button" className="absolute top-4 right-4 h-8 px-3.5 rounded-full bg-white text-[13px] font-medium flex items-center gap-1.5 cursor-pointer" style={{ color: "#141211" }} onPointerDown={(e) => e.stopPropagation()} onPointerUp={(e) => e.stopPropagation()} onClick={() => setViewing(cur.id)}><UserRound size={14} /> Voir le profil</button>
-                <span className="absolute top-[74px] left-5 px-3 py-1 border-[3px] border-white rounded-lg text-white text-[22px] font-semibold tracking-widest -rotate-12" style={{ opacity: Math.max(0, Math.min(1, -stamp)) }}>PASSER</span>
-                <span className="absolute top-[74px] right-5 px-3 py-1 border-[3px] rounded-lg bg-white/90 text-[22px] font-semibold tracking-widest rotate-12" style={{ opacity: Math.max(0, Math.min(1, stamp)), borderColor: "var(--p-accent)", color: "var(--p-accent)" }}>{isAmour ? "OUI" : "ÉCHANGER"}</span>
-                <div className="absolute left-0 right-0 bottom-0 p-6 flex flex-col gap-2.5 text-white">
-                  <span className="self-start p-pill text-white" style={{ background: "var(--p-accent)" }}>{cur.reason}</span>
-                  <span className="serif text-[38px] leading-none">{cur.name}</span>
-                  <span className="text-[14.5px] text-white/85">{cur.jobTitle} · {cur.city}</span>
-                  <div className="flex flex-wrap gap-1.5">{cur.common.map((c) => <span key={c} className="h-7 px-3 rounded-full text-[12.5px] bg-white/15 border border-white/30 flex items-center">{c}</span>)}</div>
-                  <span className="text-[14px] text-white/90 leading-relaxed">{cur.blurb}</span>
+                {/* La carte se retourne : la photo devant, le résumé du profil au dos */}
+                <div className="relative w-full h-full transition-transform duration-[650ms] ease-[cubic-bezier(.2,.75,.25,1)] motion-reduce:transition-none" style={{ transformStyle: "preserve-3d", transform: `perspective(1600px) rotateY(${isFlipped ? 180 : 0}deg)` }}>
+                  <div className="absolute inset-0 rounded-3xl overflow-hidden shadow-xl" style={{ ...FACE, background: "#141211", pointerEvents: isFlipped ? "none" : "auto" }} aria-hidden={isFlipped}>
+                    {cur.photoUrl ? <img src={cur.photoUrl} alt="" className="absolute inset-0 w-full h-full object-cover object-top pointer-events-none" /> : <span className="absolute inset-0 flex items-start justify-center pt-[22%] serif text-[150px] italic" style={{ color: "var(--p-gold-bright)", background: "linear-gradient(160deg,#46403C,#141211)" }}>{cur.initials}</span>}
+                    <span className="absolute inset-0" style={{ background: "linear-gradient(180deg, rgba(14,13,12,0) 38%, rgba(14,13,12,0.6) 62%, rgba(14,13,12,0.94) 100%)" }} />
+                    <span className="absolute top-4 left-4 h-8 px-3.5 rounded-full bg-white text-[13px] font-medium flex items-center gap-2" style={{ color: "#141211" }}><span className="w-1.5 h-1.5 rounded-full" style={{ background: "var(--p-accent)" }} />Affinité {cur.affinity}</span>
+                    <button type="button" className="absolute top-4 right-4 h-8 px-3.5 rounded-full bg-white text-[13px] font-medium flex items-center gap-1.5 cursor-pointer" style={{ color: "#141211" }} {...STOP} onClick={turn}><UserRound size={14} /> Voir le profil</button>
+                    <div className="absolute left-0 right-0 bottom-0 p-6 flex flex-col gap-2.5 text-white">
+                      <span className="self-start p-pill text-white" style={{ background: "var(--p-accent)" }}>{cur.reason}</span>
+                      <span className="serif text-[38px] leading-none">{cur.name}</span>
+                      <span className="text-[14.5px] text-white/85">{cur.jobTitle} · {cur.city}</span>
+                      <div className="flex flex-wrap gap-1.5">{cur.common.map((c) => <span key={c} className="h-7 px-3 rounded-full text-[12.5px] bg-white/15 border border-white/30 flex items-center">{c}</span>)}</div>
+                      <span className="text-[14px] text-white/90 leading-relaxed">{cur.blurb}</span>
+                    </div>
+                  </div>
+                  <div className="absolute inset-0 rounded-3xl overflow-hidden shadow-xl" style={{ ...FACE, transform: "rotateY(180deg)", background: "var(--p-surface)", border: "1px solid var(--p-line)", pointerEvents: isFlipped ? "auto" : "none" }} aria-hidden={!isFlipped}>
+                    <CardBack m={cur} onFull={() => setViewing(cur.id)} onTurn={turn} />
+                  </div>
                 </div>
+                <span className="absolute top-[74px] left-5 px-3 py-1 border-[3px] border-white rounded-lg text-white text-[22px] font-semibold tracking-widest -rotate-12 pointer-events-none" style={{ opacity: Math.max(0, Math.min(1, -stamp)), background: "rgba(14,13,12,0.35)" }}>PASSER</span>
+                <span className="absolute top-[74px] right-5 px-3 py-1 border-[3px] rounded-lg bg-white/90 text-[22px] font-semibold tracking-widest rotate-12 pointer-events-none" style={{ opacity: Math.max(0, Math.min(1, stamp)), borderColor: "var(--p-accent)", color: "var(--p-accent)" }}>{isAmour ? "OUI" : "ÉCHANGER"}</span>
               </div>
             ) : (
               <div className="absolute inset-0 rounded-3xl border border-dashed flex flex-col items-center justify-center gap-3 p-8 text-center" style={{ borderColor: "var(--p-line-2)", background: "var(--p-surface-2)" }}>
@@ -167,5 +185,54 @@ export default function Matching() {
         </div>
       )}
     </>
+  );
+}
+
+const FACE = { backfaceVisibility: "hidden", WebkitBackfaceVisibility: "hidden" } as const;
+/** Les boutons posés sur la carte ne lancent ni le glissement ni le retournement. */
+const STOP = { onPointerDown: (e: PointerEvent) => e.stopPropagation(), onPointerUp: (e: PointerEvent) => e.stopPropagation() };
+
+type Card = { id: number; name: string; initials: string; photoUrl?: string | null; jobTitle?: string | null; city?: string | null; blurb?: string | null };
+
+function Block({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <div className="flex flex-col gap-1.5">
+      <span className="text-[11.5px] font-semibold uppercase tracking-[0.22em]" style={{ color: "var(--p-gold)" }}>{title}</span>
+      <div className="flex flex-wrap gap-1.5">{children}</div>
+    </div>
+  );
+}
+
+/** Le dos de la carte : le résumé du profil (lu dès que la carte est présentée), la fiche complète à un clic. */
+function CardBack({ m, onFull, onTurn }: { m: Card; onFull: () => void; onTurn: () => void }) {
+  const p = trpc.members.profile.useQuery({ id: m.id }, { staleTime: 60_000, retry: false });
+  const d = p.data;
+  const job = [d?.jobTitle ?? m.jobTitle, d?.org].filter(Boolean).join(" · ");
+  const text = d?.bio || m.blurb;
+  const chip = "h-7 px-2.5 rounded-full text-[12.5px] font-medium flex items-center";
+  return (
+    <div className="absolute inset-0 p-6 flex flex-col gap-4" style={{ color: "var(--p-ink)" }}>
+      <div className="flex items-center gap-3.5">
+        <Avatar m={m} size={60} />
+        <span className="flex flex-col gap-1 min-w-0">
+          <span className="serif text-[28px] leading-none truncate">{m.name}</span>
+          {job && <span className="text-[13.5px] p-muted truncate">{job}</span>}
+          {(d?.city ?? m.city) && <span className="text-[12.5px] p-muted flex items-center gap-1"><MapPin size={12} /> {d?.city ?? m.city}</span>}
+        </span>
+      </div>
+      <div className="flex-1 min-h-0 overflow-hidden flex flex-col gap-3.5">
+        {!d && p.isLoading && <span className="text-[14px] p-muted">Chargement du profil…</span>}
+        {d?.intention && <p className="m-0 serif italic text-[20px] leading-snug line-clamp-3">« {d.intention} »</p>}
+        {text && <p className="m-0 text-[14px] leading-relaxed line-clamp-4">{text}</p>}
+        {d && d.tags.length > 0 && <Block title="Cherche ou propose">{d.tags.slice(0, 5).map((t) => <span key={t.code} className={chip} style={t.offer ? { background: "var(--p-surface-2)", color: "var(--p-gold)" } : { background: "var(--p-pill)", color: "var(--p-accent-text)" }}>{t.label}</span>)}</Block>}
+        {d && d.values.length > 0 && <Block title="Valeurs">{d.values.slice(0, 5).map((v) => <span key={v} className={`${chip} border`} style={{ borderColor: "var(--p-line)" }}>{v}</span>)}</Block>}
+        {d && d.passions.length > 0 && <Block title="Passions">{d.passions.slice(0, 4).map((v) => <span key={v} className={`${chip} border border-dashed`} style={{ borderColor: "var(--p-line-2)" }}>{v}</span>)}</Block>}
+        {d && d.hives.length > 0 && <span className="text-[13px] p-muted line-clamp-1">Ruches : {d.hives.map((h) => h.name).join(", ")}</span>}
+      </div>
+      <div className="flex items-center gap-2 pt-3 border-t" style={{ borderColor: "var(--p-line)" }}>
+        <button type="button" className="p-btn-primary p-btn-sm" {...STOP} onClick={onFull}><UserRound size={14} /> Voir la fiche complète</button>
+        <button type="button" className="p-btn-ghost p-btn-sm ml-auto" {...STOP} onClick={onTurn}><RotateCcw size={14} /> Retourner</button>
+      </div>
+    </div>
   );
 }
