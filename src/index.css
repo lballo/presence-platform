@@ -309,6 +309,11 @@ html.creator-mode .cr-doc-h { margin: 0; font-family: var(--p-doc-head); font-si
 .cr-block:hover > .cr-gutter, .cr-block:focus-within > .cr-gutter { opacity: 1; }
 .cr-block:hover > .cr-float, .cr-block:focus-within > .cr-float { opacity: 1; pointer-events: auto; }
 @media (max-width: 1023px) { .cr-gutter { display: none; } .cr-block:hover > .cr-float { opacity: 0; pointer-events: none; } .cr-block:focus-within > .cr-float { opacity: 1; pointer-events: auto; } }
+/* Mon chemin : une carte ouverte se clique en entier (le lien s'étend à toute la carte) */
+.cr-path-card { cursor: pointer; transition: box-shadow .15s, transform .15s; }
+.cr-path-card:hover { box-shadow: 0 12px 30px -16px rgba(61, 49, 40, .35); transform: translateY(-1px); }
+.cr-path-card:has(a:focus-visible) { outline: 2px solid var(--p-accent); outline-offset: 2px; }
+.cr-stretch::after { content: ""; position: absolute; inset: 0; }
 .cr-toolbar-wrap { position: fixed; z-index: 60; max-width: calc(100vw - 16px); font-family: var(--p-sans); color: var(--p-ink-warm); }
 .cr-toolbar { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 2px; padding: 3px; border: 1px solid var(--p-line); border-radius: 10px; background: var(--p-surface); box-shadow: 0 6px 16px -10px rgba(61, 49, 40, .3); transition: opacity .12s; }
 .cr-popover { position: absolute; top: 42px; left: 0; z-index: 3; padding: 12px; border: 1px solid var(--p-line); border-radius: 14px; background: var(--p-surface); box-shadow: 0 10px 30px -12px rgba(61, 49, 40, .25); }

@@ -120,7 +120,7 @@ function Current({ x, mode }: { x: Exp; mode: Path["mode"] }) {
   ].filter((s) => s.list.length > 0);
   const firstOpen = steps.findIndex((s) => !s.list.every((l) => l.done));
   return (
-    <section aria-label="Expérience en cours" className="rounded-[26px] text-white flex flex-wrap overflow-hidden" style={{ background: "linear-gradient(135deg, #141211 0%, #221F1D 55%, #46403C 100%)" }}>
+    <section aria-label="Expérience en cours" className="relative cr-path-card rounded-[26px] text-white flex flex-wrap overflow-hidden" style={{ background: "linear-gradient(135deg, #141211 0%, #221F1D 55%, #46403C 100%)" }}>
       <div className="flex-[1_1_520px] p-[clamp(24px,3.5vw,44px)] flex flex-col gap-5">
         <div className="flex flex-wrap items-center gap-2.5">
           <span className="inline-flex items-center gap-2 h-7 px-3 rounded-full text-[12px] font-semibold uppercase tracking-[0.08em]" style={{ background: "rgba(196,165,116,.18)", color: "#E0D3BD" }}><span aria-hidden="true" className="w-[7px] h-[7px] rounded-full" style={{ background: "#C4A574" }} />{x.state === "en_cours" ? "En cours" : "À vivre"}</span>
@@ -148,7 +148,7 @@ function Current({ x, mode }: { x: Exp; mode: Path["mode"] }) {
           </ol>
         )}
         <div className="flex flex-wrap items-center gap-3">
-          <Link to={href(x)} className="inline-flex items-center gap-2.5 h-12 px-5 rounded-[14px] no-underline text-[15px] font-semibold" style={{ background: "#FFFFFF", color: "#141211" }}>{x.state === "en_cours" ? "Continuer l’expérience" : "Vivre l’expérience"} <ArrowRight size={16} /></Link>
+          <Link to={href(x)} className="cr-stretch inline-flex items-center gap-2.5 h-12 px-5 rounded-[14px] no-underline text-[15px] font-semibold" style={{ background: "#FFFFFF", color: "#141211" }}>{x.state === "en_cours" ? "Continuer l’expérience" : "Vivre l’expérience"} <ArrowRight size={16} /></Link>
           {mode === "seance" && x.opensAfterSession && <span className="text-[13px] text-white/70">Ouverte après votre séance {x.opensAfterSession}</span>}
         </div>
       </div>
@@ -157,11 +157,11 @@ function Current({ x, mode }: { x: Exp; mode: Path["mode"] }) {
   );
 }
 
-/** « 3 expériences et un défi » : ce qui attend la personne pour prolonger la brique. */
+/** « 3 exercices et un défi » : ce qui attend la personne pour prolonger l'expérience (les mêmes mots que sa page « Pour prolonger »). */
 function describeProlonger(list: { type: string }[]) {
   const ex = list.filter((l) => l.type !== "defi").length;
   const defi = list.some((l) => l.type === "defi");
-  const exercises = ex > 1 ? `${ex} expériences` : ex === 1 ? "Une expérience" : "";
+  const exercises = ex > 1 ? `${ex} exercices` : ex === 1 ? "Un exercice" : "";
   return exercises ? `${exercises}${defi ? " et un défi" : ""}` : defi ? "Un défi dans le réseau" : "";
 }
 
@@ -190,8 +190,10 @@ function Step({ x, mode }: { x: Exp; mode: Path["mode"] }) {
     ? { border: "2px solid var(--p-gold)", background: "var(--p-surface)", padding: 21 }
     : x.state === "a_venir" ? { border: "1px dashed var(--p-line-2)", background: "var(--p-surface-2)" } : { border: "1px solid var(--p-line)", background: "var(--p-surface)" };
   const pct = x.totalLessons ? Math.round((x.doneLessons / x.totalLessons) * 100) : 0;
+  // Ouverte : toute la carte mène à l'expérience (le lien du bas s'étend à la carte), pas seulement le lien
+  const open = x.state !== "a_venir" && !!href(x);
   return (
-    <li className="rounded-[20px] p-[22px] flex flex-col gap-3.5" style={style}>
+    <li className={`relative rounded-[20px] p-[22px] flex flex-col gap-3.5 ${open ? "cr-path-card" : ""}`} style={style}>
       <div className="flex items-center justify-between gap-2">
         <span className="text-[12px] font-semibold tracking-[0.1em]" style={{ color }}>{tag}</span>
         {x.added && x.state === "a_venir"
@@ -204,14 +206,14 @@ function Step({ x, mode }: { x: Exp; mode: Path["mode"] }) {
       </div>
       {meta && <span className="self-start inline-flex items-center h-[30px] px-3 rounded-full text-[12.5px] p-muted" style={{ background: x.state === "a_venir" ? "var(--p-surface)" : "var(--p-surface-2)" }}>{meta}</span>}
       {x.added && x.state !== "a_venir" && <span className="self-start text-[12px] font-semibold" style={{ color: "var(--p-accent-text)" }}>Ajoutée pour vous</span>}
-      {x.state === "vecue" && <Link to={href(x)} className="text-[13.5px] font-medium p-link">Revivre l’expérience</Link>}
+      {x.state === "vecue" && <Link to={href(x)} className="text-[13.5px] font-medium p-link cr-stretch">Revivre l’expérience</Link>}
       {x.state === "en_cours" && (
         <>
           <div aria-hidden="true" className="h-1 rounded overflow-hidden" style={{ background: "var(--p-track)" }}><div className="h-full" style={{ width: `${pct}%`, background: "var(--p-gold)" }} /></div>
-          <Link to={href(x)} className="text-[13.5px] font-medium p-link">Continuer</Link>
+          <Link to={href(x)} className="text-[13.5px] font-medium p-link cr-stretch">Continuer</Link>
         </>
       )}
-      {x.state === "a_vivre" && <Link to={href(x)} className="text-[13.5px] font-medium p-link">Commencer</Link>}
+      {x.state === "a_vivre" && <Link to={href(x)} className="text-[13.5px] font-medium p-link cr-stretch">Commencer</Link>}
       {x.state === "a_venir" && <span className="text-[13px] p-muted">{x.totalLessons > 0 ? opensLine(mode, x.opensAfterSession, x.opensOn) : "En préparation"}</span>}
     </li>
   );
