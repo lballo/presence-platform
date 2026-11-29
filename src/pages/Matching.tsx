@@ -90,7 +90,7 @@ export default function Matching() {
                 onPointerUp={() => { if (leaving) return; if (dx > 110) decide(true); else if (dx < -110) decide(false); else { setDx(0); if (moved.current < 6) turn(); } setStartX(null); }}
               >
                 {/* La carte se retourne : la photo devant, le résumé du profil au dos */}
-                <div className="relative w-full h-full transition-transform duration-[650ms] ease-[cubic-bezier(.2,.75,.25,1)] motion-reduce:transition-none" style={{ transformStyle: "preserve-3d", transform: `perspective(1600px) rotateY(${isFlipped ? 180 : 0}deg)` }}>
+                <div className="relative w-full h-full transition-transform motion-reduce:!transition-none" style={{ transformStyle: "preserve-3d", transform: `perspective(1600px) rotateY(${isFlipped ? 180 : 0}deg)`, transitionDuration: "650ms", transitionTimingFunction: "cubic-bezier(.2,.75,.25,1)" }}>
                   <div className="absolute inset-0 rounded-3xl overflow-hidden shadow-xl" style={{ ...FACE, background: "#141211", pointerEvents: isFlipped ? "none" : "auto" }} aria-hidden={isFlipped}>
                     {cur.photoUrl ? <img src={cur.photoUrl} alt="" className="absolute inset-0 w-full h-full object-cover object-top pointer-events-none" /> : <span className="absolute inset-0 flex items-start justify-center pt-[22%] serif text-[150px] italic" style={{ color: "var(--p-gold-bright)", background: "linear-gradient(160deg,#46403C,#141211)" }}>{cur.initials}</span>}
                     <span className="absolute inset-0" style={{ background: "linear-gradient(180deg, rgba(14,13,12,0) 38%, rgba(14,13,12,0.6) 62%, rgba(14,13,12,0.94) 100%)" }} />

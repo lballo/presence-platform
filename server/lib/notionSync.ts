@@ -1,12 +1,12 @@
 import { createHash } from "node:crypto";
 import { and, desc, eq, inArray, lte, sql } from "drizzle-orm";
 import { getDb } from "../queries/connection";
-import { courseHashtags, courseLessonHashtags, courseLessons, courseSectionHashtags, courseSections, courses, hashtags, notionSyncRuns, testHashtags, testLessonLinks, testThemeLinks, testThemes, tests, type Course, type CourseLesson, type CourseSection, type Test, type TestTheme } from "../../db/schema";
+import { courseHashtags, courseLessonHashtags, courseLessons, courseSectionHashtags, courseSections, courses, hashtags, methodModules, notionSyncRuns, testHashtags, testLessonLinks, testThemeLinks, testThemes, tests, type Course, type CourseLesson, type CourseSection, type Test, type TestTheme } from "../../db/schema";
 import { env } from "./env";
 import { getBlocks, getPage, listPages, notionMessage, notionReady, type NotionPage, type NotionProperty } from "./notion";
 import { courseContentFromBlocks, courseIssues, lessonContentFromBlocks, lessonIssues, normalizeTag, richTextToPlain, sectionContentFromBlocks, sectionIssues, themeIntroFromBlocks } from "./notionBlocks";
 import { storageReady, uploadBuffer, type UploadKind } from "./storage";
-import { testUrlProblem } from "./courseAccess";
+import { moduleTitle, testUrlProblem } from "./courseAccess";
 import { LESSON_RUBRICS, SECTION_RUBRICS, type CourseBlock, type LessonType, type PageContent, type Rubric } from "./courseBlocks";
 import { resumeLegacyProgress } from "./courseResume";
 import { hasResultBlock, looksLikeHtml } from "./testHost";
@@ -19,6 +19,7 @@ const num = (p: NotionPage, name: string) => prop(p, name)?.number ?? null;
 const url = (p: NotionPage, name: string) => prop(p, name)?.url ?? "";
 const choice = (p: NotionPage, name: string) => { const v = prop(p, name); return v?.status?.name ?? v?.select?.name ?? ""; };
 const labels = (p: NotionPage, name: string) => (prop(p, name)?.multi_select ?? []).map((o) => o.name);
+const relations = (p: NotionPage, name: string) => (prop(p, name)?.relation ?? []).map((r) => r.id);
 
 /** Seul « Publiée » ou « Publié » est visible des membres. */
 const statusOf = (name: string): Status => (/^publi/i.test(name) ? "publie" : /relecture/i.test(name) ? "relecture" : "brouillon");
@@ -126,9 +127,14 @@ export async function syncSectionPage(page: NotionPage, course: Pick<Course, "id
   const content = sectionContentFromBlocks(await getBlocks(page.id));
   const intention = text(page, "Intention");
   const copyIssues = await copyPageFiles(content, existing?.content, SECTION_RUBRICS);
+  const minutes = num(page, "Durée de l'expérience (min)");
   const values = {
     courseId: course.id, notionPageId: page.id, title: text(page, "Section").slice(0, 200) || "Sans titre", position: num(page, "Ordre") ?? 0,
-    intention, content, issues: [...sectionIssues(content, { intention }), ...copyIssues],
+    intention, content,
+    // La section vue comme une expérience (Mon parcours en expériences)
+    experienceName: text(page, "Nom de l'expérience").slice(0, 300), experienceSteps: text(page, "Ce que vous allez vivre"),
+    experienceMinutes: minutes === null ? null : Math.round(minutes), experienceTakeaway: text(page, "Vous repartez avec"),
+    moduleNotionIds: relations(page, "Module Présence"), issues: [...sectionIssues(content, { intention }), ...copyIssues],
     notionEditedAt: new Date(page.last_edited_time), archivedAt: null, updatedAt: new Date(),
   };
   const [row] = await db.insert(courseSections).values(values).onConflictDoUpdate({ target: courseSections.notionPageId, set: values, ...(readAt ? { setWhere: lte(courseSections.updatedAt, readAt) } : {}) }).returning();
@@ -140,6 +146,8 @@ export async function syncSectionPage(page: NotionPage, course: Pick<Course, "id
 }
 
 const TYPE_OF: Record<string, LessonType> = { "Contenu": "contenu", "Vidéo": "video", "Exercice": "exercice", "Test": "test", "Défi dans le réseau": "defi" };
+/** « Partie de l'expérience » : où la leçon s'affiche dans la page de l'expérience. Vide : comme aujourd'hui. */
+const PART_OF: Record<string, string> = { "Présentation": "presentation", "L'expérience": "experience", "L’expérience": "experience", "Pour prolonger": "prolonger" };
 
 export async function syncLessonPage(page: NotionPage, section: Pick<CourseSection, "id">, existing?: CourseLesson, readAt?: Date): Promise<CourseLesson> {
   const db = getDb();
@@ -151,7 +159,7 @@ export async function syncLessonPage(page: NotionPage, section: Pick<CourseSecti
   const copyIssues = await copyPageFiles(content, existing?.content, LESSON_RUBRICS);
   const values = {
     sectionId: section.id, notionPageId: page.id, title: text(page, "Leçon").slice(0, 200) || "Sans titre", position: num(page, "Ordre") ?? 0, type, status: statusOf(choice(page, "Statut")),
-    intention, durationMin: num(page, "Durée estimée (min)"), videoUrl, testUrl, content,
+    intention, durationMin: num(page, "Durée estimée (min)"), videoUrl, testUrl, content, experiencePart: PART_OF[choice(page, "Partie de l'expérience")] ?? "",
     issues: [...lessonIssues(content, { type, intention, videoUrl, testUrl, testProblem: testUrlProblem(testUrl, env.appUrl) }), ...copyIssues],
     notionEditedAt: new Date(page.last_edited_time), archivedAt: null, updatedAt: new Date(),
   };
@@ -274,6 +282,29 @@ async function syncCatalog(since: Date | null, full: boolean | undefined, notes:
   return changed;
 }
 
+/* ───────────── Modules Présence : lus seulement, Notion fait foi ───────────── */
+
+/** La banque de modules de la méthode : code, axe, nom, objectif. Petite base, relue en entier à chaque fois. */
+async function syncModules(): Promise<number> {
+  const db = getDb();
+  const pages = await listPages(env.notionModules);
+  const known = new Map((await db.select().from(methodModules)).map((m) => [m.notionPageId, m]));
+  let changed = 0;
+  for (const page of pages) {
+    const code = text(page, "Code").slice(0, 16);
+    const values = {
+      code, axis: choice(page, "Axe").slice(0, 40), title: moduleTitle(text(page, "Module"), code).slice(0, 300) || "Sans titre", objective: text(page, "Objectif"),
+      notionEditedAt: new Date(page.last_edited_time), archivedAt: null, updatedAt: new Date(),
+    };
+    const row = known.get(page.id);
+    if (!row || row.archivedAt || !row.notionEditedAt || new Date(page.last_edited_time) > row.notionEditedAt) changed++;
+    await db.insert(methodModules).values({ notionPageId: page.id, ...values }).onConflictDoUpdate({ target: methodModules.notionPageId, set: values });
+  }
+  const seen = new Set(pages.map((p) => p.id));
+  for (const m of known.values()) if (!seen.has(m.notionPageId) && !m.archivedAt) { await db.update(methodModules).set({ archivedAt: new Date() }).where(eq(methodModules.id, m.id)); changed++; }
+  return changed;
+}
+
 /* ───────────── Synchronisation ───────────── */
 
 /**
@@ -363,6 +394,8 @@ async function run({ trigger, full }: { trigger: string; full?: boolean }): Prom
     for (const title of resume.waiting) notes.push(`Progression mise de côté : aucune leçon ne porte le nom « ${title} »`);
     // Le catalogue a sa propre lecture : si Notion en refuse l'accès, les formations restent à jour
     try { changed += await syncCatalog(since, full, notes); } catch (e) { notes.push(`Catalogue de tests non lu : ${notionMessage(e)}`); }
+    // La banque de modules (les briques des parcours en expériences) : même règle, une erreur ne bloque rien
+    try { changed += await syncModules(); } catch (e) { notes.push(`Modules Présence non lus : ${notionMessage(e)}`); }
     return await finish("ok", changed, notes.join(" · "));
   } catch (e) {
     return finish("erreur", 0, notionMessage(e));

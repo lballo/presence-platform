@@ -3,12 +3,14 @@ import { and, asc, desc, eq, inArray, isNotNull, isNull, ne, or } from "drizzle-
 import { TRPCError } from "@trpc/server";
 import { createRouter, procFor } from "../middleware";
 import { getDb } from "../queries/connection";
-import { coachingAssignments, coachingEngagements, coachingGoals, coachingJournal, coachingMeetings, coachingNotes, coachingOffers, courseLessons, courseSections, journalEntries, members, workflows, type CoachingEngagement, type CoachingMeeting } from "../../db/schema";
+import { coachingAssignments, coachingEngagements, coachingGoals, coachingJournal, coachingMeetings, coachingNotes, coachingOffers, courseLessons, courseSections, journalEntries, members, methodModules, workflows, type CoachingEngagement, type CoachingMeeting } from "../../db/schema";
 import { publicMember } from "../lib/format";
 import { open } from "../lib/privateBox";
 import { env } from "../lib/env";
 import { notionMessage } from "../lib/notion";
-import { bookingLinks, counted, engagementsOf, hide, lastCoachingSync, refreshCoachingIfStale, reveal, saveReport, syncCoaching, syncState } from "../lib/coachingSync";
+import { bookingLinks, counted, engagementsOf, hide, lastCoachingSync, refreshCoachingIfStale, reveal, saveReport, syncCoaching, syncState, writeModules } from "../lib/coachingSync";
+import { notionKey, opensPresence } from "../lib/courseAccess";
+import { engagementPath } from "../lib/experiencePath";
 import { nextBookings } from "../lib/coachingBooking";
 import { awardFor, honeyFor } from "../lib/honey";
 import { notify } from "../lib/notify";
@@ -321,6 +323,47 @@ export const coachingRouter = createRouter({
 
   /** Ce que Laura peut donner après une séance : exercices intégrés, leçons et tests publiés. */
   assignmentChoices: adminProc.query(() => assignmentChoices()),
+
+  /* ───────────── Son parcours (point 8) : les modules de la personne, dans l'ordre ───────────── */
+
+  /** La banque de modules, le parcours type de l'offre, celui de la personne, et son chemin tel qu'elle le voit. */
+  pathEditor: adminProc.input(z.object({ engagementId: z.number().int() })).query(async ({ input }) => {
+    const db = getDb();
+    const e = await requireEngagement(input.engagementId);
+    const [[offer], modules, path] = await Promise.all([
+      e.offerId ? db.select().from(coachingOffers).where(eq(coachingOffers.id, e.offerId)) : Promise.resolve([]),
+      db.select().from(methodModules).where(isNull(methodModules.archivedAt)).orderBy(asc(methodModules.code)),
+      engagementPath(e.id),
+    ]);
+    return {
+      modules: modules.map((m) => ({ id: m.notionPageId, code: m.code, axis: m.axis, title: m.title })),
+      typical: offer?.moduleNotionIds ?? [],
+      current: e.moduleNotionIds,
+      offerTitle: offer?.title ?? "",
+      hasMember: !!e.memberId,
+      visible: opensPresence(e),
+      path,
+    };
+  }),
+
+  /**
+   * Le parcours de la personne, réécrit dans « Modules du parcours » de son inscription Notion (seule écriture du parcours),
+   * puis gardé ici sans attendre la prochaine lecture. « Revenir au parcours type » envoie la liste de l'offre.
+   */
+  savePath: adminProc.input(z.object({ engagementId: z.number().int(), moduleNotionIds: z.array(z.string().min(1).max(64)).max(60) })).mutation(async ({ input }) => {
+    const db = getDb();
+    const e = await requireEngagement(input.engagementId);
+    const bank = new Map((await db.select({ id: methodModules.notionPageId }).from(methodModules).where(isNull(methodModules.archivedAt))).map((m) => [notionKey(m.id), m.id]));
+    const ids: string[] = [];
+    for (const raw of input.moduleNotionIds) {
+      const id = bank.get(notionKey(raw));
+      if (!id) throw new TRPCError({ code: "BAD_REQUEST", message: "Un de ces modules n’est plus dans la banque Notion. Rechargez la page." });
+      if (!ids.includes(id)) ids.push(id);
+    }
+    try { await writeModules(e.notionPageId, ids); } catch (err) { throw new TRPCError({ code: "BAD_GATEWAY", message: `Notion n’a pas enregistré le parcours : ${notionMessage(err)}` }); }
+    await db.update(coachingEngagements).set({ moduleNotionIds: ids, modulesPrefilledAt: e.modulesPrefilledAt ?? new Date(), updatedAt: new Date() }).where(eq(coachingEngagements.id, e.id));
+    return { ok: true, count: ids.length };
+  }),
 
   /** Un défi ou un exercice, pour une séance (ou pour tout l'accompagnement). Invisible du client tant qu'il n'est pas partagé. */
   addAssignment: adminProc.input(z.object({

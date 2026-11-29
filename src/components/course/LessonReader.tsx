@@ -26,14 +26,13 @@ export function Rubric({ title, children, id }: { title: string; children: React
 
 const hasContent = (blocks: CourseBlock[]) => blocks.length > 0;
 
+/** Où mènent les liens de fin de leçon : la formation, ou l'expérience d'où l'on vient (sans leçons voisines). */
+export type LessonBase = { lessonHref: (id: number) => string; home: string; homeLabel: string; hideNav?: boolean };
+
 /** La lecture d'une leçon. En aperçu : le même affichage, sans rien enregistrer. */
-export function LessonReader({ m }: { m: Live | Preview }) {
+export function LessonReader({ m, base }: { m: Live | Preview; base?: LessonBase }) {
   const live = m.preview ? null : (m as Live);
   const [tag, setTag] = useState<Tag | null>(null);
-  const r = { intention: m.rubrics.intention ?? [], contenu: m.rubrics.contenu ?? [], exercice: m.rubrics.exercice ?? [], defi: m.rubrics.defi ?? [], plusLoin: m.rubrics.plusLoin ?? [] };
-  const intro = r.intention.filter((b) => b.type !== "heading");
-  const questions = r.exercice.filter((b) => b.type === "bullet" || b.type === "number");
-  const exerciseText = r.exercice.filter((b) => b.type !== "bullet" && b.type !== "number");
   return (
     <article className="max-w-[760px] mx-auto flex flex-col gap-8">
       <header className="flex flex-col gap-3">
@@ -46,14 +45,31 @@ export function LessonReader({ m }: { m: Live | Preview }) {
         </div>
       </header>
       <HashtagPanel tag={tag} onClose={() => setTag(null)} />
+      <LessonBody m={m} />
+      {live && <Finish m={live} base={base} />}
+    </article>
+  );
+}
 
+/**
+ * Le corps d'une leçon : intention, vidéo, contenu, test, exercice, défi. Seul dans la page d'une expérience
+ * (la pièce interactive au centre), ou dans la page de la leçon. `noVideo` : pas de vidéo de présentation.
+ */
+export function LessonBody({ m, noVideo }: { m: Live | Preview; noVideo?: boolean }) {
+  const live = m.preview ? null : (m as Live);
+  const r = { intention: m.rubrics.intention ?? [], contenu: m.rubrics.contenu ?? [], exercice: m.rubrics.exercice ?? [], defi: m.rubrics.defi ?? [], plusLoin: m.rubrics.plusLoin ?? [] };
+  const intro = r.intention.filter((b) => b.type !== "heading");
+  const questions = r.exercice.filter((b) => b.type === "bullet" || b.type === "number");
+  const exerciseText = r.exercice.filter((b) => b.type !== "bullet" && b.type !== "number");
+  return (
+    <>
       {(hasContent(intro) || m.intention) && (
         <div className="serif italic text-[clamp(21px,2.6vw,26px)] leading-snug px-5 py-4 rounded-2xl [&_.p-rich]:text-[length:inherit] [&_.p-rich]:leading-snug" style={{ background: "var(--p-accent-soft)" }}>
           {hasContent(intro) ? <BlockList blocks={intro} /> : m.intention}
         </div>
       )}
 
-      {m.videoUrl && <VideoEmbed url={m.videoUrl} title={m.title} />}
+      {m.videoUrl && !noVideo && <VideoEmbed url={m.videoUrl} title={m.title} />}
       {hasContent(r.contenu) && <Rubric title="Contenu"><BlockList blocks={r.contenu} /></Rubric>}
       {m.testUrl && <TestRubric m={m} live={live} />}
 
@@ -74,9 +90,7 @@ export function LessonReader({ m }: { m: Live | Preview }) {
       )}
 
       {hasContent(r.plusLoin) && <Rubric title="Pour aller plus loin"><BlockList blocks={r.plusLoin} /></Rubric>}
-
-      {live && <Finish m={live} />}
-    </article>
+    </>
   );
 }
 
@@ -179,7 +193,7 @@ export function ChallengeForm({ doneAt, savedNote, pending, onSave }: { doneAt: 
   );
 }
 
-function Finish({ m }: { m: Live }) {
+function Finish({ m, base }: { m: Live; base?: LessonBase }) {
   const utils = trpc.useUtils();
   const memory = trpc.coachMemory.state.useQuery();
   const complete = trpc.courses.complete.useMutation({
@@ -193,14 +207,14 @@ function Finish({ m }: { m: Live }) {
         ? <div className="flex flex-wrap items-center justify-between gap-3"><span className="flex items-center gap-2 font-semibold"><Check size={18} style={{ color: "var(--p-accent-text)" }} /> Leçon terminée</span><button type="button" className="p-btn-ghost" disabled={complete.isPending} onClick={() => complete.mutate({ lessonId: m.id, done: false })}>Marquer comme non terminée</button></div>
         : <button type="button" className="p-btn-primary self-center" disabled={complete.isPending} onClick={() => complete.mutate({ lessonId: m.id, done: true })}><Check size={18} /> J’ai terminé cette leçon</button>}
       {memory.data?.active && <p className="m-0 text-[14px] p-muted text-center">Le coach garde le fil de votre chemin. <Link to="/parametres/confidentialite/memoire" className="p-link">Voir ce qu’il retient de vous</Link></p>}
-      <nav className="flex flex-wrap items-stretch justify-between gap-3" aria-label="Leçons voisines">
+      {base?.hideNav ? <Link to={base.home} className="p-btn-outline self-center no-underline" style={{ color: "var(--p-ink)" }}><ArrowLeft size={15} /> {base.homeLabel}</Link> : <nav className="flex flex-wrap items-stretch justify-between gap-3" aria-label="Leçons voisines">
         {m.prev
           ? <Link to={`/parcours/${m.course.id}/lecon/${m.prev.id}`} className="no-underline flex items-center gap-2 min-w-0 flex-[1_1_220px]" style={{ color: "var(--p-ink)" }}><ArrowLeft size={16} className="flex-none" /><span className="flex flex-col min-w-0"><span className="text-[12.5px] p-muted">Leçon précédente</span><span className="font-medium leading-snug">{m.prev.title}</span></span></Link>
           : <Link to={`/parcours/${m.course.id}`} className="p-btn-ghost no-underline"><ArrowLeft size={15} /> La formation</Link>}
         {m.next && (m.next.open
           ? <Link to={`/parcours/${m.course.id}/lecon/${m.next.id}`} className="no-underline flex items-center justify-end gap-2 min-w-0 flex-[1_1_220px] text-right" style={{ color: "var(--p-ink)" }}><span className="flex flex-col min-w-0"><span className="text-[12.5px] p-muted">Leçon suivante</span><span className="font-medium leading-snug">{m.next.title}</span></span><ArrowRight size={16} className="flex-none" /></Link>
           : <span className="text-[14px] p-muted flex items-center">Prochaine section, « {m.next.sectionTitle} » : {m.next.opensAt ? parisLongDate(new Date(m.next.opensAt)).toLowerCase() : "bientôt"}</span>)}
-      </nav>
+      </nav>}
     </footer>
   );
 }

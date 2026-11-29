@@ -741,6 +741,12 @@ export const courseSections = pgTable(
     position: integer("position").notNull().default(0), // « Ordre » dans Notion : fixe la semaine d'ouverture
     // Pas de statut : une section apparaît dès qu'une de ses leçons est publiée. La colonne status reste en base jusqu'à la migration 0018.
     intention: text("intention").notNull().default(""),
+    // La section vue comme une expérience (Mon parcours en expériences, migration 0031)
+    experienceName: varchar("experience_name", { length: 300 }).notNull().default(""), // « Nom de l'expérience »
+    experienceSteps: text("experience_steps").notNull().default(""), // « Ce que vous allez vivre », une étape par ligne
+    experienceMinutes: integer("experience_minutes"), // « Durée de l'expérience (min) »
+    experienceTakeaway: text("experience_takeaway").notNull().default(""), // « Vous repartez avec »
+    moduleNotionIds: jsonb("module_notion_ids").$type<string[]>().notNull().default([]), // « Module Présence »
     content: jsonb("content").$type<PageContent>().notNull().default({}),
     issues: jsonb("issues").$type<string[]>().notNull().default([]),
     notionEditedAt: timestamp("notion_edited_at", { withTimezone: true }),
@@ -767,6 +773,7 @@ export const courseLessons = pgTable(
     durationMin: integer("duration_min"),
     videoUrl: text("video_url").notNull().default(""),
     testUrl: text("test_url").notNull().default(""),
+    experiencePart: varchar("experience_part", { length: 16 }).notNull().default(""), // « Partie de l'expérience » : presentation, experience, prolonger
     content: jsonb("content").$type<PageContent>().notNull().default({}),
     issues: jsonb("issues").$type<string[]>().notNull().default([]),
     legacyModuleId: integer("legacy_module_id").unique(), // l'ancien module repris sur cette leçon : garde les anciennes adresses valables
@@ -1123,6 +1130,21 @@ export const emailSends = pgTable(
 // Copie des bases Notion de Laura : Notion fait foi. Les textes sont chiffrés (server/lib/privateBox.ts).
 // ─────────────────────────────────────────────────────────────
 
+// La banque de modules de la méthode Présence (Notion « 🧱 Modules Présence ») : chaque module du parcours
+// d'un client est une expérience, vécue dans la section en ligne reliée au module (migration 0031).
+export const methodModules = pgTable("method_modules", {
+  id: serial("id").primaryKey(),
+  notionPageId: varchar("notion_page_id", { length: 64 }).notNull().unique(),
+  code: varchar("code", { length: 16 }).notNull().default(""),
+  axis: varchar("axis", { length: 40 }).notNull().default(""), // Enracinement, Souveraineté, Expression
+  title: varchar("title", { length: 300 }).notNull().default(""),
+  objective: text("objective").notNull().default(""),
+  notionEditedAt: timestamp("notion_edited_at", { withTimezone: true }),
+  archivedAt: timestamp("archived_at", { withTimezone: true }),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+});
+export type MethodModule = typeof methodModules.$inferSelect;
+
 export const coachingOffers = pgTable("coaching_offers", {
   id: serial("id").primaryKey(),
   notionPageId: varchar("notion_page_id", { length: 64 }).notNull().unique(),
@@ -1131,6 +1153,8 @@ export const coachingOffers = pgTable("coaching_offers", {
   individual: boolean("individual").notNull().default(true),
   presenceAccess: boolean("presence_access").notNull().default(false),
   courseNotionIds: jsonb("course_notion_ids").$type<string[]>().notNull().default([]), // « Formations Présence » : ouvertes à tout inscrit de l'offre
+  experienceOpening: varchar("experience_opening", { length: 16 }).notNull().default(""), // « Ouverture des expériences » : seance, precedente
+  moduleNotionIds: jsonb("module_notion_ids").$type<string[]>().notNull().default([]), // « Modules du parcours » : le parcours type
   archivedAt: timestamp("archived_at", { withTimezone: true }),
   updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
 });
@@ -1152,6 +1176,8 @@ export const coachingEngagements = pgTable(
     plannedEndOn: date("planned_end_on", { mode: "string" }),
     sessionsPlanned: integer("sessions_planned"),
     extraCourseNotionIds: jsonb("extra_course_notion_ids").$type<string[]>().notNull().default([]), // « Formations Présence en plus »
+    moduleNotionIds: jsonb("module_notion_ids").$type<string[]>().notNull().default([]), // « Modules du parcours » : le parcours de la personne, dans l'ordre
+    modulesPrefilledAt: timestamp("modules_prefilled_at", { withTimezone: true }), // modules recopiés de l'offre (une seule fois), ou déjà remplis dans Notion
     accessEndsAt: timestamp("access_ends_at", { withTimezone: true }),
     accessAppliedAt: timestamp("access_applied_at", { withTimezone: true }),
     midpointEmailAt: timestamp("midpoint_email_at", { withTimezone: true }),
@@ -1165,6 +1191,17 @@ export const coachingEngagements = pgTable(
   (t) => ({ memberIdx: index("coaching_engagements_member_idx").on(t.memberId) })
 );
 export type CoachingEngagement = typeof coachingEngagements.$inferSelect;
+
+// Une expérience ouverte à la personne le reste, même si Laura retire son module ou le déplace plus loin (migration 0031)
+export const coachingPathOpened = pgTable(
+  "coaching_path_opened",
+  {
+    engagementId: integer("engagement_id").notNull().references(() => coachingEngagements.id, { onDelete: "cascade" }),
+    moduleNotionId: varchar("module_notion_id", { length: 64 }).notNull(),
+    openedAt: timestamp("opened_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (t) => ({ pk: primaryKey({ columns: [t.engagementId, t.moduleNotionId] }) })
+);
 
 /** Les liens Calendly de la base Notion « 📅 Liens Calendly » : un par moment du parcours (diagnostic, séances…). */
 export const coachingLinks = pgTable("coaching_links", {

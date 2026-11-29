@@ -7,6 +7,7 @@ import ParcoursLayout from "@/pages/parcours/ParcoursLayout";
 import Ressources from "@/pages/parcours/Ressources";
 import TestPage from "@/pages/parcours/TestPage";
 import CoursePage from "@/pages/parcours/CoursePage";
+import ExperiencePage from "@/pages/parcours/ExperiencePage";
 import LessonPage, { LegacyModuleRedirect } from "@/pages/parcours/LessonPage";
 import CoachMemoryPage from "@/pages/parcours/CoachMemoryPage";
 import AccompagnementPage from "@/pages/parcours/AccompagnementPage";
@@ -150,6 +151,9 @@ export default function App() {
         <Route path="/parcours/journal" element={<Navigate to="/parcours" replace />} />
         <Route path="/parcours/coach" element={<Navigate to="/parametres/confidentialite/memoire" replace />} />
         <Route path="/parcours/memoire" element={<Navigate to="/parametres/confidentialite/memoire" replace />} />
+        {/* Mon parcours en expériences : la page d'une expérience, et ses leçons */}
+        <Route path="/parcours/experiences/:sectionId" element={<ExperiencePage />} />
+        <Route path="/parcours/experiences/:sectionId/lecon/:lessonId" element={<LessonPage />} />
         <Route path="/parcours/:courseId" element={<CoursePage />} />
         <Route path="/parcours/:courseId/lecon/:lessonId" element={<LessonPage />} />
         <Route path="/parcours/:courseId/module/:moduleId" element={<LegacyModuleRedirect />} />

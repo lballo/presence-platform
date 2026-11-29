@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { coachingCourseKeys, courseIsVisible, notionKey, isAssigned, opensPresence, sectionIsDone, sectionIsOpen, sectionOpensAt, testUrlProblem } from "./courseAccess";
+import { coachingCourseKeys, courseIsVisible, notionKey, isAssigned, opensPresence, sectionIsDone, sectionIsOpen, sectionOpensAt, testUrlProblem, moduleTitle } from "./courseAccess";
 
 const start = new Date("2026-11-04T15:30:00Z"); // un mercredi après-midi, heure de Paris
 
@@ -109,5 +109,14 @@ describe("formations ouvertes par l'accompagnement", () => {
   });
   it("une inscription sans offre reliée n'ouvre rien de plus", () => {
     expect(coachingCourseKeys([{ ...done, offerCourseNotionIds: null, extraCourseNotionIds: [] }]).size).toBe(0);
+  });
+});
+
+describe("le nom d'un module, sans son code", () => {
+  it("« E1 · Retrouver son centre » devient « Retrouver son centre »", () => {
+    expect(moduleTitle("E1 · Retrouver son centre", "E1")).toBe("Retrouver son centre");
+    expect(moduleTitle("X2 - Prendre la parole", "X2")).toBe("Prendre la parole");
+    expect(moduleTitle("Prendre la parole", "X2")).toBe("Prendre la parole");
+    expect(moduleTitle("E1", "E1")).toBe("E1");
   });
 });

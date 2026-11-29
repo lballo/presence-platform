@@ -52,6 +52,15 @@ export const LESSON_TYPES = ["contenu", "video", "exercice", "test", "defi"] as 
 export type LessonType = (typeof LESSON_TYPES)[number];
 export const LESSON_TYPE_LABEL: Record<LessonType, string> = { contenu: "Contenu", video: "Vidéo", exercice: "Exercice", test: "Test", defi: "Défi dans le réseau" };
 
+/** L'exercice intégré de Présence qu'une liste de blocs ouvre (un lien vers /parcours/exercices/x), s'il y en a un. */
+export function exerciseKeyIn(blocks: CourseBlock[]): string | null {
+  for (const b of blocks) {
+    if (b.type === "link") { const m = b.url.trim().match(/^(?:https?:\/\/[^/]+)?\/parcours\/exercices\/([a-z0-9-]+)\/?(?:[?#].*)?$/i); if (m) return m[1].toLowerCase(); }
+    if ("children" in b && b.children) { const k = exerciseKeyIn(b.children); if (k) return k; }
+  }
+  return null;
+}
+
 /** Texte sans mise en forme, pour comparer ou transmettre au coach. */
 export const plainOf = (html: string) => html.replace(/<br\s*\/?>/gi, "\n").replace(/<[^>]+>/g, "").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").trim();
 

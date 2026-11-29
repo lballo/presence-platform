@@ -1,13 +1,14 @@
 import { z } from "zod";
-import { and, desc, eq, isNull } from "drizzle-orm";
+import { and, asc, desc, eq, isNull, sql } from "drizzle-orm";
 import { TRPCError } from "@trpc/server";
 import { createRouter, procFor } from "../middleware";
 import { getDb } from "../queries/connection";
-import { courseEnrollments, courseLessonHashtags, courseLessons, courseSectionHashtags, courseSections, journalEntries, lessonProgress, members, sectionProgress, testResults } from "../../db/schema";
+import { courseEnrollments, courseLessonHashtags, courseLessons, courseSectionHashtags, courseSections, courses, journalEntries, lessonProgress, members, sectionProgress, testResults } from "../../db/schema";
 import { logActivity, touchEnrollment } from "../lib/activity";
 import { answerMemory, challengeMemory, testMemory } from "../lib/coach";
 import { consentNeeded, forget, memoryLabel, memoryOrigin, memorySettings, remember } from "../lib/coachMemory";
-import { isQuestion, memberBlocks, plainOf, type CourseBlock } from "../lib/courseBlocks";
+import { exerciseKeyIn, isQuestion, memberBlocks, plainOf, type CourseBlock } from "../lib/courseBlocks";
+import { experienceOf, memberPaths, stepsOf, type MemberPath, type PathExperience } from "../lib/experiencePath";
 import { lessonView, memberCourses, readableLesson, readableSection } from "../lib/courseState";
 import { isCoachingClient } from "../lib/coachingClient";
 import { bookingLinks } from "../lib/coachingSync";
@@ -23,6 +24,10 @@ async function notifyShared(member: { id: number; firstName: string; lastName: s
   const admins = await getDb().select({ id: members.id }).from(members).where(and(eq(members.role, "administrateur"), eq(members.status, "actif"), isNull(members.deletedAt)));
   await notify(admins.map((a) => a.id).filter((id) => id !== member.id), { title, href });
 }
+
+/** Pourquoi une expérience n'est pas encore ouverte, avec les mots du parcours. */
+const notYet = (path: MemberPath, x: PathExperience) =>
+  path.mode === "precedente" ? "Cette expérience s’ouvrira quand vous aurez vécu la précédente." : `Cette expérience s’ouvrira après votre séance ${x.opensAfterSession}.`;
 
 const flatten = (blocks: CourseBlock[]): CourseBlock[] => blocks.flatMap((b) => [b, ...("children" in b && b.children ? flatten(b.children) : [])]);
 
@@ -228,12 +233,13 @@ export const coursesRouter = createRouter({
     if (input.done) doneIds.add(lesson.id); else doneIds.delete(lesson.id);
     const entry = state.sections.find((s) => s.id === section.id);
     const sectionDone = !!entry && entry.lessons.every((l) => doneIds.has(l.id));
-    if (sectionDone !== entry?.done) {
+    // Une expérience se termine aussi d'un geste (« J'ai terminé cette expérience ») : une leçon décochée ne la défait pas
+    if (sectionDone !== entry?.done && (!state.viaPath || sectionDone)) {
       await db.insert(sectionProgress).values({ memberId: ctx.memberId, sectionId: section.id, openedAt: new Date(), completedAt: sectionDone ? new Date() : null }).onConflictDoUpdate({ target: [sectionProgress.memberId, sectionProgress.sectionId], set: { completedAt: sectionDone ? new Date() : null } });
       if (sectionDone) await logActivity(ctx.memberId, "section_terminee", { courseId: section.courseId, sectionId: section.id, label: section.title });
     }
     const finished = state.lessons.length > 0 && state.lessons.every((l) => doneIds.has(l.id));
-    if (finished && !state.enrollment?.finishedAt) await logActivity(ctx.memberId, "formation_terminee", { courseId: section.courseId, label: state.course.title });
+    if (finished && !state.viaPath && !state.enrollment?.finishedAt) await logActivity(ctx.memberId, "formation_terminee", { courseId: section.courseId, label: state.course.title });
     await db.update(courseEnrollments).set({ finishedAt: finished ? (state.enrollment?.finishedAt ?? new Date()) : null }).where(and(eq(courseEnrollments.memberId, ctx.memberId), eq(courseEnrollments.courseId, section.courseId)));
     return { finished, sectionDone };
   }),
@@ -304,6 +310,84 @@ export const coursesRouter = createRouter({
       ...c.lessons.filter((l) => lessonIds.has(l.id) && l.open).map((l) => ({ key: `lecon-${l.id}`, title: l.title, courseTitle: c.course.title, href: `/parcours/${c.course.id}/lecon/${l.id}` })),
     ]);
   }),
+
+  /* ───────────── Mon parcours en expériences ───────────── */
+
+  /** Mes parcours en expériences : un par accompagnement ouvert dont l'inscription a des modules. */
+  paths: courseProc.query(({ ctx }) => memberPaths(ctx.member)),
+
+  /**
+   * La page d'une expérience : la section en ligne reliée au module, ses leçons rangées par partie.
+   * L'administration peut l'ouvrir en aperçu, hors de tout parcours, pour relire son contenu.
+   */
+  experience: courseProc.input(z.object({ sectionId: z.number().int() })).query(async ({ ctx, input }) => {
+    const db = getDb();
+    const found = await experienceOf(ctx.member, input.sectionId);
+    const admin = ctx.member.role === "administrateur";
+    if (!found && !admin) throw new TRPCError({ code: "NOT_FOUND", message: "Cette expérience n’est pas dans votre parcours." });
+    if (found && !found.experience.open && !admin) throw new TRPCError({ code: "FORBIDDEN", message: notYet(found.path, found.experience) });
+    const [section] = await db.select().from(courseSections).where(and(eq(courseSections.id, input.sectionId), isNull(courseSections.archivedAt))).limit(1);
+    if (!section) throw new TRPCError({ code: "NOT_FOUND", message: "Cette expérience n’existe plus." });
+    const [course] = await db.select().from(courses).where(eq(courses.id, section.courseId)).limit(1);
+    const lessons = await db.select().from(courseLessons).where(and(eq(courseLessons.sectionId, section.id), eq(courseLessons.status, "publie"), isNull(courseLessons.archivedAt))).orderBy(asc(courseLessons.position), asc(courseLessons.id));
+    const progress = found && lessons.length ? await db.select().from(lessonProgress).where(and(eq(lessonProgress.memberId, ctx.memberId), sql`${lessonProgress.lessonId} in (${sql.join(lessons.map((l) => sql`${l.id}`), sql`, `)})`)) : [];
+    const done = (id: number) => !!progress.find((p) => p.lessonId === id)?.completedAt;
+    const of = (part: string) => lessons.filter((l) => l.experiencePart === part);
+    const row = (l: (typeof lessons)[number]) => ({ id: l.id, title: l.title, type: l.type, intention: l.intention, durationMin: l.durationMin, done: done(l.id) });
+    const presentation = await Promise.all(of("presentation").map(async (l) => {
+      const view = await lessonView(l, section, course);
+      // Pas de vidéo de présentation (demande de Laura) : le texte seul
+      return { id: l.id, title: l.title, blocks: [...(view.rubrics.intention ?? []), ...(view.rubrics.contenu ?? [])].filter((b) => b.type !== "video") };
+    }));
+    const pieces = of("experience");
+    const { path, experience: x } = found ?? {};
+    // Une expérience retirée du parcours mais déjà ouverte (position 0) n'a ni rang ni suivante
+    const next = path && x && x.position > 0 ? path.experiences[x.position] : undefined;
+    return {
+      preview: !found,
+      sectionId: section.id,
+      courseId: section.courseId,
+      name: section.experienceName || section.title,
+      intention: section.intention,
+      steps: stepsOf(section.experienceSteps),
+      minutes: section.experienceMinutes,
+      takeaway: section.experienceTakeaway,
+      context: path && x ? {
+        pathTitle: path.title, position: x.position > 0 ? x.position : null, total: path.total, module: x.module, done: x.state === "vecue", mode: path.mode,
+        next: next ? { position: next.position, name: next.name, open: next.open, sectionId: next.sectionId, afterSession: next.opensAfterSession, on: next.opensOn } : null,
+      } : null,
+      presentation,
+      experience: pieces.map(row),
+      prolonger: of("prolonger").map(row),
+      others: lessons.filter((l) => !l.experiencePart).map(row),
+      constellation: pieces.some((l) => exerciseKeyIn(Object.values(l.content.rubrics ?? {}).flat() as CourseBlock[]) === "constellation"),
+    };
+  }),
+
+  /** L'expérience est commencée : elle passe « en cours » sur le chemin. Rien ne s'ouvre ainsi dans le calendrier de la formation. */
+  openExperience: courseProc.input(z.object({ sectionId: z.number().int() })).mutation(async ({ ctx, input }) => {
+    const found = await experienceOf(ctx.member, input.sectionId);
+    if (!found?.experience.open) return { ok: false };
+    await getDb().insert(sectionProgress).values({ memberId: ctx.memberId, sectionId: input.sectionId, openedAt: new Date(), openedViaFullAccess: true })
+      .onConflictDoUpdate({ target: [sectionProgress.memberId, sectionProgress.sectionId], set: { openedAt: sql`coalesce(${sectionProgress.openedAt}, now())` } });
+    return { ok: true };
+  }),
+
+  /** « J'ai terminé cette expérience » : elle est vécue, et selon l'offre la suivante s'ouvre. */
+  finishExperience: courseProc.input(z.object({ sectionId: z.number().int(), done: z.boolean() })).mutation(async ({ ctx, input }) => {
+    const found = await experienceOf(ctx.member, input.sectionId);
+    if (!found) throw new TRPCError({ code: "NOT_FOUND", message: "Cette expérience n’est pas dans votre parcours." });
+    if (!found.experience.open) throw new TRPCError({ code: "FORBIDDEN", message: notYet(found.path, found.experience) });
+    const first = input.done && found.experience.state !== "vecue";
+    const completedAt = input.done ? sql`coalesce(${sectionProgress.completedAt}, now())` : null;
+    await getDb().insert(sectionProgress).values({ memberId: ctx.memberId, sectionId: input.sectionId, openedAt: new Date(), openedViaFullAccess: true, completedAt: input.done ? new Date() : null })
+      .onConflictDoUpdate({ target: [sectionProgress.memberId, sectionProgress.sectionId], set: { completedAt, openedAt: sql`coalesce(${sectionProgress.openedAt}, now())` } });
+    if (first && found.experience.courseId) await logActivity(ctx.memberId, "section_terminee", { courseId: found.experience.courseId, sectionId: input.sectionId, label: found.experience.name });
+    const after = await experienceOf(ctx.member, input.sectionId);
+    const next = after && after.experience.position > 0 ? after.path.experiences[after.experience.position] : undefined;
+    return { nextOpen: !!next?.open && !!next.sectionId, nextSectionId: next?.sectionId ?? null };
+  }),
+
 });
 
 export type TestResult = { label?: string; summary?: string; score?: number | string | null; details?: Record<string, string | number | boolean> };

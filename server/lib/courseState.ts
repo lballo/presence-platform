@@ -7,6 +7,7 @@ import {
 } from "../../db/schema";
 import { coachingCourseKeys, courseIsVisible, isAssigned, notionKey, sectionIsDone, sectionIsOpen, sectionOpensAt } from "./courseAccess";
 import { LESSON_RUBRICS, memberBlocks, type Rubrics } from "./courseBlocks";
+import { pathCourseState } from "./experiencePath";
 
 const parisDay = (d: Date) => d.toLocaleDateString("fr-FR", { dateStyle: "long", timeZone: "Europe/Paris" });
 
@@ -72,7 +73,7 @@ export async function memberCourses(member: Pick<Member, "id" | "accessType">, c
     });
     const flat = own.flatMap((s) => s.lessons);
     const next = flat.find((l) => !l.done) ?? null;
-    return { course, enrollment, sections: own, lessons: flat, done: flat.filter((l) => l.done).length, total: flat.length, next };
+    return { course, enrollment, sections: own, lessons: flat, done: flat.filter((l) => l.done).length, total: flat.length, next, viaPath: false as boolean };
   });
 }
 
@@ -101,6 +102,12 @@ export async function readableLesson(member: Pick<Member, "id" | "accessType">, 
   if (!section) throw refused();
   const [state] = await memberCourses(member, section.courseId);
   const entry = state?.lessons.find((l) => l.id === lessonId);
+  // Une expérience ouverte du parcours du membre donne accès à ses leçons, formation ouverte ou non
+  if (!state || !entry || !state.enrollment || !entry.open) {
+    const path = await pathCourseState(member, section.id);
+    const viaPath = path?.lessons.find((l) => l.id === lessonId);
+    if (path && viaPath) return { lesson, section, state: path, entry: viaPath };
+  }
   if (!state || !entry) throw refused();
   if (!state.enrollment) throw new TRPCError({ code: "FORBIDDEN", message: "Commencez d’abord cette formation." });
   if (!entry.open) throw new TRPCError({ code: "FORBIDDEN", message: lockedMessage("Cette leçon", entry.opensAt) });
@@ -114,6 +121,10 @@ export async function readableSection(member: Pick<Member, "id" | "accessType">,
   if (!section) throw refused();
   const [state] = await memberCourses(member, section.courseId);
   const entry = state?.sections.find((s) => s.id === sectionId);
+  if (!state || !entry || !state.enrollment || !entry.open) {
+    const path = await pathCourseState(member, section.id);
+    if (path) return { section, state: path, entry: path.sections[0] };
+  }
   if (!state || !entry) throw refused();
   if (!state.enrollment) throw new TRPCError({ code: "FORBIDDEN", message: "Commencez d’abord cette formation." });
   if (!entry.open) throw new TRPCError({ code: "FORBIDDEN", message: lockedMessage("Cette section", entry.opensAt) });

@@ -1,18 +1,20 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router";
-import { Check, ExternalLink, Loader2, Lock, Plus, Send, Trash2, Undo2 } from "lucide-react";
+import { Check, ChevronDown, ChevronUp, ExternalLink, GripVertical, Loader2, Lock, LockOpen, Plus, Send, Trash2, Undo2 } from "lucide-react";
 import { toast } from "sonner";
 import { trpc, type RouterOutputs } from "@/providers/trpc";
 import { CreatorShell } from "@/pages/admin/construire/CreatorShell";
 import { ConfirmButton } from "@/pages/admin/shared";
 import { ago, parisDateYear, parisHour, parisLongDate } from "@/lib/format";
 import { CoachingNav } from "./CoachingLayout";
+import { ExperiencePath } from "@/components/course/ExperiencePath";
+import { AXES, axisColor } from "@/lib/experiences";
 
 type Fiche = RouterOutputs["coaching"]["engagement"];
 type Meeting = Fiche["meetings"][number];
 type Assignment = Fiche["assignments"][number];
 
-const TABS = [["preparer", "Préparer la séance"], ["seances", "Séances et comptes rendus"], ["objectifs", "Objectifs"], ["notes", "Notes privées"], ["client", "Défis et inspiration"], ["carnet", "Carnet du client"], ["satisfaction", "Satisfaction"]] as const;
+const TABS = [["preparer", "Préparer la séance"], ["seances", "Séances et comptes rendus"], ["objectifs", "Objectifs"], ["notes", "Notes privées"], ["client", "Défis et inspiration"], ["parcours", "Son parcours"], ["carnet", "Carnet du client"], ["satisfaction", "Satisfaction"]] as const;
 type Tab = (typeof TABS)[number][0];
 const when = (d: Date | string | null) => (d ? `${parisLongDate(new Date(d))} · ${parisHour(new Date(d))}` : "Date à fixer");
 const label = (m: Pick<Meeting, "kind" | "number">) => `${m.kind || "Séance"}${m.number ? ` n° ${m.number}` : ""}`;
@@ -39,6 +41,7 @@ export default function CoachingClient() {
             {tab === "objectifs" && <Goals f={f} />}
             {tab === "notes" && <Notes f={f} />}
             {tab === "client" && <ForClient f={f} />}
+            {tab === "parcours" && <PathTab f={f} />}
             {tab === "carnet" && <Notebook f={f} />}
             {tab === "satisfaction" && <Satisfaction f={f} />}
           </>
@@ -461,6 +464,126 @@ function Satisfaction({ f }: { f: Fiche }) {
         </article>
       ))}
       {s && !s.error && !s.responses.length && <div className="p-soft p-7 text-center p-muted">Pas encore de réponse pour cet accompagnement.</div>}
+    </section>
+  );
+}
+
+const nkey = (id: string) => id.replace(/-/g, "").toLowerCase();
+
+/**
+ * Son parcours (point 8 de Laura) : les modules de la banque rangés par axe, un interrupteur par module, l'ordre du
+ * chemin par glisser-déposer (ou les flèches). Chaque changement réécrit « Modules du parcours » de l'inscription Notion.
+ * Une expérience déjà ouverte à la personne reste ouverte, même si son module est retiré ou déplacé.
+ */
+function PathTab({ f }: { f: Fiche }) {
+  const utils = trpc.useUtils();
+  const q = trpc.coaching.pathEditor.useQuery({ engagementId: f.id });
+  const [order, setOrder] = useState<string[] | null>(null);
+  const [saved, setSaved] = useState(false);
+  const [preview, setPreview] = useState(false);
+  const [dragged, setDragged] = useState<string | null>(null);
+  const save = trpc.coaching.savePath.useMutation({
+    onMutate: () => setSaved(false),
+    onSuccess: async () => { await utils.coaching.pathEditor.invalidate({ engagementId: f.id }); setOrder(null); setSaved(true); },
+    onError: (e) => { setOrder(null); toast.error(e.message, { duration: 9000 }); },
+  });
+  const d = q.data;
+  if (q.error) return <p className="p-soft p-5 m-0">{q.error.message}</p>;
+  if (!d) return <p className="p-muted m-0">Chargement…</p>;
+  const current = order ?? d.current;
+  const byKey = new Map(d.modules.map((m) => [nkey(m.id), m]));
+  const typical = new Set(d.typical.map(nkey));
+  const inPath = new Set(current.map(nkey));
+  const busy = save.isPending;
+  const commit = (next: string[]) => { if (busy) return; setOrder(next); save.mutate({ engagementId: f.id, moduleNotionIds: next }); };
+  const toggle = (id: string) => commit(inPath.has(nkey(id)) ? current.filter((x) => nkey(x) !== nkey(id)) : [...current, id]);
+  const moveTo = (id: string, index: number) => { const rest = current.filter((x) => nkey(x) !== nkey(id)); rest.splice(Math.max(0, Math.min(index, rest.length)), 0, id); commit(rest); };
+  const state = new Map((d.path?.experiences ?? []).map((x) => [nkey(x.moduleNotionId), x]));
+  const label = (id: string, i: number) => {
+    const x = state.get(nkey(id));
+    if (x && !x.sectionId) return { text: "Pas de section en ligne", tone: "muted" };
+    if (x?.state === "vecue") return { text: "Vécue", tone: "done" };
+    if (x?.state === "en_cours") return { text: "En cours", tone: "open" };
+    if (x?.open) return { text: "Ouverte", tone: "open" };
+    return { text: d.path?.mode === "precedente" ? "Après la précédente" : `Après la séance ${i + 1}`, tone: "muted" };
+  };
+  const same = current.length === d.typical.length && current.every((x, i) => nkey(x) === nkey(d.typical[i]));
+  const axes = [...AXES, ...new Set(d.modules.map((m) => m.axis).filter((a) => !AXES.includes(a)))];
+  return (
+    <section className="flex flex-col gap-5" aria-label="Son parcours">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <span className="text-[13.5px] flex items-center gap-1.5" role="status" style={{ color: busy ? "var(--p-ink-3)" : "var(--p-accent-text)" }}>
+          {busy ? <><Loader2 size={14} className="animate-spin" /> Envoi vers Notion…</> : saved ? <><Check size={14} /> Enregistré dans Notion</> : <span className="p-muted">Chaque changement est enregistré dans « Modules du parcours » de l’inscription Notion.</span>}
+        </span>
+        <span className="flex flex-wrap gap-2">
+          {d.typical.length > 0 && !same && <ConfirmButton label={<><Undo2 size={14} /> Revenir au parcours type</>} className="cr-btn" question="Revenir au parcours type de l’offre ? Les modules ajoutés et l’ordre choisi seront remplacés. Les expériences déjà ouvertes restent ouvertes." confirm="Revenir au parcours type" onConfirm={() => commit([...d.typical])} />}
+          <button type="button" className="cr-btn" aria-expanded={preview} onClick={() => setPreview(!preview)}>{preview ? "Masquer son chemin" : "Voir son chemin comme elle"}</button>
+        </span>
+      </div>
+      {!d.typical.length && <p className="m-0 p-soft px-4 py-3 text-[13.5px]">L’offre{d.offerTitle ? ` « ${d.offerTitle} »` : ""} n’a pas encore de parcours type : renseignez « Modules du parcours » sur l’offre dans Notion.</p>}
+      {!d.visible && <p className="m-0 text-[13.5px] p-muted">« Inscription terminée » n’est pas cochée : la personne ne voit pas encore son chemin.</p>}
+
+      <div className="grid gap-5 items-start" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(min(340px, 100%), 1fr))" }}>
+        <div className="p-card p-4 flex flex-col gap-1" aria-label="Les modules, par axe">
+          <span className="text-[13px] p-muted px-1 pb-1">Les modules, par axe</span>
+          {axes.map((a) => {
+            const list = d.modules.filter((m) => m.axis === a || (!a && !m.axis));
+            if (!list.length) return null;
+            return (
+              <div key={a || "sans-axe"} className="flex flex-col">
+                <span className="text-[12px] font-semibold px-1 pt-3 pb-1 flex items-center gap-2"><span aria-hidden="true" className="w-2.5 h-2.5 rounded-[3px]" style={{ background: axisColor(a) }} />{a || "Sans axe"}</span>
+                {list.map((m) => {
+                  const on = inPath.has(nkey(m.id));
+                  return (
+                    <div key={m.id} className="flex items-center gap-3 px-1 py-2 border-b last:border-b-0" style={{ borderColor: "var(--p-line)" }}>
+                      <button type="button" role="switch" aria-checked={on} aria-label={`${on ? "Retirer du parcours" : "Ajouter au parcours"} : ${m.code} ${m.title}`} disabled={busy} className={`pf-switch ${on ? "pf-switch-on" : ""}`} onClick={() => toggle(m.id)}><span className="pf-knob" /></button>
+                      <span className="w-7 text-[12.5px] p-muted flex-none">{m.code}</span>
+                      <span className="flex-1 min-w-0 text-[14px] leading-snug">{m.title}</span>
+                      {typical.has(nkey(m.id)) ? <span className="p-pill text-[11.5px]">Parcours type</span> : on ? <span className="text-[11.5px] font-semibold" style={{ color: "var(--p-accent-text)" }}>Ajouté</span> : null}
+                    </div>
+                  );
+                })}
+              </div>
+            );
+          })}
+          {!d.modules.length && <p className="m-0 text-[13.5px] p-muted px-1">La banque de modules n’est pas encore lue : « Tout relire » dans l’espace créateur.</p>}
+        </div>
+
+        <div className="p-card p-4 flex flex-col gap-2" aria-label="Son chemin, dans l’ordre">
+          <span className="text-[13px] p-muted">Son chemin, dans l’ordre</span>
+          <span className="text-[12px] p-faint">Glissez une ligne pour changer l’ordre{d.path?.mode === "precedente" ? " : chaque expérience s’ouvre après la précédente." : " : l’expérience n s’ouvre après la séance n."}</span>
+          <ol className="list-none m-0 p-0 flex flex-col gap-1.5">
+            {current.map((id, i) => {
+              const m = byKey.get(nkey(id));
+              const l = label(id, i);
+              return (
+                <li key={id} draggable={!busy} onDragStart={(e) => { setDragged(id); e.dataTransfer.effectAllowed = "move"; }} onDragEnd={() => setDragged(null)}
+                  onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); if (dragged && nkey(dragged) !== nkey(id)) moveTo(dragged, i); setDragged(null); }}
+                  className="flex items-center gap-2.5 px-2.5 py-2 rounded-xl border cursor-grab" style={{ borderColor: "var(--p-line)", background: "var(--p-surface)", opacity: dragged && nkey(dragged) === nkey(id) ? 0.4 : 1 }}>
+                  <GripVertical size={15} className="flex-none p-faint" aria-hidden="true" />
+                  <span className="w-5 text-[12.5px] p-muted flex-none">{i + 1}</span>
+                  <span className="w-7 text-[12.5px] font-semibold flex-none" style={{ color: axisColor(m?.axis) }}>{m?.code ?? "?"}</span>
+                  <span className="flex-1 min-w-0 text-[14px] leading-snug">{m?.title ?? "Module retiré de la banque"}</span>
+                  <span className="text-[11.5px] whitespace-nowrap px-2 py-0.5 rounded-full" style={l.tone === "done" ? { background: "var(--p-accent-soft)", color: "var(--p-accent-text)" } : l.tone === "open" ? { background: "var(--p-surface-2)", color: "var(--p-gold)" } : { color: "var(--p-ink-3)" }}>{l.text}</span>
+                  <span className="flex flex-col">
+                    <button type="button" className="cr-icon h-5" aria-label={`Monter ${m?.title ?? ""}`} disabled={busy || i === 0} onClick={() => moveTo(id, i - 1)}><ChevronUp size={13} /></button>
+                    <button type="button" className="cr-icon h-5" aria-label={`Descendre ${m?.title ?? ""}`} disabled={busy || i === current.length - 1} onClick={() => moveTo(id, i + 1)}><ChevronDown size={13} /></button>
+                  </span>
+                </li>
+              );
+            })}
+          </ol>
+          {!current.length && <p className="m-0 text-[13.5px] p-muted">Aucun module : la personne ne voit pas de chemin.</p>}
+          {(d.path?.kept.length ?? 0) > 0 && <p className="m-0 pt-2 text-[12.5px] p-muted flex items-start gap-1.5"><LockOpen size={13} className="flex-none mt-0.5" /> Retiré mais déjà ouvert, reste accessible à la personne : {d.path!.kept.map((x) => x.module?.title ?? x.name).join(", ")}</p>}
+        </div>
+      </div>
+
+      {preview && (
+        <div className="rounded-2xl border p-5 sm:p-7 flex flex-col gap-4" style={{ borderColor: "var(--p-line-2)", borderStyle: "dashed" }}>
+          <span className="text-[13px] p-muted">Son chemin, comme elle le voit dans Mon parcours › Mes parcours{d.hasMember ? "" : " (pas encore de compte Présence à son adresse)"}.</span>
+          {d.path && (d.path.experiences.length > 0 || d.path.kept.length > 0) ? <ExperiencePath p={d.path} /> : <p className="m-0 p-muted">Aucun module dans son parcours.</p>}
+        </div>
+      )}
     </section>
   );
 }

@@ -101,3 +101,11 @@ export function testUrlProblem(url: string, appUrl: string): string | null {
   try { if (u.origin === new URL(appUrl).origin) return "Le test doit être hébergé sur un autre domaine que l’application."; } catch { /* adresse de l'application inconnue */ }
   return null;
 }
+
+/** « E1 · Retrouver son centre » devient « Retrouver son centre » : le code se garde à part, il ne concerne pas les clients. */
+export function moduleTitle(name: string, code: string): string {
+  const t = name.trim();
+  if (!code) return t;
+  const esc = code.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return t.replace(new RegExp(`^${esc}\\s*[·.:\\-–—]?\\s*`, "i"), "").trim() || t;
+}

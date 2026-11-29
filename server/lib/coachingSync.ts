@@ -22,6 +22,8 @@ const dateOf = (p?: NotionProperty) => p?.date ?? p?.formula?.date ?? p?.rollup?
 const choice = (p?: NotionProperty) => p?.select?.name ?? p?.status?.name ?? "";
 const firstRel = (p?: NotionProperty) => p?.relation?.[0]?.id ?? null;
 const allRel = (p?: NotionProperty) => (p?.relation ?? []).map((r) => r.id);
+/** « Ouverture des expériences » sur l'offre : après la séance (par défaut), ou après l'expérience précédente. */
+const openingOf = (name: string) => (/pr[ée]c[ée]dente/i.test(name) ? "precedente" : /s[ée]ance/i.test(name) ? "seance" : "");
 
 /** Les textes d'un accompagnement sont scellés pour lui seul : déplacés, ils deviennent illisibles. */
 export const scope = (engagementId: number) => `coaching:${engagementId}`;
@@ -96,7 +98,10 @@ async function read(db: ReturnType<typeof getDb>, finish: Finish): Promise<{ ok:
   const offerIds = new Map<string, typeof coachingOffers.$inferSelect>();
   for (const p of offerPages) {
     const formats = (prop(p, "format")?.multi_select ?? []).map((o) => o.name);
-    const values = { title: text(prop(p, "Titre")), sessions: num(prop(p, "Nombre de sessions")), individual: !formats.length || formats.includes("individuel"), presenceAccess: !!prop(p, "Accès Présence inclus")?.checkbox, courseNotionIds: allRel(prop(p, "Formations Présence")), archivedAt: null, updatedAt: new Date() };
+    const values = { title: text(prop(p, "Titre")), sessions: num(prop(p, "Nombre de sessions")), individual: !formats.length || formats.includes("individuel"), presenceAccess: !!prop(p, "Accès Présence inclus")?.checkbox, courseNotionIds: allRel(prop(p, "Formations Présence")),
+      // Mon parcours en expériences : le parcours type et la règle d'ouverture
+      moduleNotionIds: allRel(prop(p, "Modules du parcours")), experienceOpening: openingOf(choice(prop(p, "Ouverture des expériences"))),
+      archivedAt: null, updatedAt: new Date() };
     const [row] = await db.insert(coachingOffers).values({ notionPageId: p.id, ...values }).onConflictDoUpdate({ target: coachingOffers.notionPageId, set: values }).returning();
     offerIds.set(p.id, row);
   }
@@ -113,7 +118,10 @@ async function read(db: ReturnType<typeof getDb>, finish: Finish): Promise<{ ok:
   // Inscriptions : les accompagnements individuels seulement
   const kept: string[] = [];
   const byNotion = new Map<string, CoachingEngagement>();
+  const before = new Map((await db.select({ notionPageId: coachingEngagements.notionPageId, modulesPrefilledAt: coachingEngagements.modulesPrefilledAt }).from(coachingEngagements)).map((e) => [e.notionPageId, e.modulesPrefilledAt]));
   let unmatched = 0;
+  let prefilled = 0;
+  const prefillErrors: string[] = [];
   for (const p of enrollmentPages) {
     const offer = offerIds.get(firstRel(prop(p, "Programme")) ?? "");
     if (offer && !offer.individual) continue;
@@ -129,6 +137,7 @@ async function read(db: ReturnType<typeof getDb>, finish: Finish): Promise<{ ok:
       startsOn: dateOf(prop(p, "Date début"))?.start.slice(0, 10) ?? null, plannedEndOn: dateOf(prop(p, "Date de fin prévue"))?.start.slice(0, 10) ?? null,
       sessionsPlanned: num(prop(p, "Séances prévues")) ?? num(prop(p, "Nombre de sessions")) ?? offer?.sessions ?? null,
       extraCourseNotionIds: allRel(prop(p, "Formations Présence en plus")),
+      ...(await prefillModules(p, before.get(p.id) ?? null, offer?.moduleNotionIds ?? [], () => prefilled++, (m) => prefillErrors.push(m))),
       notionEditedAt: new Date(p.last_edited_time), archivedAt: null, updatedAt: new Date(),
     };
     const [row] = await db.insert(coachingEngagements).values({ notionPageId: p.id, ...values }).onConflictDoUpdate({ target: coachingEngagements.notionPageId, set: values }).returning();
@@ -171,8 +180,35 @@ async function read(db: ReturnType<typeof getDb>, finish: Finish): Promise<{ ok:
   const parts = [`${byNotion.size} accompagnement${byNotion.size > 1 ? "s" : ""}`, `${seen.length} séance${seen.length > 1 ? "s" : ""}`];
   if (unmatched) parts.push(`${unmatched} client${unmatched > 1 ? "s" : ""} sans compte Présence à cette adresse`);
   if (extended) parts.push(`${extended} fin${extended > 1 ? "s" : ""} d’accès reportée${extended > 1 ? "s" : ""}`);
+  if (prefilled) parts.push(`${prefilled} parcours prérempli${prefilled > 1 ? "s" : ""} depuis l’offre`);
+  if (prefillErrors.length) parts.push(`parcours non prérempli : ${prefillErrors[0]}`);
   if (linksNote) parts.push(linksNote);
   return finish(true, parts.join(" · "));
+}
+
+/**
+ * Parcours personnalisé (point 8 de Laura) : une inscription dont « Modules du parcours » est vide reçoit, une seule
+ * fois, les modules de son offre dans le même ordre, écrits dans Notion. Ensuite Présence n'y touche plus : c'est le
+ * parcours de la personne. Une inscription déjà remplie dans Notion est marquée aussi, pour ne jamais être remplie après coup.
+ */
+async function prefillModules(p: NotionPage, prefilledAt: Date | null, offerModules: string[], onPrefill: () => void, onError: (m: string) => void) {
+  const current = allRel(prop(p, "Modules du parcours"));
+  if (prefilledAt) return { moduleNotionIds: current, modulesPrefilledAt: prefilledAt };
+  if (current.length) return { moduleNotionIds: current, modulesPrefilledAt: new Date() };
+  if (!offerModules.length) return { moduleNotionIds: current, modulesPrefilledAt: null };
+  try {
+    await writeModules(p.id, offerModules);
+    onPrefill();
+    return { moduleNotionIds: [...offerModules], modulesPrefilledAt: new Date() };
+  } catch (e) {
+    onError(notionMessage(e));
+    return { moduleNotionIds: current, modulesPrefilledAt: null };
+  }
+}
+
+/** « Modules du parcours » de l'inscription, réécrit dans Notion dans l'ordre donné (seule écriture du parcours). */
+export async function writeModules(inscriptionPageId: string, moduleNotionIds: string[]) {
+  await updatePage(inscriptionPageId, { properties: { "Modules du parcours": { relation: moduleNotionIds.map((id) => ({ id })) } } });
 }
 
 /**

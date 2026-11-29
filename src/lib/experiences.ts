@@ -1,0 +1,26 @@
+/** Mon parcours en expériences : les couleurs des trois axes de la méthode et quelques textes partagés. */
+export const AXIS_COLOR: Record<string, string> = { Enracinement: "#7A5A3A", "Souveraineté": "#A92B2A", Expression: "#8A6D3B" };
+export const AXES = Object.keys(AXIS_COLOR);
+export const axisColor = (axis?: string | null) => (axis && AXIS_COLOR[axis]) || "var(--p-gold)";
+
+type Mod = { axis: string; title: string } | null;
+
+/** « Enracinement · Identifier ses valeurs » : ce qui est connu, dans cet ordre. Jamais le code du module (E3…), qui ne concerne pas les clients. */
+export const moduleLine = (m: Mod) => (m ? [m.axis, m.title].filter(Boolean).join(" · ") : "");
+
+/** « Prise de parole · Niveau 1 — Prendre la parole avec aisance » : le surtitre et le titre. */
+export function splitTitle(title: string): { eyebrow: string; title: string } {
+  const [head, ...rest] = title.split(/\s+[—–]\s+/);
+  return rest.length ? { eyebrow: head, title: rest.join(" — ") } : { eyebrow: "", title };
+}
+
+/** « Le 4 décembre » pour une date de séance prévue. */
+export const sessionDay = (d: Date | string | null | undefined) =>
+  d ? new Date(d).toLocaleDateString("fr-FR", { day: "numeric", month: "long", timeZone: "Europe/Paris" }) : "";
+
+/** Quand s'ouvre une expérience à venir, avec les mots du parcours. */
+export function opensLine(mode: "seance" | "precedente", afterSession: number | null, on: Date | string | null | undefined) {
+  if (mode === "precedente") return "S’ouvre quand vous aurez vécu la précédente";
+  const day = sessionDay(on);
+  return `S’ouvre après votre séance ${afterSession ?? ""}${day ? `, le ${day}` : ""}`;
+}

@@ -3,17 +3,25 @@ import { ArrowRight, Check, Compass, Lock } from "lucide-react";
 import { PageHeader } from "@/components/Layout";
 import { trpc, type RouterOutputs } from "@/providers/trpc";
 import { parisLongDate } from "@/lib/format";
+import { ExperiencePath } from "@/components/course/ExperiencePath";
 
 type Card = RouterOutputs["courses"]["list"][number];
 
-/** Mes parcours (les formations), côte à côte : couverture, titre, progression, prochaine leçon. */
+/**
+ * Mes parcours : d'abord le parcours en expériences de son accompagnement (s'il y en a un), puis les formations,
+ * côte à côte : couverture, titre, progression, prochaine leçon.
+ */
 export default function Parcours() {
   const list = trpc.courses.list.useQuery();
+  const paths = trpc.courses.paths.useQuery().data ?? [];
   return (
     <>
-      <PageHeader eyebrow="Mon parcours" title="Mes parcours" intro="Une section s’ouvre chaque semaine. Avancez à votre rythme : vos réponses restent privées." />
+      {paths.map((p) => <div key={p.engagementId} className="mb-14"><ExperiencePath p={p} /></div>)}
+      {paths.length > 0
+        ? (list.data?.length ?? 0) > 0 && <h2 className="serif m-0 mb-5 text-[34px] font-medium">Mes formations</h2>
+        : <PageHeader eyebrow="Mon parcours" title="Mes parcours" intro="Une section s’ouvre chaque semaine. Avancez à votre rythme : vos réponses restent privées." />}
       {list.isLoading && <p className="p-muted text-center py-10 m-0">Chargement…</p>}
-      {list.data?.length === 0 && <div className="p-soft p-10 text-center p-muted flex flex-col items-center gap-3"><Compass size={28} /><span>Votre première formation arrive bientôt.</span></div>}
+      {list.data?.length === 0 && !paths.length && <div className="p-soft p-10 text-center p-muted flex flex-col items-center gap-3"><Compass size={28} /><span>Votre première formation arrive bientôt.</span></div>}
       <div className="grid gap-5" style={{ gridTemplateColumns: "repeat(auto-fill, minmax(min(320px, 100%), 1fr))" }}>
         {list.data?.map((c) => <CourseCard key={c.id} c={c} />)}
       </div>
