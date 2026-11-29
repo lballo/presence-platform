@@ -7,7 +7,7 @@ import { courseEnrollments, courseLessonHashtags, courseLessons, journalEntries,
 import { logActivity, touchEnrollment } from "../lib/activity";
 import { answerMemory, challengeMemory, testMemory } from "../lib/coach";
 import { consentNeeded, forget, memoryLabel, memoryOrigin, memorySettings, remember } from "../lib/coachMemory";
-import { exerciseKeyIn, isQuestion, plainOf, type CourseBlock } from "../lib/courseBlocks";
+import { exerciseKeyIn, isQuestion, memberBlocks, plainOf, type CourseBlock } from "../lib/courseBlocks";
 import { brickFor, brickName, brickOrder, brickSummary, memberPaths, type Brick, type MemberPath } from "../lib/experiencePath";
 import { lessonView, readableLesson } from "../lib/courseState";
 import { isCoachingClient } from "../lib/coachingClient";
@@ -96,12 +96,19 @@ export const coursesRouter = createRouter({
     const done = (id: number) => !!progress.find((p) => p.lessonId === id)?.completedAt;
     const of = (part: string) => lessons.filter((l) => l.experiencePart === part);
     const row = (l: (typeof lessons)[number]) => ({ id: l.id, title: l.title, type: l.type, intention: l.intention, durationMin: l.durationMin, done: done(l.id) });
-    const presentation = await Promise.all(of("presentation").map(async (l) => {
-      const view = await lessonView(l, module, null);
-      // Pas de vidéo de présentation (demande de Laura) : le texte seul
-      return { id: l.id, title: l.title, blocks: [...(view.rubrics.intention ?? []), ...(view.rubrics.contenu ?? [])].filter((b) => b.type !== "video") };
-    }));
     const pieces = of("experience");
+    // Page 1 : la rubrique « Présentation » des expériences principales, puis d'éventuelles fiches « Présentation » d'avant
+    const presentation = [
+      ...pieces.flatMap((l) => {
+        const blocks = memberBlocks(l.content.rubrics?.presentation ?? []).filter((b) => b.type !== "video");
+        return blocks.length ? [{ id: l.id, title: "", blocks }] : [];
+      }),
+      ...await Promise.all(of("presentation").map(async (l) => {
+        const view = await lessonView(l, module, null);
+        // Pas de vidéo de présentation (demande de Laura) : le texte seul
+        return { id: l.id, title: l.title, blocks: [...(view.rubrics.intention ?? []), ...(view.rubrics.contenu ?? [])].filter((b) => b.type !== "video") };
+      })),
+    ];
     const { path, brick } = found ?? {};
     const next = path && brick && brick.position > 0 ? path.bricks[brick.position] : undefined;
     return {

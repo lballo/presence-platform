@@ -127,12 +127,22 @@ const TYPE_OF: Record<string, LessonType> = { "Contenu": "contenu", "Vidéo": "v
 /** « Partie de l'expérience » : où la leçon s'affiche dans la page de l'expérience. Vide : comme aujourd'hui. */
 const PART_OF: Record<string, string> = { "Présentation": "presentation", "L'expérience": "experience", "L’expérience": "experience", "Pour prolonger": "prolonger" };
 
+/** Les tests d'une expérience, lus de son côté (« Tests liés ») : la relation est la même que « Leçons liées » côté catalogue. */
+export async function linkLessonTests(lessonId: number, testPageIds: string[]) {
+  const db = getDb();
+  const found = testPageIds.length ? await db.select({ id: tests.id }).from(tests).where(inArray(tests.notionPageId, testPageIds)) : [];
+  await db.delete(testLessonLinks).where(eq(testLessonLinks.lessonId, lessonId));
+  if (found.length) await db.insert(testLessonLinks).values(found.map((t) => ({ testId: t.id, lessonId }))).onConflictDoNothing();
+}
+
 export async function syncLessonPage(page: NotionPage, module: Pick<MethodModule, "id">, existing?: CourseLesson, readAt?: Date): Promise<CourseLesson> {
   const db = getDb();
   const content = lessonContentFromBlocks(await getBlocks(page.id));
   const intention = text(page, "Intention");
   const videoUrl = url(page, "Vidéo");
   const testUrl = url(page, "Test intégré");
+  // « Tests liés » : le test du Catalogue des tests choisi dans l'éditeur (le lien « Test intégré » reste pour les anciens tests)
+  const testPages = relations(page, "Tests liés");
   const type = TYPE_OF[choice(page, "Type")] ?? "contenu";
   const copyIssues = await copyPageFiles(content, existing?.content, LESSON_RUBRICS);
   const values = {
@@ -140,7 +150,7 @@ export async function syncLessonPage(page: NotionPage, module: Pick<MethodModule
     intention, durationMin: num(page, "Durée estimée (min)"), videoUrl, testUrl, content, experiencePart: PART_OF[choice(page, "Partie de l'expérience")] ?? "",
     // « Exercice intégré » ; à défaut, un lien vers l'exercice laissé dans le contenu (les pages d'avant)
     exerciseKey: exerciseKeyOfTitle(choice(page, "Exercice intégré")) || exerciseKeyIn(LESSON_RUBRICS.flatMap(({ key }) => content.rubrics?.[key] ?? [])) || "",
-    issues: [...lessonIssues(content, { type, intention, videoUrl, testUrl, testProblem: testUrlProblem(testUrl, env.appUrl) }), ...copyIssues],
+    issues: [...lessonIssues(content, { type, intention, videoUrl, testUrl, testProblem: testUrlProblem(testUrl, env.appUrl), linkedTest: testPages.length > 0 }), ...copyIssues],
     notionEditedAt: new Date(page.last_edited_time), archivedAt: null, updatedAt: new Date(),
   };
   const [row] = await db.insert(courseLessons).values(values).onConflictDoUpdate({ target: courseLessons.notionPageId, set: values, ...(readAt ? { setWhere: lte(courseLessons.updatedAt, readAt) } : {}) }).returning();
@@ -148,6 +158,7 @@ export async function syncLessonPage(page: NotionPage, module: Pick<MethodModule
   const ids = await hashtagIdsFor(labels(page, "Hashtags"));
   await db.delete(courseLessonHashtags).where(eq(courseLessonHashtags.lessonId, row.id));
   if (ids.length) await db.insert(courseLessonHashtags).values(ids.map((hashtagId) => ({ lessonId: row.id, hashtagId }))).onConflictDoNothing();
+  await linkLessonTests(row.id, testPages);
   return row;
 }
 

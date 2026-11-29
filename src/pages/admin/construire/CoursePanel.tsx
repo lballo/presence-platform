@@ -7,6 +7,7 @@ import { axisColor } from "@/lib/experiences";
 import { trpc, type RouterOutputs } from "@/providers/trpc";
 import { AddLesson, shownType, TypeTile } from "./Outline";
 import { PART_GROUPS, type PartKey } from "./labels";
+import { ProlongerPicker } from "./Prolonger";
 
 type Module = RouterOutputs["build"]["module"];
 type Lesson = Module["parts"]["presentation"][number];
@@ -46,7 +47,11 @@ export function ModulePanel({ m, currentLesson, onHide }: { m: Module | undefine
                       </Link>
                     );
                   })}
-                  {g.key !== "" && <button type="button" className="self-start flex items-center gap-1.5 p-2 text-[12px] p-muted" onClick={() => setAdding(g.key)}><Plus size={13} /> Ajouter</button>}
+                  {g.key === "presentation" && (m.parts.experience[0]
+                    ? <Link to={`/admin/createur/experiences/${m.parts.experience[0].id}#presentation`} className="self-start flex items-center gap-1.5 p-2 text-[12px] no-underline" style={{ color: "var(--p-accent)" }}>Écrire la présentation</Link>
+                    : <span className="p-2 text-[11px] p-muted">S’écrit dans l’expérience principale.</span>)}
+                  {g.key === "experience" && <button type="button" className="self-start flex items-center gap-1.5 p-2 text-[12px] p-muted" onClick={() => setAdding(g.key)}><Plus size={13} /> Ajouter</button>}
+                  {g.key === "prolonger" && <ProlongerPicker m={m} compact exclude={currentLesson} onCreate={() => setAdding("prolonger")} />}
                 </div>
               </div>
             ))}

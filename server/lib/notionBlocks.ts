@@ -215,14 +215,14 @@ function pageIssues(content: PageContent, rubrics: readonly Rubric[], optional: 
 
 
 /** Le type d'une leçon sert d'étiquette et d'alerte : il ne change pas ce qu'elle peut contenir. */
-export function lessonIssues(content: PageContent, props: { type: LessonType; intention: string; videoUrl: string; testUrl: string; testProblem?: string | null }): string[] {
+export function lessonIssues(content: PageContent, props: { type: LessonType; intention: string; videoUrl: string; testUrl: string; testProblem?: string | null; linkedTest?: boolean }): string[] {
   // « Pour aller plus loin » n'est pas attendu : il s'ajoute quand il sert
-  const out = pageIssues(content, LESSON_RUBRICS, ["plusLoin", "vivre", "repartez"], props.intention);
+  const out = pageIssues(content, LESSON_RUBRICS, ["plusLoin", "vivre", "repartez", "presentation"], props.intention);
   const shown = (key: RubricKey) => memberBlocks(content.rubrics?.[key] ?? []);
   const drafted = (key: RubricKey) => (content.rubrics?.[key] ?? []).some((b) => "draft" in b && b.draft);
   const label = LESSON_TYPE_LABEL[props.type];
   if (props.type === "video" && !props.videoUrl) out.push(`Expérience de type ${label} : aucun lien de vidéo.`);
-  if (props.type === "test" && !props.testUrl) out.push(`Expérience de type ${label} : aucun test intégré.`);
+  if (props.type === "test" && !props.testUrl && !props.linkedTest) out.push(`Expérience de type ${label} : aucun test intégré.`);
   if (props.type === "exercice" && !shown("exercice").some(isQuestion) && !drafted("exercice")) out.push(`Expérience de type ${label} : aucune question (une puce par question).`);
   if (props.type === "defi" && !shown("defi").length && !drafted("defi")) out.push(`Expérience de type ${label} : la rubrique Défi est vide.`);
   if (props.testProblem) out.push(`Test intégré : ${props.testProblem}`);

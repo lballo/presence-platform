@@ -10,6 +10,7 @@ import { ExerciseFrame } from "./ExerciseFrame";
 import { BlockList } from "./Blocks";
 import { HashtagPanel } from "./HashtagPanel";
 import { TestEmbed } from "./TestEmbed";
+import { IntegratedTest } from "@/pages/parcours/TestPage";
 
 type Preview = RouterOutputs["build"]["preview"];
 type Live = RouterOutputs["courses"]["lesson"];
@@ -84,6 +85,17 @@ export function LessonBody({ m, noVideo, hideSummary, hideExercise }: { m: Live 
         </aside>
       )}
       {m.testUrl && <TestRubric m={m} live={live} />}
+      {m.test && (
+        <Rubric title="Test">
+          {live ? <IntegratedTest id={m.test.id} /> : (
+            <div className="p-card p-4 sm:p-5 flex flex-col gap-1.5">
+              <span className="font-medium">{m.test.title}{m.test.durationMin ? <span className="p-muted font-normal"> · {m.test.durationMin} min</span> : null}</span>
+              {m.test.description && <span className="text-[14px] p-muted">{m.test.description}</span>}
+              <span className="text-[13px] p-muted">Aperçu : les membres passent le test ici, dans son cadre, et retrouvent leur résultat dans Mes tests.</span>
+            </div>
+          )}
+        </Rubric>
+      )}
 
       {(hasContent(r.exercice) || live || exercise) && (
         <Rubric title="Exercice">

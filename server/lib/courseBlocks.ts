@@ -20,6 +20,8 @@ export type CourseBlock =
 /** Les rubriques d'une page de leçon, dans l'ordre de la page Notion. */
 export const LESSON_RUBRICS = [
   { key: "intention", title: "Intention" },
+  // Le texte d'ouverture de l'expérience principale (page 1 côté membre) : il vit dans sa fiche, pas dans une fiche à part
+  { key: "presentation", title: "Présentation" },
   { key: "contenu", title: "Contenu" },
   { key: "vivre", title: "Ce que vous allez vivre" },
   { key: "repartez", title: "Vous repartez avec" },

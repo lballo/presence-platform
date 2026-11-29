@@ -23,7 +23,15 @@ export default function TestPage() {
   return <div className="flex flex-col gap-5 max-w-[860px]">{back}<Test key={q.data.id} t={q.data} /></div>;
 }
 
-function Test({ t }: { t: Data }) {
+/** Le test choisi dans une expérience (« Test intégré ») : le même cadre que dans Mes tests, dans la page de l'expérience. */
+export function IntegratedTest({ id }: { id: number }) {
+  const q = trpc.resources.test.useQuery({ id }, { retry: false });
+  if (q.error) return <p className="p-soft m-0 p-5 text-center p-muted">Ce test n’est pas disponible pour le moment.</p>;
+  if (!q.data) return <p className="m-0 p-muted text-[14px]">Chargement du test…</p>;
+  return <div className="flex flex-col gap-4"><Test key={q.data.id} t={q.data} embedded /></div>;
+}
+
+function Test({ t, embedded }: { t: Data; embedded?: boolean }) {
   const utils = trpc.useUtils();
   // auto : pas encore de passage, le test s'ouvre ; sinon, le dernier résultat. taking : un passage en cours. finished : il vient de se terminer.
   const [mode, setMode] = useState<"auto" | "taking" | "finished">("auto");
@@ -45,7 +53,7 @@ function Test({ t }: { t: Data }) {
     received.current = true;
     save.mutate({ testId: t.id, result });
   };
-  const retake = () => { received.current = false; setRun((r) => r + 1); setMode("taking"); window.scrollTo({ top: 0, behavior: "smooth" }); };
+  const retake = () => { received.current = false; setRun((r) => r + 1); setMode("taking"); if (!embedded) window.scrollTo({ top: 0, behavior: "smooth" }); };
   // À la fin du test, le résultat vient à l'écran : sur téléphone, il serait sinon caché sous le cadre
   const resultAnchor = useRef<HTMLDivElement>(null);
   useEffect(() => { if (mode === "finished") resultAnchor.current?.scrollIntoView({ behavior: "smooth", block: "start" }); }, [mode]);
@@ -57,7 +65,7 @@ function Test({ t }: { t: Data }) {
     <>
       <header className="flex flex-col gap-2">
         <span className="p-eyebrow">{t.themes.map((x) => x.name).join(" · ") || "Test"}</span>
-        <h1 className="m-0 text-[clamp(32px,4.5vw,44px)] leading-[1.06]">{t.title}</h1>
+        {embedded ? <h3 className="m-0 text-[clamp(22px,2.6vw,26px)] leading-tight">{t.title}</h3> : <h1 className="m-0 text-[clamp(32px,4.5vw,44px)] leading-[1.06]">{t.title}</h1>}
         {t.description && <p className="m-0 text-[16px] leading-relaxed p-muted">{t.description}</p>}
         <span className="text-[13.5px] p-muted flex flex-wrap items-center gap-x-4 gap-y-1">
           {t.durationMin !== null && <span className="flex items-center gap-1.5"><Clock size={14} /> {t.durationMin} min</span>}
@@ -89,7 +97,7 @@ function Test({ t }: { t: Data }) {
       {save.isPending && <p className="m-0 text-[14px] p-muted" role="status">Enregistrement de votre résultat…</p>}
 
       <div ref={resultAnchor} className="scroll-mt-20 flex flex-col">{showResult && <Result p={latest} canRetake={t.canRetake} onRetake={retake} />}</div>
-      {showResult && t.lessons.length > 0 && (
+      {showResult && !embedded && t.lessons.length > 0 && (
         <section className="flex flex-col gap-2.5" aria-labelledby="plus-loin">
           <h2 id="plus-loin" className="m-0 text-[26px]">Pour aller plus loin</h2>
           <ul className="list-none m-0 p-0 flex flex-col gap-2">

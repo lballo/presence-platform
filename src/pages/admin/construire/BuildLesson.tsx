@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 import { Link, useNavigate, useParams } from "react-router";
-import { ArrowLeft, ArrowRight, ArrowUpRight, Check, CircleCheck, CircleHelp, Copy, Eye, ExternalLink, Flag, Gift, ListOrdered, PanelLeftOpen, Sparkles, Target, Trash2, Type, Video } from "lucide-react";
+import { ArrowLeft, ArrowRight, ArrowUpRight, BookOpenText, Check, CircleCheck, CircleHelp, Copy, Eye, ExternalLink, Flag, Gift, ListOrdered, PanelLeftOpen, Sparkles, Target, Trash2, Type, Video } from "lucide-react";
 import { toast } from "sonner";
 import { trpc, type RouterOutputs } from "@/providers/trpc";
 import { LESSON_RUBRICS, plainOf, type CourseBlock, type LessonType } from "../../../../server/lib/courseBlocks";
@@ -11,14 +11,19 @@ import { ModulePanel, lessonPlace } from "./CoursePanel";
 import { CreatorShell } from "./CreatorShell";
 import { IssueList, NotionConflict, SaveStatus, useDocSaver, useLeaveGuard, useLeaveWarning } from "./EditorParts";
 import { LESSON_STATUS_LABEL, notionUrl } from "./labels";
+import { AddLesson } from "./Outline";
+import { ProlongerSection } from "./Prolonger";
 
 type Lesson = RouterOutputs["build"]["lesson"];
 type RubricKey = (typeof LESSON_RUBRICS)[number]["key"];
 type LessonRubrics = Record<RubricKey, CourseBlock[]>;
-type PageBlock = "video" | "test" | "intention" | "contenu" | "vivre" | "repartez" | "exercice" | "defi" | "plusLoin";
+type PageBlock = "video" | "test" | "intention" | "presentation" | "contenu" | "vivre" | "repartez" | "exercice" | "defi" | "plusLoin";
 type Part = "presentation" | "experience" | "prolonger" | "";
-/** La place d'une expérience dans sa brique, telle qu'on la choisit dans les réglages. */
-const PLACES: [Exclude<Part, "">, string][] = [["presentation", "Présentation"], ["experience", "L’expérience · principale"], ["prolonger", "Pour prolonger"]];
+/**
+ * La place d'une expérience dans sa brique. « Présentation » n'est plus une place : le texte d'ouverture est la rubrique
+ * Présentation de l'expérience principale (il ne reste proposé qu'aux anciennes fiches « Présentation », pour en sortir).
+ */
+const PLACES: [Exclude<Part, "">, string][] = [["presentation", "Présentation (ancienne fiche)"], ["experience", "L’expérience · principale"], ["prolonger", "Pour prolonger"]];
 const PUBLIC_LABEL = { tous: "Tous les membres", attribution: "Sur attribution" } as const;
 
 /**
@@ -32,7 +37,18 @@ const writeRemoved = (id: number, list: string[]) => { try { localStorage.setIte
 /** Une zone de saisie qui grandit avec son texte, sans barre de défilement. */
 export function AutoGrow({ value, onChange, className, placeholder, label, onEnter, field }: { value: string; onChange: (v: string) => void; className: string; placeholder?: string; label: string; onEnter?: () => void; field?: string }) {
   const ref = useRef<HTMLTextAreaElement>(null);
-  useEffect(() => { const el = ref.current; if (el) { el.style.height = "auto"; el.style.height = `${el.scrollHeight}px`; } }, [value]);
+  // La hauteur suit le texte, mais aussi la largeur (volet replié, fenêtre) et la police une fois chargée :
+  // sinon un long titre reste coupé après la première ligne
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const fit = () => { el.style.height = "auto"; el.style.height = `${el.scrollHeight}px`; };
+    fit();
+    const watch = new ResizeObserver(fit);
+    if (el.parentElement) watch.observe(el.parentElement);
+    void document.fonts?.ready.then(fit);
+    return () => watch.disconnect();
+  }, [value]);
   return <textarea ref={ref} rows={1} data-page-field={field} aria-label={label} className={className} placeholder={placeholder} value={value} onChange={(e) => onChange(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && onEnter) { e.preventDefault(); onEnter(); } }} />;
 }
 
@@ -78,18 +94,21 @@ function Editor({ l, module, crumbs, reload, refetch }: { l: Lesson; module: Rou
   const utils = trpc.useUtils();
   const navigate = useNavigate();
   const tags = trpc.hashtags.list.useQuery();
-  const [f, setF] = useState({ title: l.title, position: l.position, type: l.type as LessonType, status: l.status, intention: l.intention, durationMin: l.durationMin, videoUrl: l.videoUrl, testUrl: l.testUrl, hashtagIds: l.hashtagIds, exerciseKey: l.exerciseKey, part: l.part as Part });
+  const [f, setF] = useState({ title: l.title, position: l.position, type: l.type as LessonType, status: l.status, intention: l.intention, durationMin: l.durationMin, videoUrl: l.videoUrl, testUrl: l.testUrl, testId: l.testId, hashtagIds: l.hashtagIds, exerciseKey: l.exerciseKey, part: l.part as Part });
   const [rubrics, setRubrics] = useState<LessonRubrics>(l.rubrics);
   const [issues, setIssues] = useState(l.issues);
   const [conflict, setConflict] = useState(false);
   const [panel, setPanel] = useState(true);
+  const [adding, setAdding] = useState(false);
   // « Pour aller plus loin » n'est pas là par défaut : il s'ajoute avec le « + » du bas de page
   const [shown, setShown] = useState<Set<PageBlock>>(() => {
     const removed = readRemoved(l.id);
     const out = new Set<PageBlock>();
     if (l.videoUrl || !removed.includes("video")) out.add("video");
-    if (l.testUrl || !removed.includes("test")) out.add("test");
+    if (l.testId || l.testUrl || !removed.includes("test")) out.add("test");
     if (l.intention) out.add("intention");
+    // La Présentation s'écrit dans l'expérience principale : elle y est toujours proposée
+    if (l.part === "experience" || hasBlocks(l.rubrics.presentation)) out.add("presentation");
     for (const key of ["contenu", "vivre", "repartez", "exercice", "defi"] as const) if (hasBlocks(l.rubrics[key])) out.add(key);
     if (hasWritten(l.rubrics.plusLoin)) out.add("plusLoin");
     return out;
@@ -134,7 +153,7 @@ function Editor({ l, module, crumbs, reload, refetch }: { l: Lesson; module: Rou
   const set = (p: Partial<typeof f>) => { setF((x) => ({ ...x, ...p })); saver.touch(); };
   const setBlocks = (key: RubricKey, b: CourseBlock[]) => { setRubrics((x) => ({ ...x, [key]: b })); saver.touch(); };
   const removeLink = (id: "video" | "test") => {
-    set(id === "video" ? { videoUrl: "" } : { testUrl: "" });
+    set(id === "video" ? { videoUrl: "" } : { testUrl: "", testId: null });
     conceal(id);
     writeRemoved(l.id, [...new Set([...readRemoved(l.id), id])]);
   };
@@ -165,7 +184,8 @@ function Editor({ l, module, crumbs, reload, refetch }: { l: Lesson; module: Rou
   };
   const offered: (PageItem & { block: PageBlock })[] = [
     { block: "video", id: "b-video", label: "Vidéo principale", desc: "Un lien vers la vidéo", icon: <Video size={14} />, add: () => addLink("video") },
-    { block: "test", id: "b-test", label: "Test intégré", desc: "Un lien vers le test", icon: <CircleCheck size={14} />, add: () => addLink("test") },
+    { block: "test", id: "b-test", label: "Test intégré", desc: "Un test du Catalogue des tests", icon: <CircleCheck size={14} />, add: () => addLink("test") },
+    { block: "presentation", id: "b-presentation", label: "Présentation", desc: "La première page de l’expérience", icon: <BookOpenText size={14} />, add: () => addRubric("presentation", "paragraph") },
     { block: "intention", id: "b-intention", label: "Intention", desc: "Ce que l’expérience permet", icon: <Target size={14} />, add: () => { flushSync(() => reveal("intention")); (document.querySelector('[data-page-field="intention"]') as HTMLElement | null)?.focus(); } },
     { block: "contenu", id: "b-contenu", label: "Contenu", desc: "Texte, titres, couleurs, liens", icon: <Type size={14} />, add: () => addRubric("contenu", "paragraph") },
     { block: "vivre", id: "b-vivre", label: "Ce que vous allez vivre", desc: "Les étapes, dans l’encadré de présentation", icon: <ListOrdered size={14} />, add: () => addRubric("vivre", "number") },
@@ -189,6 +209,9 @@ function Editor({ l, module, crumbs, reload, refetch }: { l: Lesson; module: Rou
     return () => window.removeEventListener("keydown", onKey);
   }, [saver.saveNow]);
 
+  // Arrivée depuis « Écrire la présentation » : la page descend jusqu'à la rubrique
+  useEffect(() => { if (window.location.hash === "#presentation") document.getElementById("presentation")?.scrollIntoView({ block: "start" }); }, []);
+
   const place = lessonPlace(module, l.id);
   const prev = place?.prev;
   const next = place?.next;
@@ -201,6 +224,7 @@ function Editor({ l, module, crumbs, reload, refetch }: { l: Lesson; module: Rou
       </>
     }>
       {leave}
+      {module && <AddLesson module={module} part={adding ? "prolonger" : null} onClose={() => setAdding(false)} />}
       <main className="w-full max-w-[1250px] mx-auto px-3 sm:px-6 lg:px-10 pt-7 pb-14 flex flex-wrap gap-7 items-start">
         <DocProvider className="flex-[999_1_560px] min-w-0">
           <article className="cr-doc p-card px-4 py-6 sm:px-8 sm:py-9 lg:pl-[88px] lg:pr-16 lg:pt-12 lg:pb-11 flex flex-col">
@@ -212,16 +236,36 @@ function Editor({ l, module, crumbs, reload, refetch }: { l: Lesson; module: Rou
             <div className="px-2 mb-3"><AutoGrow label="Titre de l’expérience" className="cr-doc-title" placeholder="Titre de l’expérience" value={f.title} onChange={(title) => set({ title })} onEnter={focusFirstBlock} /></div>
             <div className="flex flex-col mb-4">
               <PropRow icon={<Sparkles size={15} strokeWidth={1.6} />} label="Exercice intégré">
-                <select aria-label="Exercice intégré" className="mt-[2px] h-[30px] px-2.5 rounded-lg border text-[13.5px] cursor-pointer" style={{ borderColor: "var(--p-line)", background: "var(--p-surface-2)", color: "var(--p-ink)" }} value={f.exerciseKey} onChange={(e) => set({ exerciseKey: e.target.value })}>
-                  <option value="">Aucun</option>
-                  {l.exercises.map((x) => <option key={x.key} value={x.key}>{x.title}</option>)}
-                </select>
+                <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                  <select aria-label="Exercice intégré" className="mt-[2px] h-[30px] px-2.5 rounded-lg border text-[13.5px] cursor-pointer" style={{ borderColor: "var(--p-line)", background: "var(--p-surface-2)", color: "var(--p-ink)" }} value={f.exerciseKey} onChange={(e) => set({ exerciseKey: e.target.value })}>
+                    <option value="">Aucun</option>
+                    {l.exercises.map((x) => <option key={x.key} value={x.key}>{x.title}</option>)}
+                  </select>
+                  {f.exerciseKey && <a href={`/parcours/exercices/${f.exerciseKey}`} target="_blank" rel="noopener noreferrer" className="flex items-center gap-1 text-[12.5px] no-underline" style={{ color: "var(--p-accent)" }}>Voir l’exercice <ExternalLink size={12} /></a>}
+                </span>
+                <span className="block mt-1 text-[11.5px] p-muted leading-snug">Les exercices interactifs construits dans Présence (ce n’est pas une base Notion). Pour en ajouter un, demandez-le à Claude.</span>
               </PropRow>
               {shown.has("video") && <PropRow icon={<Video size={15} strokeWidth={1.6} />} label="Vidéo principale" onRemove={() => removeLink("video")}><input type="url" data-page-field="video" aria-label="Vidéo principale" className="cr-prop" placeholder="Coller un lien…" value={f.videoUrl} onChange={(e) => set({ videoUrl: e.target.value })} /></PropRow>}
-              {shown.has("test") && <PropRow icon={<CircleCheck size={15} strokeWidth={1.6} />} label="Test intégré" onRemove={() => removeLink("test")}><input type="url" data-page-field="test" aria-label="Test intégré" className="cr-prop" placeholder="Coller un lien…" value={f.testUrl} onChange={(e) => set({ testUrl: e.target.value })} /></PropRow>}
+              {shown.has("test") && (
+                <PropRow icon={<CircleCheck size={15} strokeWidth={1.6} />} label="Test intégré" onRemove={() => removeLink("test")}>
+                  <select data-page-field="test" aria-label="Test intégré" className="mt-[2px] h-[30px] max-w-full px-2.5 rounded-lg border text-[13.5px] cursor-pointer" style={{ borderColor: "var(--p-line)", background: "var(--p-surface-2)", color: "var(--p-ink)" }} value={f.testId ?? ""} onChange={(e) => set({ testId: e.target.value ? Number(e.target.value) : null })}>
+                    <option value="">Aucun</option>
+                    {l.tests.map((t) => <option key={t.id} value={t.id}>{t.title}{t.status === "publie" ? "" : " · brouillon, pas encore visible"}</option>)}
+                  </select>
+                  <span className="block mt-1 text-[11.5px] p-muted leading-snug">Les tests du Catalogue des tests (Notion), reliés par « Tests liés ».</span>
+                  {/* Un ancien lien vers un test hébergé ailleurs reste lisible et modifiable */}
+                  {f.testUrl && <input type="url" aria-label="Ancien lien du test" className="cr-prop mt-1" placeholder="Coller un lien…" value={f.testUrl} onChange={(e) => set({ testUrl: e.target.value })} />}
+                </PropRow>
+              )}
               {shown.has("intention") && <PropRow icon={<Target size={15} strokeWidth={1.6} />} label="Intention" onRemove={() => { set({ intention: "" }); conceal("intention"); }}><AutoGrow field="intention" label="Intention" className="cr-prop" placeholder="Ce que l’expérience permet…" value={f.intention} onChange={(intention) => set({ intention })} /></PropRow>}
             </div>
             <DocToolbar />
+            {shown.has("presentation") && (
+              <section className="cr-removable flex flex-col mb-7" aria-labelledby="presentation">
+                <div className="px-2 flex flex-wrap items-start justify-between gap-x-3"><h2 id="presentation" className="cr-doc-h flex-1 scroll-mt-24">Présentation</h2><RemoveBlock label="Présentation" filled={hasWritten(rubrics.presentation)} onRemove={() => removeRubric("presentation")} /><p className="m-0 mt-0.5 mb-2 basis-full text-[12px] p-muted">La première page de l’expérience pour le membre, avec l’encadré « Ce que vous allez vivre », avant « Continuer vers l’expérience ». Les vidéos n’y sont pas affichées.</p></div>
+                <BlockEditor label="Présentation" placeholder="Présentez l’expérience, ou tapez « / » pour insérer un bloc…" blocks={rubrics.presentation} onChange={(b) => setBlocks("presentation", b)} />
+              </section>
+            )}
             {shown.has("contenu") && (
               <section className="cr-removable flex flex-col" aria-label="Bloc Contenu">
                 <div className="flex flex-wrap items-center justify-between min-h-[28px] px-2"><span className="cr-remove text-[10px] font-medium tracking-[0.12em] p-muted">CONTENU</span><RemoveBlock label="Contenu" filled={hasWritten(rubrics.contenu)} onRemove={() => removeRubric("contenu")} /></div>
@@ -273,6 +317,8 @@ function Editor({ l, module, crumbs, reload, refetch }: { l: Lesson; module: Rou
               </section>
             )}
 
+            {f.part === "experience" && module && <ProlongerSection m={module} current={l.id} onCreate={() => setAdding(true)} />}
+
             <PageAdd items={offered.filter((o) => !shown.has(o.block))} onInsert={insertInContent} />
 
             <nav aria-label="Expériences voisines" className="mt-9 pt-4 border-t flex flex-wrap justify-between gap-4 text-[13px]" style={{ borderColor: "var(--p-line)" }}>
@@ -289,7 +335,7 @@ function Editor({ l, module, crumbs, reload, refetch }: { l: Lesson; module: Rou
             <div className="flex flex-col gap-2">
               <span className="text-[12px] font-medium">Place dans la brique</span>
               <div role="radiogroup" aria-label="Place dans la brique" className="flex flex-col gap-[3px] rounded-[10px] border p-[3px]" style={{ background: "var(--p-surface)", borderColor: "var(--p-line)" }}>
-                {PLACES.map(([key, label]) => <button key={key} type="button" role="radio" aria-checked={f.part === key} disabled={saver.state === "saving" || !l.moduleId} className="text-left rounded-[7px] px-2.5 py-2 text-[12.5px]" style={f.part === key ? { background: "var(--p-accent-soft)", color: "var(--p-accent)", fontWeight: 600 } : { color: "var(--p-ink-2)" }} onClick={() => { if (f.part !== key) setPart(key); }}>{label}</button>)}
+                {PLACES.filter(([key]) => key !== "presentation" || f.part === "presentation").map(([key, label]) => <button key={key} type="button" role="radio" aria-checked={f.part === key} disabled={saver.state === "saving" || !l.moduleId} className="text-left rounded-[7px] px-2.5 py-2 text-[12.5px]" style={f.part === key ? { background: "var(--p-accent-soft)", color: "var(--p-accent)", fontWeight: 600 } : { color: "var(--p-ink-2)" }} onClick={() => { if (f.part !== key) setPart(key); }}>{label}</button>)}
               </div>
               <span className="text-[11px] p-muted leading-snug">{f.part ? "Une brique peut avoir plusieurs expériences principales : elles s’affichent l’une après l’autre au centre de la brique." : "Sans place pour l’instant : elle s’affiche en liste, à la fin de la brique."}</span>
             </div>

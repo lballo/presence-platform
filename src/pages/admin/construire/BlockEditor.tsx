@@ -79,7 +79,8 @@ export function DocProvider({ children, className }: { children: ReactNode; clas
   const [active, setActive] = useState<Active | null>(null);
   const root = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    const onDown = (e: MouseEvent) => { if (root.current && !root.current.contains(e.target as Node)) setActive(null); };
+    // La barre de mise en forme flotte au-dessus du texte, hors de la page : un clic dessus ne quitte pas le bloc
+    const onDown = (e: MouseEvent) => { if (root.current && !root.current.contains(e.target as Node) && !(e.target as Element).closest?.("[data-doc-toolbar]")) setActive(null); };
     document.addEventListener("mousedown", onDown);
     return () => document.removeEventListener("mousedown", onDown);
   }, []);
@@ -90,7 +91,10 @@ export function DocProvider({ children, className }: { children: ReactNode; clas
 const KIND_OPTIONS: [TextKind, string][] = [["paragraph", "Paragraphe"], ["heading", "Titre"], ["bullet", "Puce"], ["number", "Numéro"], ["quote", "Citation"], ["callout", "Encadré"], ["toggle", "Repli"]];
 const tool = "w-7 h-7 flex items-center justify-center rounded-md text-[13px] disabled:opacity-40 hover:bg-[var(--p-accent-soft)]";
 
-/** Elle reste en haut de l'écran dans un long texte, au même endroit : la page ne bouge pas quand on passe d'un bloc à l'autre. */
+/**
+ * La barre de mise en forme s'ouvre au-dessus du texte sélectionné (en dessous s'il touche le haut de l'écran),
+ * comme dans Notion, et suit le texte quand la page défile. Sans sélection, elle disparaît.
+ */
 export function DocToolbar() {
   const doc = useContext(DocContext);
   // Le bloc où l'on écrivait a pu être supprimé : son éditeur n'existe plus
@@ -99,9 +103,39 @@ export function DocToolbar() {
   const [link, setLink] = useState("");
   const state = useEditorState({
     editor: a?.editor ?? null,
-    selector: ({ editor }) => (editor ? { bold: editor.isActive("bold"), italic: editor.isActive("italic"), underline: editor.isActive("underline"), link: editor.isActive("link"), color: (editor.getAttributes("chartColor").c as string | null) ?? "" } : null),
+    selector: ({ editor }) => (editor ? {
+      bold: editor.isActive("bold"), italic: editor.isActive("italic"), underline: editor.isActive("underline"), link: editor.isActive("link"), color: (editor.getAttributes("chartColor").c as string | null) ?? "",
+      from: editor.state.selection.from, to: editor.state.selection.to, empty: editor.state.selection.empty, focused: editor.isFocused,
+    } : null),
   });
-  useEffect(() => { setOpen(null); }, [a?.editor]);
+  // Le style du texte, un lien à coller : la barre garde le focus, elle reste ouverte
+  const [inside, setInside] = useState(false);
+  useEffect(() => { setOpen(null); setInside(false); }, [a?.editor]);
+  const bar = useRef<HTMLDivElement>(null);
+  const shown = !!a && !!state && !state.empty && (state.focused || inside || open !== null);
+  const from = state?.from ?? 0;
+  const to = state?.to ?? 0;
+  const place = useCallback(() => {
+    const el = bar.current;
+    if (!el || !a || a.editor.isDestroyed) return;
+    let start: { top: number; bottom: number; left: number; right: number };
+    let end: typeof start;
+    try { start = a.editor.view.coordsAtPos(from); end = a.editor.view.coordsAtPos(to); } catch { return; }
+    const w = el.offsetWidth;
+    const h = el.offsetHeight;
+    const oneLine = Math.abs(start.top - end.top) < 4;
+    const center = oneLine ? (start.left + end.right) / 2 : start.left + w / 2;
+    const above = Math.min(start.top, end.top) - h - 10;
+    el.style.top = `${above < 72 ? Math.max(start.bottom, end.bottom) + 10 : above}px`;
+    el.style.left = `${Math.min(Math.max(8, center - w / 2), window.innerWidth - w - 8)}px`;
+  }, [a, from, to]);
+  useLayoutEffect(() => { if (shown) place(); }, [shown, place, open, state?.bold, state?.italic, state?.underline]);
+  useEffect(() => {
+    if (!shown) return;
+    window.addEventListener("scroll", place, true);
+    window.addEventListener("resize", place);
+    return () => { window.removeEventListener("scroll", place, true); window.removeEventListener("resize", place); };
+  }, [shown, place]);
   const off = !a;
   const keep = (e: React.MouseEvent) => e.preventDefault(); // le texte garde sa sélection
   const paint = (cls: string) => { if (!a) return; const chain = a.editor.chain().focus(); (cls ? chain.setMark("chartColor", { c: cls }) : chain.unsetMark("chartColor")).run(); setOpen(null); };
@@ -114,9 +148,11 @@ export function DocToolbar() {
   };
   const current = [...TEXT_COLORS, ...HIGHLIGHTS].find((c) => c.cls === (state?.color ?? ""));
   const toggleKind = (k: TextKind) => { if (a) a.setKind(a.type === k ? "paragraph" : k); };
-  return (
-    <div className="cr-toolbar-wrap" data-doc-toolbar>
-      <div role="toolbar" aria-label="Mise en forme du texte" className="cr-toolbar" style={{ opacity: off ? 0.55 : 1 }}>
+  if (!shown) return null;
+  return createPortal(
+    <div ref={bar} className="cr-toolbar-wrap" data-doc-toolbar style={{ top: -9999, left: 0 }}
+      onFocus={() => setInside(true)} onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget as globalThis.Node | null)) setInside(false); }}>
+      <div role="toolbar" aria-label="Mise en forme du texte" className="cr-toolbar">
         <label className="flex"><span className="sr-only">Style du texte</span>
           <select className="rounded-md px-1.5 py-1 text-[12px] font-medium bg-transparent cursor-pointer disabled:cursor-default" disabled={off || !KIND_OPTIONS.some(([k]) => k === a?.type)} value={a && KIND_OPTIONS.some(([k]) => k === a.type) ? a.type : "paragraph"} onChange={(e) => a?.setKind(e.target.value as TextKind)}>
             {KIND_OPTIONS.map(([k, label]) => <option key={k} value={k}>{label}</option>)}
@@ -147,7 +183,8 @@ export function DocToolbar() {
         </form>
       )}
       {open === "emoji" && <div className="cr-popover w-[min(320px,86vw)] max-h-[180px] overflow-y-auto" onMouseDown={keep}><EmojiGrid onPick={(x) => a?.editor.chain().focus().insertContent(x).run()} /></div>}
-    </div>
+    </div>,
+    document.body,
   );
 }
 
@@ -248,6 +285,8 @@ export function PageAdd({ items, onInsert }: { items: PageItem[]; onInsert?: (b:
 /** Le curseur va dans un bloc qui vient d'être ajouté depuis le bas de page. */
 export function focusBlock(b: CourseBlock) {
   const row = document.querySelector(`[data-doc-root] [data-block-key="${keyOf(b)}"]`);
+  // Il peut être loin plus haut dans la page (fin du contenu) : la page va jusqu'à lui
+  row?.scrollIntoView({ block: "center", behavior: "smooth" });
   const dom = row?.querySelector(".ProseMirror") as (Element & { editor?: Editor }) | null;
   if (dom?.editor) return focusNow(dom.editor, "end");
   (row?.querySelector("input") as HTMLInputElement | null)?.focus();

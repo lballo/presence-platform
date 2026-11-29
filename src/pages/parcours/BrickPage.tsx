@@ -284,7 +284,7 @@ function Piece({ id, preview }: { id: number; preview: boolean }) {
     const without = (list: CourseBlock[] | undefined) => (list ?? []).filter((b) => !(b.type === "link" && exercisePath(b.url)));
     const rest = { ...m, intention: "", rubrics: { ...m.rubrics, intention: [], exercice: without(m.rubrics.exercice), contenu: without(m.rubrics.contenu) } };
     const r = rest.rubrics;
-    const more = !!(r.contenu?.length || r.exercice?.length || r.defi?.length || r.plusLoin?.length || m.testUrl || m.videoUrl);
+    const more = !!(r.contenu?.length || r.exercice?.length || r.defi?.length || r.plusLoin?.length || m.testUrl || m.test || m.videoUrl);
     return (
       <>
         <ExerciseFrame exerciseKey={embedded.key} stage />

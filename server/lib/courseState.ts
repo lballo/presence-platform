@@ -1,7 +1,8 @@
 import { and, asc, eq } from "drizzle-orm";
 import { TRPCError } from "@trpc/server";
 import { getDb } from "../queries/connection";
-import { courseLessonHashtags, courseLessons, courses, hashtags, methodModules, type Course, type CourseLesson, type Member, type MethodModule } from "../../db/schema";
+import { courseLessonHashtags, courseLessons, courses, hashtags, methodModules, testLessonLinks, tests, type Course, type CourseLesson, type Member, type MethodModule } from "../../db/schema";
+import { testOpens } from "./testCatalog";
 import { LESSON_RUBRICS, memberBlocks, type Rubrics } from "./courseBlocks";
 import { brickFor, brickName, brickOrder } from "./experiencePath";
 
@@ -9,7 +10,13 @@ const parisDay = (d: Date) => d.toLocaleDateString("fr-FR", { dateStyle: "long",
 
 /** Le contenu d'une expérience tel qu'un membre le lit : sans les textes provisoires. */
 export async function lessonView(lesson: CourseLesson, module: Pick<MethodModule, "id" | "title" | "displayName"> | null, course: Pick<Course, "id" | "title" | "emoji"> | null) {
-  const tags = await getDb().select({ id: hashtags.id, name: hashtags.name, color: hashtags.color }).from(courseLessonHashtags).innerJoin(hashtags, eq(hashtags.id, courseLessonHashtags.hashtagId)).where(eq(courseLessonHashtags.lessonId, lesson.id)).orderBy(asc(hashtags.name));
+  const [tags, linked] = await Promise.all([
+    getDb().select({ id: hashtags.id, name: hashtags.name, color: hashtags.color }).from(courseLessonHashtags).innerJoin(hashtags, eq(hashtags.id, courseLessonHashtags.hashtagId)).where(eq(courseLessonHashtags.lessonId, lesson.id)).orderBy(asc(hashtags.name)),
+    // Le test du Catalogue des tests choisi pour l'expérience : publié et ouvrable seulement
+    getDb().select({ id: tests.id, title: tests.title, description: tests.description, durationMin: tests.durationMin, status: tests.status, archivedAt: tests.archivedAt, htmlPath: tests.htmlPath, linkUrl: tests.linkUrl })
+      .from(testLessonLinks).innerJoin(tests, eq(tests.id, testLessonLinks.testId)).where(eq(testLessonLinks.lessonId, lesson.id)).orderBy(asc(tests.title)),
+  ]);
+  const t = linked.find((x) => !x.archivedAt && x.status === "publie" && testOpens(x));
   const rubrics: Rubrics = {};
   for (const { key } of LESSON_RUBRICS) rubrics[key] = memberBlocks(lesson.content.rubrics?.[key] ?? []);
   return {
@@ -18,6 +25,7 @@ export async function lessonView(lesson: CourseLesson, module: Pick<MethodModule
     module: module ? { id: module.id, title: brickName(module) } : null,
     course: course ? { id: course.id, title: course.title, emoji: course.emoji } : null,
     hashtags: tags, rubrics,
+    test: t ? { id: t.id, title: t.title, description: t.description, durationMin: t.durationMin } : null,
   };
 }
 

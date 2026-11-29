@@ -9,6 +9,7 @@ import { LESSON_TYPE_LABEL, type LessonType } from "../../../../server/lib/cours
 import { ConfirmButton, Select } from "../shared";
 import { useLeaveWarning } from "./EditorParts";
 import { LESSON_STATUS_LABEL, PART_GROUPS, partLabel, type PartKey } from "./labels";
+import { ProlongerPicker } from "./Prolonger";
 
 type Module = RouterOutputs["build"]["module"];
 type Lesson = Module["parts"]["presentation"][number];
@@ -222,7 +223,7 @@ export function Outline({ m }: { m: Module }) {
                 {g.key === "experience" && g.lessons.length > 1 && <span className="text-[11px]" style={{ color: "var(--p-gold)" }}>Elles s’affichent l’une après l’autre</span>}
               </div>
               <ul className="list-none m-0 p-0 flex flex-col" aria-label={g.label}>
-                {g.lessons.length === 0 && <li className="relative p-4 text-center text-[13px] p-muted">{lessonMark(g.key, 0) && <DropMarker edge="top" offset={6} />}{g.key === "experience" ? "Pas encore d’expérience principale : la brique ne s’ouvre pas tant qu’aucune expérience n’est publiée." : "Rien ici pour l’instant. Déposez une expérience ou ajoutez-en une."}</li>}
+                {g.lessons.length === 0 && g.key !== "presentation" && <li className="relative p-4 text-center text-[13px] p-muted">{lessonMark(g.key, 0) && <DropMarker edge="top" offset={6} />}{g.key === "experience" ? "Pas encore d’expérience principale : la brique ne s’ouvre pas tant qu’aucune expérience n’est publiée." : "Rien ici pour l’instant. Déposez une expérience ou ajoutez-en une."}</li>}
                 {g.lessons.map((l, n) => (
                   <li key={l.id} data-lesson={n} onPointerDown={press(l.id, l.title)} className={`relative px-3 sm:px-4 py-3 flex flex-wrap items-center gap-x-2 gap-y-1.5 lg:cursor-grab lg:select-none ${drag !== null ? "" : "hover:bg-[var(--p-hover-soft)]"}`} style={{ ...(n > 0 ? { borderTop: "1px solid var(--p-line)" } : {}), ...held(l.id), ...(landed === l.id ? { background: "var(--p-surface-2)" } : {}) }}>
                     {lessonMark(g.key, n) && <DropMarker edge="top" offset={6} />}
@@ -244,7 +245,9 @@ export function Outline({ m }: { m: Module }) {
                     </span>
                   </li>
                 ))}
-                {g.key !== "" && <li><button type="button" className="m-2 h-9 px-4 flex items-center gap-2 rounded-[14px] text-[12px] font-medium" style={{ color: "var(--p-accent)" }} onClick={() => setAdding(g.key)}><Plus size={16} /> Ajouter {g.key === "experience" && !g.lessons.length ? "l’expérience principale" : g.key === "presentation" && !g.lessons.length ? "une présentation" : "une expérience"}</button></li>}
+                {g.key === "experience" && <li><button type="button" className="m-2 h-9 px-4 flex items-center gap-2 rounded-[14px] text-[12px] font-medium" style={{ color: "var(--p-accent)" }} onClick={() => setAdding(g.key)}><Plus size={16} /> Ajouter {g.lessons.length ? "une expérience" : "l’expérience principale"}</button></li>}
+                {g.key === "presentation" && <li className="px-4 py-3 text-[12.5px] p-muted">{m.parts.experience[0] ? <>La présentation s’écrit dans la fiche de l’expérience principale : <Link to={`/admin/createur/experiences/${m.parts.experience[0].id}#presentation`} className="p-link">l’écrire dans « {m.parts.experience[0].title} »</Link>.</> : "Elle s’écrira dans la fiche de l’expérience principale."}</li>}
+                {g.key === "prolonger" && <li className="p-3 max-w-[460px]"><ProlongerPicker m={m} onCreate={() => setAdding("prolonger")} /></li>}
               </ul>
             </div>
           </li>

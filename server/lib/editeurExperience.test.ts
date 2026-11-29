@@ -74,3 +74,30 @@ describe("Exercice intégré", () => {
     expect(exerciseKeyIn(blocks)).toBe("constellation");
   });
 });
+
+describe("la Présentation, rubrique de l'expérience principale", () => {
+  const page = [
+    text("heading_2", "Intention"), text("paragraph", "Dire non sans se justifier."),
+    text("heading_2", "Présentation"), text("paragraph", "Poser une limite, c’est se respecter."), text("paragraph", "Voici ce qui vous attend."),
+    text("heading_2", "Contenu"), text("paragraph", "L’autorité intérieure."),
+    text("heading_2", "Exercice"), text("bulleted_list_item", "Où avez-vous dit oui trop vite ?"),
+    text("heading_2", "Défi dans le réseau"), text("paragraph", "Partagez un non posé cette semaine."),
+  ];
+  it("le titre « Présentation » ouvre sa rubrique, séparée du contenu", () => {
+    const c = lessonContentFromBlocks(page);
+    expect(c.rubrics?.presentation?.map((b) => ("html" in b ? b.html : ""))).toEqual(["Poser une limite, c’est se respecter.", "Voici ce qui vous attend."]);
+    expect(c.rubrics?.contenu?.map((b) => ("html" in b ? b.html : ""))).toEqual(["L’autorité intérieure."]);
+    expect(c.headings?.presentation).toBeTruthy();
+  });
+  it("une page sans Présentation n'est pas signalée : la rubrique est facultative", () => {
+    const without = page.filter((_, i) => i < 2 || i > 4);
+    const c = lessonContentFromBlocks(without);
+    expect(c.rubrics?.presentation).toEqual([]);
+    expect(lessonIssues(c, { type: "contenu", intention: "Dire non sans se justifier.", videoUrl: "", testUrl: "" }).join(" ")).not.toContain("Présentation");
+  });
+  it("un test relié par « Tests liés » suffit pour une expérience de type Test", () => {
+    const c = lessonContentFromBlocks(page);
+    expect(lessonIssues(c, { type: "test", intention: "Dire non sans se justifier.", videoUrl: "", testUrl: "" }).join(" ")).toContain("aucun test intégré");
+    expect(lessonIssues(c, { type: "test", intention: "Dire non sans se justifier.", videoUrl: "", testUrl: "", linkedTest: true }).join(" ")).not.toContain("aucun test intégré");
+  });
+});

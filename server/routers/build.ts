@@ -5,7 +5,7 @@ import { createRouter, procFor } from "../middleware";
 import { getDb } from "../queries/connection";
 import {
   coachMemory, courseAssignments, courseEnrollments, courseHashtags, courseLessonHashtags, courseLessons, courses, emailSends, hashtags, journalEntries, lessonProgress, memberActivity, memberTagLinks, memberTags,
-  members, methodModules, testResults, testThemeLinks, testThemes, tests, workflows, type Course, type CourseLesson, type Member, type MethodModule,
+  members, methodModules, testLessonLinks, testResults, testThemeLinks, testThemes, tests, workflows, type Course, type CourseLesson, type Member, type MethodModule,
 } from "../../db/schema";
 import { ACTIVITY_LABEL, logActivity } from "../lib/activity";
 import { logAdmin } from "../lib/adminLog";
@@ -17,7 +17,7 @@ import { EMAIL_CATEGORIES, emailReady, fillTemplate, memberPreferences } from ".
 import { env } from "../lib/env";
 import { appendBlocks, getPage, listTemplates, notionReady, updatePage } from "../lib/notion";
 import { cleanInline, heading2 } from "../lib/notionBlocks";
-import { lastSync, refreshCourse, refreshLesson, refreshModule, syncAll, syncCoursePage, syncLessonPage, syncModulePage, syncRunning } from "../lib/notionSync";
+import { lastSync, linkLessonTests, refreshCourse, refreshLesson, refreshModule, syncAll, syncCoursePage, syncLessonPage, syncModulePage, syncRunning } from "../lib/notionSync";
 import { asTrpcError, assertNotionReady, assertUnchanged, COURSE_STATUS, courseProperties, createCoursePage, createLessonPage, createModulePage, LESSON_STATUS, lessonProperties, moduleProperties, PART_LABEL, writeList, writeRubrics, type PartKey } from "../lib/notionWrite";
 import { notify } from "../lib/notify";
 import { open, privateBoxReady } from "../lib/privateBox";
@@ -90,7 +90,7 @@ const cleanList = (inputs: BlockInput[], oldList: CourseBlock[]) => {
 };
 
 const blockList = z.array(blockInput).max(300);
-const lessonRubrics = z.object({ intention: blockList, contenu: blockList, vivre: blockList.default([]), repartez: blockList.default([]), exercice: blockList, defi: blockList, plusLoin: blockList });
+const lessonRubrics = z.object({ intention: blockList, presentation: blockList.default([]), contenu: blockList, vivre: blockList.default([]), repartez: blockList.default([]), exercice: blockList, defi: blockList, plusLoin: blockList });
 const partSchema = z.enum(["presentation", "experience", "prolonger", ""]);
 
 /** Nettoie les rubriques reçues de l'éditeur, en repartant de ce que la page contient. */
@@ -488,26 +488,34 @@ export const buildRouter = createRouter({
 
   lesson: buildProc.input(z.object({ id: z.number().int() })).query(async ({ input }) => {
     const l = await requireLesson(input.id);
-    const [tags, m, formations] = await Promise.all([
+    const [tags, m, formations, catalog, linked] = await Promise.all([
       getDb().select({ id: courseLessonHashtags.hashtagId }).from(courseLessonHashtags).where(eq(courseLessonHashtags.lessonId, l.id)),
       l.moduleId ? requireModule(l.moduleId) : Promise.resolve(null),
       getDb().select({ id: courses.id, title: courses.title, public: courses.public, moduleNotionIds: courses.moduleNotionIds }).from(courses).where(isNull(courses.archivedAt)).orderBy(asc(courses.position), asc(courses.title)),
+      // « Test intégré » : un test du Catalogue des tests, relié par « Tests liés »
+      getDb().select({ id: tests.id, title: tests.title, status: tests.status }).from(tests).where(isNull(tests.archivedAt)).orderBy(asc(tests.title)),
+      getDb().select({ testId: testLessonLinks.testId }).from(testLessonLinks).where(eq(testLessonLinks.lessonId, l.id)),
     ]);
     const r = l.content.rubrics ?? {};
     return {
       id: l.id, moduleId: l.moduleId, moduleCode: m?.code ?? "", moduleTitle: m?.title ?? "", part: l.experiencePart, exerciseKey: l.exerciseKey, exercises: EXERCISE_LIST.map((x) => ({ key: x.key, title: x.title })),
+      testId: catalog.find((t) => linked.some((x) => x.testId === t.id))?.id ?? null, tests: catalog,
       // Les formations qui contiennent son module : une modification ici vaut pour toutes
       formations: m ? formations.filter((f) => f.moduleNotionIds.some((id) => notionKey(id) === notionKey(m.notionPageId))).map((f) => ({ id: f.id, title: f.title, public: f.public })) : [], title: l.title, position: l.position, type: l.type, status: l.status, intention: l.intention, durationMin: l.durationMin, videoUrl: l.videoUrl, testUrl: l.testUrl,
-      rubrics: { intention: r.intention ?? [], contenu: r.contenu ?? [], vivre: r.vivre ?? [], repartez: r.repartez ?? [], exercice: r.exercice ?? [], defi: r.defi ?? [], plusLoin: r.plusLoin ?? [] }, headings: l.content.headings ?? {}, before: l.content.before ?? [], hashtagIds: tags.map((t) => t.id), issues: l.issues, notionPageId: l.notionPageId, notionEditedAt: l.notionEditedAt, archived: !!l.archivedAt,
+      rubrics: { intention: r.intention ?? [], presentation: r.presentation ?? [], contenu: r.contenu ?? [], vivre: r.vivre ?? [], repartez: r.repartez ?? [], exercice: r.exercice ?? [], defi: r.defi ?? [], plusLoin: r.plusLoin ?? [] }, headings: l.content.headings ?? {}, before: l.content.before ?? [], hashtagIds: tags.map((t) => t.id), issues: l.issues, notionPageId: l.notionPageId, notionEditedAt: l.notionEditedAt, archived: !!l.archivedAt,
     };
   }),
 
   /** Enregistrer une leçon : Notion d'abord, relecture ensuite. Refusé si la page a changé dans Notion entre-temps. */
   saveLesson: buildProc
-    .input(z.object({ id: z.number().int(), title: z.string().trim().min(1, "Indiquez un titre.").max(200), position: z.number().int().min(0), type: z.enum(LESSON_TYPES), status: statusSchema, intention: z.string().trim().max(2000), durationMin: z.number().int().min(0).max(1000).nullable(), videoUrl: z.string().trim().max(1000), testUrl: z.string().trim().max(1000), hashtagIds: z.array(z.number().int()).max(10), rubrics: lessonRubrics, exerciseKey: z.string().max(40).optional(), part: partSchema.optional() }))
+    .input(z.object({ id: z.number().int(), title: z.string().trim().min(1, "Indiquez un titre.").max(200), position: z.number().int().min(0), type: z.enum(LESSON_TYPES), status: statusSchema, intention: z.string().trim().max(2000), durationMin: z.number().int().min(0).max(1000).nullable(), videoUrl: z.string().trim().max(1000), testUrl: z.string().trim().max(1000), hashtagIds: z.array(z.number().int()).max(10), rubrics: lessonRubrics, exerciseKey: z.string().max(40).optional(), part: partSchema.optional(), testId: z.number().int().nullable().optional() }))
     .mutation(async ({ ctx, input }) => {
       assertNotionReady();
       const l = await requireLesson(input.id);
+      // Le test choisi dans le Catalogue des tests : écrit dans « Tests liés » (undefined : on n'y touche pas)
+      const [test] = input.testId ? await getDb().select().from(tests).where(and(eq(tests.id, input.testId), isNull(tests.archivedAt))).limit(1) : [];
+      if (input.testId && !test) throw badRequest("Ce test n’existe plus dans le Catalogue des tests.");
+      const testRelation = input.testId === undefined ? {} : { "Tests liés": { relation: test ? [{ id: test.notionPageId }] : [] } };
       if (input.exerciseKey && !exerciseTitleOf(input.exerciseKey)) throw badRequest("Cet exercice n’existe pas.");
       // Une autre place dans la brique : l'expérience arrive à la fin de cette partie
       let position = input.position;
@@ -522,7 +530,7 @@ export const buildRouter = createRouter({
       const rubrics = cleanRubrics(input.rubrics, old, LESSON_RUBRICS);
       try {
         await assertUnchanged(l.notionPageId, l.notionEditedAt);
-        await updatePage(l.notionPageId, { properties: await lessonProperties({ ...input, position, hashtags: await tagNames(input.hashtagIds) }) });
+        await updatePage(l.notionPageId, { properties: { ...(await lessonProperties({ ...input, position, hashtags: await tagNames(input.hashtagIds) })), ...testRelation } });
         followIntention(rubrics, input.intention, l.intention);
         await writeRubrics(l.notionPageId, old, rubrics, LESSON_RUBRICS);
       } catch (e) {
@@ -530,6 +538,7 @@ export const buildRouter = createRouter({
         throw asTrpcError(e);
       }
       const row = await refreshLesson(l);
+      if (input.testId !== undefined) await linkLessonTests(row.id, test ? [test.notionPageId] : []);
       await logAdmin(ctx.member, { action: "Expérience modifiée", targetType: "lecon", targetId: row.id, label: row.title });
       return { ok: true, issues: row.issues };
     }),
