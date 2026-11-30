@@ -3,7 +3,8 @@ import fs from "node:fs";
 import path from "node:path";
 import { and, eq } from "drizzle-orm";
 import { getDb } from "../queries/connection";
-import { exerciseStates } from "../../db/schema";
+import { exerciseStates, importedExercises } from "../../db/schema";
+import { downloadBuffer } from "./storage";
 import { env } from "./env";
 import { open, seal } from "./privateBox";
 import { TEST_CSP } from "./testHost";
@@ -17,8 +18,25 @@ import { TEST_CSP } from "./testHost";
 export const EXERCISES = {
   constellation: { title: "Ma constellation de valeurs", file: "constellation.html", storageKey: "presence.constellation.v1" },
 } as const;
-export type ExerciseKey = keyof typeof EXERCISES;
-export const isExerciseKey = (k: string): k is ExerciseKey => Object.prototype.hasOwnProperty.call(EXERCISES, k);
+/** Un exercice : ceux du code (EXERCISES) ou ceux importés depuis le Studio (table « exercises »). */
+export type ExerciseKey = string;
+export const isExerciseKey = (k: string): k is keyof typeof EXERCISES => Object.prototype.hasOwnProperty.call(EXERCISES, k);
+
+/** Un exercice importé depuis le Studio : son titre et son fichier HTML dans notre stockage. */
+async function importedExercise(key: string) {
+  if (!/^[a-z0-9-]{1,40}$/.test(key)) return null;
+  const [row] = await getDb().select().from(importedExercises).where(eq(importedExercises.key, key)).limit(1);
+  return row ?? null;
+}
+
+/** Le titre d'un exercice, ou null s'il n'existe pas. */
+export async function exerciseTitle(key: string): Promise<string | null> {
+  if (isExerciseKey(key)) return EXERCISES[key].title;
+  return (await importedExercise(key))?.title ?? null;
+}
+
+/** Un fichier remplacé : la page en mémoire est oubliée. */
+export const forgetExercisePage = (key: string) => { pages.delete(key); };
 
 /** Ce qu'un exercice peut garder : quelques clés, 500 Ko en tout. */
 export const MAX_STATE_BYTES = 500_000;
@@ -44,11 +62,19 @@ export function readExerciseToken(token: string | undefined, key: string): numbe
   return Number(memberId);
 }
 
-/* Les pages sont dans server/exercises, à côté du code (en production : dist/../server/exercises). */
+/* Les pages sont dans server/exercises, à côté du code (en production : dist/../server/exercises) ; un exercice importé vient du stockage. */
 const pages = new Map<string, string>();
-function page(key: ExerciseKey): string | null {
+async function page(key: ExerciseKey): Promise<string | null> {
   const hit = pages.get(key);
   if (hit) return hit;
+  if (!isExerciseKey(key)) {
+    const row = await importedExercise(key);
+    const data = row ? await downloadBuffer("testFile", row.htmlPath) : null;
+    if (!data) return null;
+    const html = data.toString("utf8");
+    pages.set(key, html);
+    return html;
+  }
   for (const dir of [path.resolve(import.meta.dirname, "../exercises"), path.resolve(import.meta.dirname, "../server/exercises"), path.resolve(process.cwd(), "server/exercises")]) {
     try {
       const html = fs.readFileSync(path.join(dir, EXERCISES[key].file), "utf8");
@@ -120,10 +146,10 @@ const HEADERS = { "Content-Security-Policy": TEST_CSP, "X-Content-Type-Options":
 const refuse = (status: number, text: string) => new Response(text, { status, headers: { ...HEADERS, "Content-Type": "text/plain; charset=utf-8" } });
 
 export async function serveExercise(key: string, token: string | undefined): Promise<Response> {
-  if (!isExerciseKey(key)) return refuse(404, "Cet exercice n’existe pas.");
+  if (!(await exerciseTitle(key))) return refuse(404, "Cet exercice n’existe pas.");
   const memberId = readExerciseToken(token, key);
   if (memberId === null) return refuse(403, "Ce lien n’est plus valable. Rouvrez l’exercice depuis Mon parcours.");
-  const html = page(key);
+  const html = await page(key);
   if (!html) return refuse(404, "Cet exercice est introuvable.");
   const { items } = await exerciseItems(memberId, key);
   return new Response(withBridge(html, bridge(key, items)), { status: 200, headers: { ...HEADERS, "Content-Type": "text/html; charset=utf-8" } });

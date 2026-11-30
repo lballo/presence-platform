@@ -6,7 +6,7 @@ import { courseEnrollments, courseLessons, courses, events, lessonComments, memb
 import { notionKey } from "../lib/courseAccess";
 import { brickName } from "../lib/experiencePath";
 import { salesSince, stripeReady } from "../lib/stripe";
-import { EXERCISE_LIST } from "../lib/exerciseList";
+import { allExercises, loadExercises } from "../lib/exerciseList";
 import { initialsOf } from "../lib/format";
 
 /**
@@ -146,8 +146,9 @@ export const creatriceRouter = createRouter({
     const db = getDb();
     const used = await db.select({ key: courseLessons.exerciseKey, lessonId: courseLessons.id, lessonTitle: courseLessons.title, moduleId: courseLessons.moduleId, code: methodModules.code, title: methodModules.title, displayName: methodModules.displayName })
       .from(courseLessons).leftJoin(methodModules, eq(methodModules.id, courseLessons.moduleId)).where(and(isNull(courseLessons.archivedAt), ne(courseLessons.exerciseKey, "")));
-    return EXERCISE_LIST.map((x) => ({
-      key: x.key, title: x.title,
+    await loadExercises();
+    return allExercises().map((x) => ({
+      key: x.key, title: x.title, imported: x.imported,
       usedIn: used.filter((u) => u.key === x.key).map((u) => ({ lessonId: u.lessonId, moduleId: u.moduleId, label: u.title ? brickName({ title: u.title, displayName: u.displayName ?? "" }) : u.lessonTitle })),
     }));
   }),

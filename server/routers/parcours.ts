@@ -4,31 +4,33 @@ import { z } from "zod";
 import { getDb } from "../queries/connection";
 import { courseLessons, lessonProgress, methodModules } from "../../db/schema";
 import { createRouter, procFor } from "../middleware";
-import { EXERCISES, MAX_STATE_BYTES, constellationSummary, exerciseItems, exerciseSrc, isExerciseKey, saveExerciseItems } from "../lib/exerciseHost";
+import { EXERCISES, MAX_STATE_BYTES, constellationSummary, exerciseItems, exerciseSrc, exerciseTitle, saveExerciseItems } from "../lib/exerciseHost";
 
 const proc = procFor("course.use");
 const exerciseKey = z.string().max(40);
-function known(key: string): keyof typeof EXERCISES {
-  if (!isExerciseKey(key)) throw new TRPCError({ code: "NOT_FOUND", message: "Cet exercice n’existe pas." });
-  return key;
+/** Un exercice du code ou importé depuis le Studio : son titre, sinon « introuvable ». */
+async function known(key: string): Promise<{ key: string; title: string }> {
+  const title = await exerciseTitle(key);
+  if (!title) throw new TRPCError({ code: "NOT_FOUND", message: "Cet exercice n’existe pas." });
+  return { key, title };
 }
 
 /** Mon parcours : le tableau de bord et les exercices intégrés (la constellation de valeurs…). */
 export const parcoursRouter = createRouter({
   /** Ouvrir un exercice : son titre et l'adresse signée de sa page isolée. */
   exercise: proc.input(z.object({ key: exerciseKey })).query(async ({ ctx, input }) => {
-    const key = known(input.key);
+    const { key, title } = await known(input.key);
     const src = exerciseSrc(key, ctx.memberId);
     if (!src) throw new TRPCError({ code: "PRECONDITION_FAILED", message: "Les exercices ne sont pas encore activés : la clé de chiffrement manque sur le serveur." });
     const { updatedAt } = await exerciseItems(ctx.memberId, key);
-    return { key, title: EXERCISES[key].title, src, updatedAt };
+    return { key, title, src, updatedAt };
   }),
 
   /** Ce que l'exercice garde : chiffré pour le seul membre. */
   saveExercise: proc
     .input(z.object({ key: exerciseKey, items: z.record(z.string().max(80), z.string().max(MAX_STATE_BYTES)), base: z.date().nullable() }))
     .mutation(async ({ ctx, input }) => {
-      const key = known(input.key);
+      const { key } = await known(input.key);
       const entries = Object.entries(input.items);
       const size = entries.reduce((n, [k, v]) => n + k.length + v.length, 0);
       if (entries.length > 20 || size > MAX_STATE_BYTES) throw new TRPCError({ code: "PAYLOAD_TOO_LARGE", message: "Ces réponses sont trop volumineuses pour être enregistrées." });

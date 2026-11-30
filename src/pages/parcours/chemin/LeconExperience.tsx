@@ -75,8 +75,8 @@ function Presentation({ l, m }: { l: L; m: M }) {
         <dl className="m-0 grid gap-4 pf-surface p-6">
           {[
             ["Durée", l.durationMin ? `Environ ${minutes(l.durationMin)}` : "À votre rythme"],
-            ["Ce qu’il vous faut", "Un moment au calme"],
-            ["Ce que vous gardez", "Vos réponses, enregistrées dans votre journal"],
+            ["Ce qu’il vous faut", l.needs?.trim() || "Un moment au calme"],
+            ["Ce que vous gardez", l.keeps?.trim() || "Vos réponses, enregistrées dans votre journal"],
           ].map(([k, v]) => <div key={k} className="flex flex-col gap-0.5"><dt className="pf-label pf-muted">{k}</dt><dd className="m-0 text-[14px] pf-light">{v}</dd></div>)}
         </dl>
       </aside>

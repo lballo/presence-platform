@@ -723,6 +723,8 @@ export const courseLessons = pgTable(
     durationMin: integer("duration_min"),
     videoUrl: text("video_url").notNull().default(""), // « Vidéo » : la vidéo principale (leçon classique) ou « Le mot de Laura »
     format: varchar("format", { length: 16 }).notNull().default("experience"), // « Type de leçon » : classique ou experience
+    needs: text("needs").notNull().default(""), // « Ce qu'il vous faut » (page 1 d'une expérience)
+    keeps: text("keeps").notNull().default(""), // « Ce que vous gardez » (page 1 d'une expérience)
     commentsEnabled: boolean("comments_enabled").notNull().default(true), // Studio : commentaires ouverts ou non, réglé dans Présence seulement
     testUrl: text("test_url").notNull().default(""),
     experiencePart: varchar("experience_part", { length: 16 }).notNull().default(""), // « Partie de l'expérience » : presentation, experience, prolonger
@@ -1087,6 +1089,18 @@ export const emailSends = pgTable(
 
 // La banque de modules de la méthode Présence (Notion « 🧱 Modules Présence ») : chaque module du parcours
 // d'un client est une expérience, vécue dans la section en ligne reliée au module (migration 0031).
+// Les exercices interactifs importés depuis le Studio : un fichier HTML dans notre stockage (ceux du code restent dans server/exercises)
+export const importedExercises = pgTable("exercises", {
+  key: varchar("key", { length: 40 }).primaryKey(),
+  title: varchar("title", { length: 200 }).notNull(),
+  htmlPath: text("html_path").notNull(),
+  htmlName: varchar("html_name", { length: 200 }).notNull().default(""),
+  createdBy: integer("created_by"),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+});
+export type ImportedExercise = typeof importedExercises.$inferSelect;
+
 export const methodModules = pgTable("method_modules", {
   id: serial("id").primaryKey(),
   notionPageId: varchar("notion_page_id", { length: 64 }).notNull().unique(),

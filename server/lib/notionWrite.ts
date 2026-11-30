@@ -3,7 +3,7 @@ import { env } from "./env";
 import { appendBlocks, createPage, deleteBlock, getDataSource, getPage, integrationId, notionMessage, notionReady, updateBlock, type NotionBlock, type NotionPage } from "./notion";
 import { blockPatch, heading2, labelFromTag, lessonSkeleton, normalizeTag, plainToRichText, sameBlock, sameKind, toNotionBlock } from "./notionBlocks";
 import { fontLabel, LESSON_RUBRICS, sizeLabel, WRITTEN_RUBRICS, type CourseBlock, type PageContent, type Rubric, type RubricKey, type Rubrics } from "./courseBlocks";
-import { exerciseTitleOf } from "./exerciseList";
+import { exerciseTitleOf, loadExercises } from "./exerciseList";
 
 /** Chaque enregistrement de Construire écrit d'abord dans Notion, puis relit la page. */
 export function assertNotionReady() {
@@ -52,9 +52,10 @@ export type PartKey = keyof typeof PART_LABEL;
  * La fiche d'une expérience dans Notion (Laura, 30 nov. 2026) : plus de « Type », « Intention », « Vidéo » ni « Vous repartez
  * avec ». Le défi, la police et « Pour aller plus loin » s'écrivent quand l'éditeur les envoie.
  */
-export type LessonProps = { title: string; position: number; status: Status; durationMin: number | null; hashtags: string[]; format?: "classique" | "experience"; videoUrl?: string; exerciseKey?: string; part?: PartKey | ""; presentation?: string; steps?: string; challenge?: string; font?: string; textSize?: string; furtherPageIds?: string[] };
+export type LessonProps = { title: string; position: number; status: Status; durationMin: number | null; hashtags: string[]; format?: "classique" | "experience"; videoUrl?: string; needs?: string; keeps?: string; exerciseKey?: string; part?: PartKey | ""; presentation?: string; steps?: string; challenge?: string; font?: string; textSize?: string; furtherPageIds?: string[] };
 
 export async function lessonProperties(p: LessonProps) {
+  if (p.exerciseKey) await loadExercises();
   return {
     // Le titre par son identifiant : il reste juste que la colonne s'appelle « Leçon » ou « Expérience »
     title: { title: plainToRichText(p.title) },
@@ -70,6 +71,8 @@ export async function lessonProperties(p: LessonProps) {
     ...(p.part !== undefined ? { "Partie de l'expérience": { select: p.part ? { name: PART_LABEL[p.part] } : null } } : {}),
     ...(p.presentation !== undefined ? { "Présentation": richProp(p.presentation) } : {}),
     ...(p.steps !== undefined ? { "Ce que vous allez vivre": richProp(p.steps) } : {}),
+    ...(p.needs !== undefined ? { "Ce qu'il vous faut": richProp(p.needs) } : {}),
+    ...(p.keeps !== undefined ? { "Ce que vous gardez": richProp(p.keeps) } : {}),
     ...(p.challenge !== undefined ? { "Défi": richProp(p.challenge) } : {}),
     // La police du site (Plus Jakarta Sans) : le champ reste vide
     ...(p.font !== undefined ? { Police: { select: p.font ? { name: fontLabel(p.font) } : null } } : {}),

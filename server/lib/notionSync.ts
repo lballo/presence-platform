@@ -8,7 +8,7 @@ import { courseContentFromBlocks, courseIssues, lessonContentFromBlocks, lessonI
 import { storageReady, uploadBuffer, type UploadKind } from "./storage";
 import { moduleTitle, testUrlProblem } from "./courseAccess";
 import { exerciseKeyIn, fontOfLabel, LESSON_RUBRICS, sizeOfLabel, type CourseBlock, type PageContent, type Rubric } from "./courseBlocks";
-import { exerciseKeyOfTitle } from "./exerciseList";
+import { exerciseKeyOfTitle, loadExercises } from "./exerciseList";
 import { hasResultBlock, looksLikeHtml } from "./testHost";
 
 type Status = "brouillon" | "relecture" | "publie";
@@ -148,6 +148,7 @@ export async function syncLessonPage(page: NotionPage, module: Pick<MethodModule
   const testPages = relations(page, "Tests liés");
   const copyIssues = await copyPageFiles(content, existing?.content, LESSON_RUBRICS);
   // « Exercice intégré » ; à défaut, un lien vers l'exercice laissé dans le contenu (les pages d'avant)
+  await loadExercises();
   const exerciseKey = exerciseKeyOfTitle(choice(page, "Exercice intégré")) || exerciseKeyIn(LESSON_RUBRICS.flatMap(({ key }) => content.rubrics?.[key] ?? [])) || "";
   // Le défi : le champ « Défi » de la fiche (Laura, 30 nov. 2026)
   const challenge = text(page, "Défi");
@@ -160,7 +161,7 @@ export async function syncLessonPage(page: NotionPage, module: Pick<MethodModule
     format: choice(page, "Type de leçon") === "Leçon classique" ? "classique" : "experience", videoUrl: url(page, "Vidéo"),
     durationMin: num(page, "Durée estimée (min)"), testUrl, content, experiencePart: PART_OF[choice(page, "Partie de l'expérience")] ?? "", exerciseKey,
     // La fiche de l'expérience : la page 1 côté membre et son encadré, le défi, la police, « Pour aller plus loin »
-    presentation: text(page, "Présentation"), steps: text(page, "Ce que vous allez vivre"), challenge, font: fontOfLabel(choice(page, "Police")), textSize: sizeOfLabel(choice(page, "Taille du texte")), further: relations(page, "Pour aller plus loin"),
+    presentation: text(page, "Présentation"), steps: text(page, "Ce que vous allez vivre"), needs: text(page, "Ce qu'il vous faut"), keeps: text(page, "Ce que vous gardez"), challenge, font: fontOfLabel(choice(page, "Police")), textSize: sizeOfLabel(choice(page, "Taille du texte")), further: relations(page, "Pour aller plus loin"),
     issues: [...lessonIssues(content, { challenge, testProblem: testUrlProblem(testUrl, env.appUrl) }), ...copyIssues],
     notionEditedAt: new Date(page.last_edited_time), archivedAt: null, updatedAt: new Date(),
   };

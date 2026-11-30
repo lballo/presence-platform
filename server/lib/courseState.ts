@@ -29,7 +29,7 @@ export async function lessonView(lesson: CourseLesson, module: Pick<MethodModule
     .map((x) => ({ key: x.key, id: x.heading, blocks: memberBlocks(x.blocks) }));
   return {
     id: lesson.id, title: lesson.title, position: lesson.position, type: lesson.type, intention: lesson.intention, durationMin: lesson.durationMin, videoUrl: lesson.videoUrl, testUrl: lesson.testUrl,
-    format: lesson.format === "classique" ? ("classique" as const) : ("experience" as const), presentation: lesson.presentation, challenge: lesson.challenge,
+    format: lesson.format === "classique" ? ("classique" as const) : ("experience" as const), presentation: lesson.presentation, challenge: lesson.challenge, needs: lesson.needs, keeps: lesson.keeps,
     part: lesson.experiencePart, exerciseKey: lesson.exerciseKey, font: lesson.font as LessonFont, textSize: lesson.textSize as LessonSize,
     // L'encadré « Ce que vous allez vivre » / « Vous repartez avec », pris dans les champs de l'expérience
     steps: stepsOf(lesson.steps), takeaway: lesson.takeaway.trim(),

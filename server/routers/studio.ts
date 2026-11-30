@@ -2,17 +2,19 @@ import { z } from "zod";
 import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { createRouter, procFor } from "../middleware";
 import { getDb } from "../queries/connection";
-import { courseLessonHashtags, courseLessons, courses } from "../../db/schema";
+import { courseLessonHashtags, courseLessons, courses, honeyRules, importedExercises, testLessonLinks, tests } from "../../db/schema";
+import { forgetExercisePage } from "../lib/exerciseHost";
+import { looksLikeHtml } from "../lib/testHost";
 import { logAdmin } from "../lib/adminLog";
 import { notionKey } from "../lib/courseAccess";
 import { LESSON_RUBRICS, STUDIO_SECTIONS, type PageContent, type PageSection, type RubricKey } from "../lib/courseBlocks";
 import { brickName, brickOrder } from "../lib/experiencePath";
-import { EXERCISE_LIST, exerciseTitleOf } from "../lib/exerciseList";
+import { allExercises, exerciseTitleOf, loadExercises } from "../lib/exerciseList";
 import { appendBlocks, getPage, updatePage } from "../lib/notion";
 import { bullet, heading2 } from "../lib/notionBlocks";
-import { lastSync, refreshLesson, refreshModule, syncLessonPage } from "../lib/notionSync";
+import { lastSync, linkLessonTests, refreshLesson, refreshModule, syncLessonPage } from "../lib/notionSync";
 import { asTrpcError, assertNotionReady, assertUnchanged, createLessonPage, lessonProperties, writeSections, type WantedSection } from "../lib/notionWrite";
-import { isOurImage } from "../lib/storage";
+import { downloadBuffer, isOurImage } from "../lib/storage";
 import { badRequest, blockList, cleanList, refreshAfterFailure, requireLesson, requireModule, statusSchema, tagNames } from "./build";
 
 /**
@@ -58,11 +60,20 @@ export const studioRouter = createRouter({
   /** Une leçon, telle que le Studio l'édite : ses champs Notion et ses sections, dans l'ordre de la page. */
   lesson: proc.input(z.object({ id: z.number().int() })).query(async ({ input }) => {
     const l = await requireLesson(input.id);
-    const tags = await getDb().select({ id: courseLessonHashtags.hashtagId }).from(courseLessonHashtags).where(eq(courseLessonHashtags.lessonId, l.id));
+    await loadExercises();
+    const db = getDb();
+    const [tags, linked, catalog, [defi]] = await Promise.all([
+      db.select({ id: courseLessonHashtags.hashtagId }).from(courseLessonHashtags).where(eq(courseLessonHashtags.lessonId, l.id)),
+      db.select({ testId: testLessonLinks.testId }).from(testLessonLinks).where(eq(testLessonLinks.lessonId, l.id)),
+      // Une ressource « Test » : un test du Catalogue des tests, relié par « Tests liés »
+      db.select({ id: tests.id, title: tests.title, durationMin: tests.durationMin, status: tests.status }).from(tests).where(isNull(tests.archivedAt)).orderBy(asc(tests.title)),
+      db.select({ amount: honeyRules.amount, active: honeyRules.active }).from(honeyRules).where(eq(honeyRules.action, "defi_releve")).limit(1),
+    ]);
     return {
       id: l.id, moduleId: l.moduleId, title: l.title, format: l.format as "classique" | "experience", status: l.status, position: l.position, durationMin: l.durationMin,
-      videoUrl: l.videoUrl, challenge: l.challenge, presentation: l.presentation, steps: l.steps, exerciseKey: l.exerciseKey, commentsEnabled: l.commentsEnabled,
-      exercises: EXERCISE_LIST.map((x) => ({ key: x.key, title: x.title })), hashtagIds: tags.map((t) => t.id),
+      videoUrl: l.videoUrl, challenge: l.challenge, presentation: l.presentation, steps: l.steps, needs: l.needs, keeps: l.keeps, exerciseKey: l.exerciseKey, commentsEnabled: l.commentsEnabled,
+      exercises: allExercises().map((x) => ({ key: x.key, title: x.title, imported: x.imported })), hashtagIds: tags.map((t) => t.id),
+      testId: catalog.find((t) => linked.some((x) => x.testId === t.id))?.id ?? null, tests: catalog, defiHoney: defi?.active ? defi.amount : 0,
       sections: sectionsOf(l.content).map((s) => ({ key: s.key, title: titleOf(s.key), heading: s.heading, blocks: s.blocks, editable: studioKey(s.key) })),
       issues: l.issues, notionUrl: notionUrl(l.notionPageId), notionEditedAt: l.notionEditedAt,
     };
@@ -76,12 +87,15 @@ export const studioRouter = createRouter({
   save: proc.input(z.object({
     id: z.number().int(), format: z.enum(["classique", "experience"]), title: z.string().trim().min(1, "Indiquez un titre.").max(200), status: statusSchema,
     hashtagIds: z.array(z.number().int()).max(10), videoUrl: z.string().trim().max(1000), durationMin: z.number().int().min(0).max(1000).nullable(),
-    challenge: z.string().max(2000), presentation: z.string().max(4000), steps: z.string().max(2000), exerciseKey: z.string().max(40),
-    sections: z.array(sectionInput).max(40),
+    challenge: z.string().max(2000), presentation: z.string().max(4000), steps: z.string().max(2000), needs: z.string().max(300), keeps: z.string().max(300), exerciseKey: z.string().max(40),
+    sections: z.array(sectionInput).max(40), testId: z.number().int().nullable(),
   })).mutation(async ({ ctx, input }) => {
     assertNotionReady();
     const l = await requireLesson(input.id);
+    const [test] = input.testId ? await getDb().select().from(tests).where(and(eq(tests.id, input.testId), isNull(tests.archivedAt))).limit(1) : [];
+    if (input.testId && !test) throw badRequest("Ce test n’existe plus dans le Catalogue des tests.");
     if (input.videoUrl && !/^https?:\/\/\S+$/i.test(input.videoUrl)) throw badRequest("Vidéo : indiquez une adresse complète (https://…).");
+    await loadExercises();
     if (input.exerciseKey && !exerciseTitleOf(input.exerciseKey)) throw badRequest("Cet exercice n’existe pas.");
     const old = l.content;
     const oldSections = sectionsOf(old);
@@ -97,16 +111,17 @@ export const studioRouter = createRouter({
     for (const s of oldSections) if (!studioKey(s.key) && !wanted.some((w) => w.heading === s.heading)) wanted.push({ key: s.key, heading: s.heading, blocks: s.blocks });
     try {
       await assertUnchanged(l.notionPageId, l.notionEditedAt);
-      await updatePage(l.notionPageId, { properties: await lessonProperties({
+      await updatePage(l.notionPageId, { properties: { ...(await lessonProperties({
         title: input.title, position: l.position, status: input.status, durationMin: input.durationMin, hashtags: await tagNames(input.hashtagIds),
-        format: input.format, videoUrl: input.videoUrl, challenge: input.challenge, presentation: input.presentation, steps: input.steps, exerciseKey: input.exerciseKey,
-      }) });
+        format: input.format, videoUrl: input.videoUrl, challenge: input.challenge, presentation: input.presentation, steps: input.steps, needs: input.needs, keeps: input.keeps, exerciseKey: input.exerciseKey,
+      })), "Tests liés": { relation: test ? [{ id: test.notionPageId }] : [] } } });
       await writeSections(l.notionPageId, old, wanted);
     } catch (e) {
       await refreshAfterFailure(e, () => refreshLesson(l));
       throw asTrpcError(e);
     }
     const row = await refreshLesson(l);
+    await linkLessonTests(row.id, test ? [test.notionPageId] : []);
     await logAdmin(ctx.member, { action: "Leçon modifiée (Studio)", targetType: "lecon", targetId: row.id, label: row.title });
     return { ok: true, issues: row.issues };
   }),
@@ -146,6 +161,27 @@ export const studioRouter = createRouter({
     } catch (e) { throw asTrpcError(e); }
     await logAdmin(ctx.member, { action: "Ordre des leçons modifié (Studio)", targetType: "module", targetId: m.id, label: m.title });
     return { ok: true };
+  }),
+
+  /**
+   * « + Importer un fichier HTML » : un nouvel exercice interactif. Le fichier a déjà été envoyé au stockage par le
+   * navigateur ; il rejoint la bibliothèque, et devient un choix de « Exercice intégré » dans Notion dès qu'une expérience le prend.
+   */
+  importExercise: proc.input(z.object({ path: z.string().min(1).max(300), name: z.string().trim().min(1).max(200), title: z.string().trim().min(2, "Donnez un nom à l’exercice.").max(120) })).mutation(async ({ ctx, input }) => {
+    if (!input.path.startsWith(`membre-${ctx.memberId}/`) || input.path.includes("..")) throw badRequest("Ce fichier n’a pas été envoyé par vous.");
+    const data = await downloadBuffer("testFile", input.path);
+    if (!data) throw badRequest("Le fichier n’a pas été reçu : renvoyez-le.");
+    if (!looksLikeHtml(data.toString("utf8"))) throw badRequest("Ce fichier n’est pas une page HTML.");
+    await loadExercises(true);
+    if (allExercises().some((x) => x.title.toLowerCase() === input.title.toLowerCase())) throw badRequest("Un exercice porte déjà ce nom.");
+    const base = input.title.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 34) || "exercice";
+    let key = base;
+    for (let i = 2; allExercises().some((x) => x.key === key); i++) key = `${base}-${i}`;
+    await getDb().insert(importedExercises).values({ key, title: input.title, htmlPath: input.path, htmlName: input.name, createdBy: ctx.memberId });
+    forgetExercisePage(key);
+    await loadExercises(true);
+    await logAdmin(ctx.member, { action: "Exercice importé (Studio)", targetType: "exercice", targetId: 0, label: input.title, detail: input.name });
+    return { key, title: input.title };
   }),
 
   /** Les commentaires d'une leçon, ouverts ou fermés : réglé dans Présence seulement. */

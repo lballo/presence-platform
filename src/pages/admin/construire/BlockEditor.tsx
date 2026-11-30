@@ -196,6 +196,39 @@ export function DocToolbar() {
 
 // question : une « question clé », une puce qui finit par « ? » ; le membre y répond, où qu’elle soit dans la page
 type Insert = { kind: TextKind } | { question: true } | { media: "image" | "video" | "audio" | "file" | "link" | "divider" };
+/**
+ * La barre fixe d'une section du Studio (maquette) : B, I et Lien agissent sur le texte où l'on écrit ; Titre, Citation et
+ * Image ajoutent un bloc à la fin de la section. La barre flottante (DocToolbar) reste pour le reste des styles.
+ */
+export function SectionToolbar({ onInsert }: { onInsert: (b: CourseBlock) => void }) {
+  const doc = useContext(DocContext);
+  const a = doc?.active && !doc.active.editor.isDestroyed ? doc.active : null;
+  const img = useUpload("courseImage");
+  const keep = (e: ReactPointerEvent | React.MouseEvent) => e.preventDefault();
+  const btn = "min-w-9 min-h-8 px-1.5 border-0 bg-transparent cursor-pointer text-[13px] disabled:opacity-40";
+  const link = () => {
+    const raw = window.prompt("Adresse du lien (https://…)")?.trim();
+    if (!raw) return;
+    const href = /^(https?:\/\/|mailto:)/i.test(raw) ? raw : `https://${raw}`;
+    if (a) a.editor.chain().focus().extendMarkRange("link").setLink({ href }).run();
+    else onInsert({ id: newId(), type: "link", url: href, title: "" });
+  };
+  const image = async (f: File | undefined) => {
+    if (!f) return;
+    try { const r = await img.upload(f); if (r.publicUrl) onInsert({ id: newId(), type: "image", url: r.publicUrl, caption: "" }); } catch (e) { toast.error(e instanceof Error ? e.message : "Envoi impossible"); }
+  };
+  return (
+    <div role="toolbar" aria-label="Mise en forme" className="flex flex-wrap gap-1">
+      <button type="button" className={btn} style={{ fontWeight: 500 }} disabled={!a} onMouseDown={keep} onClick={() => a?.editor.chain().focus().toggleBold().run()}>B</button>
+      <button type="button" className={btn} style={{ fontStyle: "italic" }} disabled={!a} onMouseDown={keep} onClick={() => a?.editor.chain().focus().toggleItalic().run()}>I</button>
+      <button type="button" className={btn} onMouseDown={keep} onClick={() => onInsert(makeText("heading"))}>Titre</button>
+      <button type="button" className={btn} onMouseDown={keep} onClick={() => onInsert(makeText("quote"))}>Citation</button>
+      <button type="button" className={btn} onMouseDown={keep} onClick={link}>Lien</button>
+      <label className={`${btn} inline-flex items-center`}>{img.busy ? `Image… ${img.progress ?? 0} %` : "Image"}<input type="file" accept="image/jpeg,image/png,image/webp,image/gif" className="hidden" onChange={(e) => { void image(e.target.files?.[0]); e.target.value = ""; }} /></label>
+    </div>
+  );
+}
+
 const MENU: { title: string; items: { id: string; label: string; desc: string; icon: ReactNode; insert: Insert }[] }[] = [
   { title: "TEXTE", items: [
     { id: "texte", label: "Texte", desc: "Un paragraphe", icon: <Type size={14} />, insert: { kind: "paragraph" } },
