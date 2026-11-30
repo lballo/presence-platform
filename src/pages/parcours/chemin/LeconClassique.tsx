@@ -11,7 +11,7 @@ import { ChallengeBlock } from "@/components/formation/Challenge";
 import { KeyQuestions } from "@/components/formation/KeyQuestions";
 import { Bar } from "@/components/formation/ui";
 import { formatLabel, lessonUrl, minutes } from "@/lib/formation";
-import { isAskedQuestion, isKeyQuestion, type CourseBlock } from "../../../../server/lib/courseBlocks";
+import { isAskedQuestion, isKeyQuestion, isQuestion, type CourseBlock } from "../../../../server/lib/courseBlocks";
 
 type L = RouterOutputs["courses"]["lesson"];
 type M = RouterOutputs["chemin"]["module"];
@@ -92,9 +92,11 @@ export function LeconClassique({ l, m }: { l: L; m: M }) {
   const sections = l.sections?.length ? l.sections : [{ key: "contenu" as const, id: "contenu", blocks: l.rubrics.contenu ?? [] }];
   const pieces = sections.flatMap((sec) => {
     if (sec.key === "ressources") return [];
-    if (sec.key === "questions") {
-      const qs = sec.blocks.filter(isKeyQuestion).map(asQuestion);
-      const intro = sec.blocks.filter((b) => !isKeyQuestion(b) && !isResource(b));
+    if (sec.key === "questions" || sec.key === "exercice") {
+      // « Exercice » (pages d'avant) : ses puces et numéros sont des questions, le reste reste du texte
+      const isQ = sec.key === "exercice" ? isQuestion : isKeyQuestion;
+      const qs = sec.blocks.filter(isQ).map(asQuestion);
+      const intro = sec.blocks.filter((b) => !isQ(b) && !isResource(b));
       return qs.length || intro.length ? [{ kind: "questions" as const, id: sec.id, qs, intro }] : [];
     }
     const text = sec.blocks.filter((b) => !isAskedQuestion(b) && !isResource(b));
@@ -122,11 +124,19 @@ export function LeconClassique({ l, m }: { l: L; m: M }) {
           <header className="flex flex-col gap-3">
             <span className="pf-label pf-muted">Leçon {number}{l.durationMin ? ` · ${minutes(l.durationMin)}` : ""}</span>
             <h1>{l.title}</h1>
+            {/* Le texte de présentation d'une leçon d'avant (champ « Présentation ») : en chapeau, sous le titre */}
+            {l.presentation.trim() && <p className="pf-light text-[17px] leading-relaxed mt-1 whitespace-pre-line">{l.presentation}</p>}
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[12.5px] pf-muted">
               {l.hashtags.map((t) => <span key={t.id}>#{t.name.toLowerCase()}</span>)}
               <a href="#commentaires" className="no-underline">{m.lessons[index]?.comments ?? 0} commentaires</a>
             </div>
           </header>
+          {l.steps.length > 0 && (
+            <section className="pf-surface p-6 flex flex-col gap-3" aria-label="Au programme">
+              <span className="pf-label pf-muted">Au programme</span>
+              <ul className="m-0 pl-5 flex flex-col gap-1.5 pf-light">{l.steps.map((st, i) => <li key={i}>{st}</li>)}</ul>
+            </section>
+          )}
           {pieces.map((p, i) => p.kind === "text"
             ? <div key={p.id} className="pf-prose"><BlockList blocks={p.text} /></div>
             : (

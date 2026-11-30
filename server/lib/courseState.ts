@@ -24,8 +24,9 @@ export async function lessonView(lesson: CourseLesson, module: Pick<MethodModule
   // Studio : Questions clés et Ressources, puis toutes les sections dans l'ordre exact de la page (texte, questions, texte…)
   rubrics.questions = memberBlocks(lesson.content.rubrics?.questions ?? []);
   rubrics.ressources = memberBlocks(lesson.content.rubrics?.ressources ?? []);
+  // « Exercice » (les pages d'avant) s'affiche aussi, à sa place : ses puces sont des questions
   const sections = (lesson.content.sections ?? [])
-    .filter((x): x is typeof x & { key: StudioSectionKey } => (STUDIO_SECTIONS as readonly string[]).includes(x.key))
+    .filter((x): x is typeof x & { key: StudioSectionKey | "exercice" } => [...STUDIO_SECTIONS, "exercice"].includes(x.key))
     .map((x) => ({ key: x.key, id: x.heading, blocks: memberBlocks(x.blocks) }));
   return {
     id: lesson.id, title: lesson.title, position: lesson.position, type: lesson.type, intention: lesson.intention, durationMin: lesson.durationMin, videoUrl: lesson.videoUrl, testUrl: lesson.testUrl,
