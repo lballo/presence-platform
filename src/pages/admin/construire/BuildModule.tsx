@@ -11,7 +11,7 @@ import { notionUrl } from "./labels";
 import { Outline } from "./Outline";
 
 type Module = RouterOutputs["build"]["module"];
-type Axis = "Enracinement" | "Souveraineté" | "Expression";
+type Axis = "Enracinement" | "Souveraineté" | "Singularité" | "Expression";
 
 /** Un module de la bibliothèque : sa fiche (ce que la personne lit en haut de sa brique), puis ses expériences en trois parties. */
 export default function BuildModule() {

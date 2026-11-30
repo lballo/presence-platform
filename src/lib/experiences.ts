@@ -1,5 +1,6 @@
 /** Mon parcours en expériences : les couleurs des trois axes de la méthode et quelques textes partagés. */
-export const AXIS_COLOR: Record<string, string> = { Enracinement: "#7A5A3A", "Souveraineté": "#A92B2A", Expression: "#8A6D3B" };
+// Quatre axes depuis le 30 nov. 2026 : Singularité (SI1, SI3…) s'ajoute entre Souveraineté et Expression
+export const AXIS_COLOR: Record<string, string> = { Enracinement: "#7A5A3A", "Souveraineté": "#A92B2A", "Singularité": "#6B4E7A", Expression: "#8A6D3B" };
 export const AXES = Object.keys(AXIS_COLOR);
 export const axisColor = (axis?: string | null) => (axis && AXIS_COLOR[axis]) || "var(--p-gold)";
 

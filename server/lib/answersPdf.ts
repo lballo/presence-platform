@@ -10,7 +10,7 @@ import type { AnswerBook, ModuleAnswers } from "./answers";
  */
 
 const C = { accent: "#A92B2A", ink: "#141211", ink2: "#5C5856", line: "#E4DED8" };
-const AXIS: Record<string, string> = { Enracinement: "#7A5A3A", "Souveraineté": "#A92B2A", Expression: "#8A6D3B" };
+const AXIS: Record<string, string> = { Enracinement: "#7A5A3A", "Souveraineté": "#A92B2A", "Singularité": "#6B4E7A", Expression: "#8A6D3B" };
 
 export type PdfItem =
   | { t: "formation"; text: string }

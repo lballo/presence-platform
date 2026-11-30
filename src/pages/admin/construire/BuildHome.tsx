@@ -78,7 +78,7 @@ export default function BuildHome() {
   );
 }
 
-type Axis = "Enracinement" | "Souveraineté" | "Expression";
+type Axis = "Enracinement" | "Souveraineté" | "Singularité" | "Expression";
 
 /** La bibliothèque des modules, rangée par axe : chaque module est une brique, avec ses expériences en trois parties. */
 function Library({ canCreate }: { canCreate: boolean }) {

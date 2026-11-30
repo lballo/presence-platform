@@ -434,7 +434,7 @@ export const buildRouter = createRouter({
 
   /** Créer un module : d'abord dans Notion (base « 🧱 Modules Présence »), puis copie ici. */
   createModule: buildProc
-    .input(z.object({ code: z.string().trim().max(16).default(""), axis: z.enum(["Enracinement", "Souveraineté", "Expression"]), title: z.string().trim().min(1, "Indiquez un nom.").max(280) }))
+    .input(z.object({ code: z.string().trim().max(16).default(""), axis: z.enum(["Enracinement", "Souveraineté", "Singularité", "Expression"]), title: z.string().trim().min(1, "Indiquez un nom.").max(280) }))
     .mutation(async ({ ctx, input }) => {
       assertNotionReady();
       try {
@@ -448,7 +448,7 @@ export const buildRouter = createRouter({
   /** La fiche d'un module : ce que voit la personne sur sa brique. Notion d'abord, relecture ensuite. */
   saveModule: buildProc
     .input(z.object({
-      id: z.number().int(), code: z.string().trim().max(16), axis: z.enum(["Enracinement", "Souveraineté", "Expression"]), title: z.string().trim().min(1, "Indiquez un nom.").max(280),
+      id: z.number().int(), code: z.string().trim().max(16), axis: z.enum(["Enracinement", "Souveraineté", "Singularité", "Expression"]), title: z.string().trim().min(1, "Indiquez un nom.").max(280),
       displayName: z.string().trim().max(300), intention: z.string().trim().max(2000), steps: z.string().trim().max(4000), takeaway: z.string().trim().max(2000),
       minutes: z.number().int().min(0).max(1000).nullable(), problems: z.array(z.string().trim().min(1).max(100)).max(20), objective: z.string().trim().max(2000),
     }))
