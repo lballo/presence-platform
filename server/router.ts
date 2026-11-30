@@ -18,6 +18,7 @@ import { honeyRouter } from "./routers/honey";
 import { adminRouter } from "./routers/admin";
 import { reportsRouter } from "./routers/reports";
 import { coursesRouter } from "./routers/courses";
+import { cheminRouter } from "./routers/chemin";
 import { resourcesRouter } from "./routers/resources";
 import { coachingRouter } from "./routers/coaching";
 import { coachMemoryRouter } from "./routers/coachMemory";
@@ -47,6 +48,7 @@ export const appRouter = createRouter({
   admin: adminRouter,
   reports: reportsRouter,
   courses: coursesRouter,
+  chemin: cheminRouter,
   resources: resourcesRouter,
   coaching: coachingRouter,
   coachMemory: coachMemoryRouter,

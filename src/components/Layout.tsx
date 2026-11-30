@@ -16,7 +16,7 @@ import { isNetworkPath, useInNetwork } from "@/lib/network";
 // Le menu d'un membre. Présence IA est dans Mon parcours, le matching dans Membres, les messages en haut à droite.
 const NAV = [
   { to: "/", label: "Accueil", icon: Home },
-  { to: "/parcours", label: "Mon parcours", icon: Compass },
+  { to: "/parcours", label: "Mon chemin", icon: Compass },
   { to: "/evenements", label: "Événements", icon: CalendarDays },
   { to: "/talk-show", label: "Talk Show", icon: Mic },
   { to: "/forum", label: "Forum", icon: MessagesSquare },
@@ -184,7 +184,7 @@ const readCollapsed = () => { try { return localStorage.getItem(COLLAPSE_KEY) ==
 // Barre d'onglets mobile : les rubriques les plus utilisées, le reste dans « Menu »
 const TABS = [
   { to: "/", label: "Accueil", icon: Home },
-  { to: "/parcours", label: "Parcours", icon: Compass },
+  { to: "/parcours", label: "Chemin", icon: Compass },
   { to: "/evenements", label: "Événements", icon: CalendarDays },
   { to: "/forum", label: "Forum", icon: MessagesSquare },
 ];

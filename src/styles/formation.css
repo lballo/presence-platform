@@ -1,0 +1,99 @@
+/*
+ * La charte des pages formation (maquette de Laura, 30 nov. 2026, style « clean girl », posé).
+ * Toujours en clair, quelle que soit l'apparence choisie : les couleurs sont fixées ici, pas dans les thèmes.
+ */
+@import "@fontsource/montserrat/300.css";
+@import "@fontsource/montserrat/400.css";
+@import "@fontsource/montserrat/500.css";
+
+.pf {
+  --pf-bg: #ffffff;
+  --pf-s1: #fbf9f6;
+  --pf-s2: #f4efe9;
+  --pf-s3: #f1ebe4;
+  --pf-line: #efeae4;
+  --pf-black: #211e1c;
+  --pf-ink: #2b2622;
+  --pf-muted: #6f655c;
+  --pf-red: #a83932;
+  --pf-gold: #c4a574;
+  --pf-gold-2: #e0d3bd;
+  --pf-rose: #e8a49c;
+  --pf-serif: "Cormorant Garamond", Georgia, serif;
+  --pf-sans: "Montserrat", "Helvetica Neue", Arial, sans-serif;
+  color-scheme: light;
+  background: var(--pf-bg);
+  color: var(--pf-ink);
+  font-family: var(--pf-sans);
+  font-weight: 400;
+  font-size: 15px;
+  line-height: 1.65;
+}
+/* La zone de contenu passe en blanc tant qu'une page formation est ouverte, même en apparence sombre ou douceur */
+html.pf-on main { background: #ffffff; }
+.pf-page { padding-bottom: 64px; }
+
+.pf h1, .pf h2, .pf h3, .pf .pf-serif { font-family: var(--pf-serif); font-weight: 400; color: inherit; letter-spacing: 0; }
+.pf h1 { font-size: clamp(38px, 5vw, 56px); line-height: 1.05; margin: 0; }
+.pf h2 { font-size: clamp(28px, 3.2vw, 36px); line-height: 1.12; margin: 0; }
+.pf h3 { font-size: 24px; line-height: 1.2; margin: 0; }
+.pf p { margin: 0; }
+.pf a { color: inherit; }
+.pf-label { font-family: var(--pf-sans); font-size: 11px; font-weight: 500; letter-spacing: 0.16em; text-transform: uppercase; line-height: 1.4; }
+.pf-muted { color: var(--pf-muted); }
+.pf-light { font-weight: 300; }
+
+/* Boutons : rectangulaires, texte en majuscules 11 px */
+.pf-btn { display: inline-flex; align-items: center; justify-content: center; gap: 10px; min-height: 46px; padding: 0 24px; border-radius: 0;
+  font-family: var(--pf-sans); font-size: 11px; font-weight: 500; letter-spacing: 0.16em; text-transform: uppercase; text-decoration: none;
+  border: 1px solid transparent; cursor: pointer; transition: filter .15s, background .15s; white-space: nowrap; }
+.pf-btn:disabled { opacity: .5; cursor: default; }
+.pf-btn-red { background: var(--pf-red); color: #fff; }
+.pf-btn-red:hover:not(:disabled) { filter: brightness(1.08); }
+.pf-btn-line { background: transparent; color: var(--pf-black); border-color: var(--pf-black); }
+.pf-btn-line:hover:not(:disabled) { background: var(--pf-s2); }
+.pf-btn-white { background: transparent; color: #fff; border-color: rgba(255,255,255,.7); }
+.pf-btn-white:hover:not(:disabled) { background: rgba(255,255,255,.08); }
+.pf-btn-sm { min-height: 36px; padding: 0 16px; }
+.pf-link { background: none; border: 0; padding: 0; cursor: pointer; font: inherit; color: inherit; text-decoration: underline; text-underline-offset: 3px; }
+
+/* Blocs */
+.pf-black { background: var(--pf-black); color: #f4efe9; }
+.pf-black .pf-muted { color: #b9aea4; }
+.pf-black .pf-label-rose { color: var(--pf-rose); }
+.pf-surface { background: var(--pf-s1); }
+.pf-card { background: #fff; border: 1px solid var(--pf-line); }
+.pf-rule { border: 0; border-top: 1px solid var(--pf-line); margin: 0; }
+
+/* Champs */
+.pf-field { width: 100%; background: #fff; border: 1px solid var(--pf-line); border-radius: 0; padding: 12px 14px; font: inherit; font-weight: 300; color: var(--pf-ink); outline: none; }
+.pf-field:focus { border-color: var(--pf-black); }
+.pf-check { display: inline-flex; align-items: center; gap: 10px; font-size: 13px; color: var(--pf-muted); cursor: pointer; }
+.pf-check input { width: 15px; height: 15px; accent-color: var(--pf-red); }
+
+/* Couvertures : un emplacement vide, de la couleur du pilier, que Laura remplira avec ses vraies photos */
+.pf-cover { position: relative; aspect-ratio: 4 / 3; overflow: hidden; display: flex; align-items: center; justify-content: center; }
+.pf-cover img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.pf-cover-hint { font-size: 11px; letter-spacing: .08em; opacity: .55; }
+.pf-tag { position: absolute; left: 14px; top: 14px; background: rgba(255,255,255,.92); color: var(--pf-black); padding: 5px 10px; }
+.pf-cover-dark .pf-tag { background: rgba(255,255,255,.12); color: #fff; }
+
+/* Pastilles de filtre */
+.pf-pill { min-height: 34px; padding: 0 16px; border: 1px solid var(--pf-line); background: #fff; color: var(--pf-ink); border-radius: 999px; font-size: 12.5px; cursor: pointer; }
+.pf-pill[aria-pressed="true"] { background: var(--pf-black); border-color: var(--pf-black); color: #fff; }
+
+/* Barre de progression rouge */
+.pf-bar { height: 3px; background: rgba(0,0,0,.08); }
+.pf-black .pf-bar, .pf-dark .pf-bar { background: rgba(255,255,255,.18); }
+.pf-bar > span { display: block; height: 100%; background: var(--pf-red); }
+.pf-bar-gold > span { background: var(--pf-gold); }
+
+/* Le texte d'une leçon */
+.pf-prose { font-weight: 300; font-size: 16px; line-height: 1.8; }
+.pf-prose p + p, .pf-prose ul, .pf-prose ol { margin-top: 1em; }
+.pf-prose blockquote, .pf-quote { font-family: var(--pf-serif); font-style: italic; font-size: 26px; line-height: 1.35; border-left: 2px solid var(--pf-red); padding-left: 22px; margin: 1.2em 0; font-weight: 400; }
+.pf-prose h2, .pf-prose h3 { margin-top: 1.4em; }
+.pf-prose a { color: var(--pf-red); }
+
+.pf-video { aspect-ratio: 16 / 9; background: var(--pf-s2); position: relative; display: flex; align-items: center; justify-content: center; }
+.pf-play { width: 64px; height: 64px; border-radius: 50%; background: var(--pf-red); display: flex; align-items: center; justify-content: center; color: #fff; }

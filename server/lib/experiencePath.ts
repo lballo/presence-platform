@@ -68,10 +68,12 @@ export const PARTS = ["presentation", "experience", "prolonger"] as const;
 export type Part = (typeof PARTS)[number];
 export const isPart = (v: string): v is Part => (PARTS as readonly string[]).includes(v);
 
-/** L'ordre de lecture dans une brique : Présentation, L'expérience, Pour prolonger (une expérience sans partie à la fin). */
-export function brickOrder<T extends Pick<CourseLesson, "experiencePart" | "position" | "id">>(list: T[]): T[] {
-  const rank = (p: string) => (isPart(p) ? PARTS.indexOf(p) : PARTS.length);
-  return [...list].sort((a, b) => rank(a.experiencePart) - rank(b.experiencePart) || a.position - b.position || a.id - b.id);
+/**
+ * L'ordre des leçons d'un module (refonte du 30 nov. 2026) : l'« Ordre » de Notion, en entiers (1, 2, 3…), puis la date
+ * d'entrée. La « Partie de l'expérience » ne compte plus : chaque leçon est une page à elle.
+ */
+export function brickOrder<T extends Pick<CourseLesson, "position" | "id">>(list: T[]): T[] {
+  return [...list].sort((a, b) => a.position - b.position || a.id - b.id);
 }
 
 /** Ce que l'on vit au cœur de la brique, pour sa carte : « Exercice interactif », « Test »… */
@@ -151,6 +153,8 @@ function brickView(st: StepInfo, i: number, state: StateOf, l: Loaded, extra: { 
     minutes: m?.minutes ?? null,
     piece: pieceLabel(own.find((x) => x.experiencePart === "experience")),
     parts: { presentation: part("presentation"), experience: part("experience"), prolonger: part("prolonger") },
+    // Les leçons du module, dans l'ordre : classique ou expérience, avec leur durée et ce qui est fait
+    lessons: own.map((x) => ({ id: x.id, title: x.title, format: x.format === "classique" ? ("classique" as const) : ("experience" as const), minutes: x.durationMin, done: done(x.id) })),
     doneLessons: own.filter((x) => done(x.id)).length,
     totalLessons: own.length,
     ...state,

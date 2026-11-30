@@ -23,6 +23,7 @@ export async function lessonView(lesson: CourseLesson, module: Pick<MethodModule
   rubrics.defi = memberBlocks(challengeBlocks(lesson));
   return {
     id: lesson.id, title: lesson.title, position: lesson.position, type: lesson.type, intention: lesson.intention, durationMin: lesson.durationMin, videoUrl: lesson.videoUrl, testUrl: lesson.testUrl,
+    format: lesson.format === "classique" ? ("classique" as const) : ("experience" as const), presentation: lesson.presentation, challenge: lesson.challenge,
     part: lesson.experiencePart, exerciseKey: lesson.exerciseKey, font: lesson.font as LessonFont, textSize: lesson.textSize as LessonSize,
     // L'encadré « Ce que vous allez vivre » / « Vous repartez avec », pris dans les champs de l'expérience
     steps: stepsOf(lesson.steps), takeaway: lesson.takeaway.trim(),

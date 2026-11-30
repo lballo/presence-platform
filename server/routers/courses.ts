@@ -49,8 +49,8 @@ async function markBrickDone(memberId: number, moduleId: number, courseId: numbe
   await db.insert(moduleProgress).values({ memberId, moduleId, openedAt: new Date(), completedAt: new Date() })
     .onConflictDoUpdate({ target: [moduleProgress.memberId, moduleProgress.moduleId], set: { completedAt: new Date(), openedAt: sql`coalesce(${moduleProgress.openedAt}, now())` } });
   await logActivity(memberId, "brique_vecue", { courseId, moduleId, label: name });
-  // Le miel, une seule fois par expérience : décocher puis recocher n'en redonne pas
-  return awardFor(memberId, "experience_vecue", `module:${moduleId}`).catch(() => 0);
+  // Le miel du module terminé, une seule fois : décocher puis recocher n'en redonne pas
+  return awardFor(memberId, "module_termine", `module:${moduleId}`).catch(() => 0);
 }
 
 export const resultSchema = z.object({
@@ -217,7 +217,7 @@ export const coursesRouter = createRouter({
         const removed = await db.delete(journalEntries).where(where).returning({ id: journalEntries.id });
         for (const r of removed) await forget(ctx.memberId, memoryOrigin.answer(r.id));
         await touchEnrollment(ctx.memberId, path.courseId);
-        return { id: null };
+        return { id: null, honey: 0 };
       }
       const answerEnc = seal(ctx.memberId, answer);
       const questionText = question && "html" in question ? plainOf(question.html) : "";
@@ -227,7 +227,9 @@ export const coursesRouter = createRouter({
         .returning({ id: journalEntries.id });
       await remember(ctx.memberId, { origin: memoryOrigin.answer(row.id), source: questionText ? "exercice" : "reflexion", sourceLabel: memoryLabel(brickName(module), lesson.title), courseId: path.courseId, moduleId: module.id, lessonId: lesson.id, text: answerMemory(questionText, answer) });
       await touchEnrollment(ctx.memberId, path.courseId);
-      return { id: row.id };
+      // La question à garder d'une expérience (« Ce que je retiens ») : +5 miel, une fois par expérience
+      const honey = lesson.format !== "classique" ? await awardFor(ctx.memberId, "question_gardee", `lecon:${lesson.id}`).catch(() => 0) : 0;
+      return { id: row.id, honey };
     }),
 
   /** « À travailler en coaching avec Laura » : la seule porte par laquelle une réponse devient lisible de l'administration. Retirée, elle redevient privée. */
@@ -253,7 +255,10 @@ export const coursesRouter = createRouter({
     return { ok: true };
   }),
 
-  /** Le défi d'une expérience : relevé ou non, avec une note facultative. */
+  /**
+   * Le défi d'une leçon : relevé ou non, avec une note facultative, privée (chiffrée comme le journal). Le défi reste
+   * personnel (Laura, 30 nov. 2026) : rien ne part dans une ruche. Le miel est crédité la première fois, une seule fois.
+   */
   saveChallenge: courseProc.input(z.object({ lessonId: z.number().int(), done: z.boolean(), note: z.string().max(4000).default("") })).mutation(async ({ ctx, input }) => {
     const db = getDb();
     const { lesson, module, path } = await readableLesson(ctx.member, input.lessonId);
@@ -266,7 +271,8 @@ export const coursesRouter = createRouter({
     if (input.done) await remember(ctx.memberId, { origin, source: "defi", sourceLabel: memoryLabel(brickName(module), lesson.title), courseId: path.courseId, moduleId: module.id, lessonId: lesson.id, text: challengeMemory(lesson.title, note) });
     else await forget(ctx.memberId, origin);
     await touchEnrollment(ctx.memberId, path.courseId);
-    return { ok: true };
+    const honey = input.done && !before?.done ? await awardFor(ctx.memberId, "defi_releve", `lecon:${lesson.id}`).catch(() => 0) : 0;
+    return { ok: true, honey };
   }),
 
   /** Le résultat d'un test intégré, reçu par la page. L'interface a déjà vérifié son origine. */
@@ -293,8 +299,10 @@ export const coursesRouter = createRouter({
     if (input.done && !before?.completedAt) await logActivity(ctx.memberId, "lecon_terminee", { courseId: path.courseId, moduleId: module.id, lessonId: lesson.id, label: lesson.title });
     const done = siblings.length ? await db.select({ id: lessonProgress.lessonId }).from(lessonProgress).where(and(eq(lessonProgress.memberId, ctx.memberId), inArray(lessonProgress.lessonId, siblings.map((l) => l.id)), sql`${lessonProgress.completedAt} is not null`)) : [];
     const brickDone = siblings.length > 0 && siblings.every((l) => done.some((d) => d.id === l.id));
-    if (brickDone) await markBrickDone(ctx.memberId, module.id, path.courseId, brickName(module));
-    return { brickDone };
+    // Le miel : une expérience vécue (+10), puis le module terminé (+30), chacun une seule fois
+    let honey = input.done && lesson.format !== "classique" ? await awardFor(ctx.memberId, "experience_vecue", `lecon:${lesson.id}`).catch(() => 0) : 0;
+    if (brickDone) honey += await markBrickDone(ctx.memberId, module.id, path.courseId, brickName(module));
+    return { brickDone, honey };
   }),
 
   /**

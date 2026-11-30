@@ -2,13 +2,12 @@ import { Navigate, Routes, Route, useLocation } from "react-router";
 import { NetworkOnly } from "@/components/NetworkOnly";
 import { Toaster } from "sonner";
 import Layout from "@/components/Layout";
-import Parcours from "@/pages/Parcours";
 import ParcoursLayout from "@/pages/parcours/ParcoursLayout";
 import Ressources from "@/pages/parcours/Ressources";
 import MesReponses from "@/pages/parcours/MesReponses";
 import TestPage from "@/pages/parcours/TestPage";
-import BrickPage from "@/pages/parcours/BrickPage";
-import LessonPage from "@/pages/parcours/LessonPage";
+import MesModules from "@/pages/parcours/chemin/MesModules";
+import { LeconRoute, ModuleIndex, OldExperience } from "@/pages/parcours/chemin/Routes";
 import CoachMemoryPage from "@/pages/parcours/CoachMemoryPage";
 import AccompagnementPage from "@/pages/parcours/AccompagnementPage";
 import AccueilLayout from "@/pages/accueil/AccueilLayout";
@@ -132,7 +131,7 @@ export default function App() {
         {/* Mon parcours (29 nov. 2026) : tableau de bord, Mes parcours, Mes tests, Coach IA, Entraînement direct, Analyse vidéo */}
         <Route path="/parcours" element={<ParcoursLayout />}>
           <Route index element={<TableauDeBord />} />
-          <Route path="formations" element={<Parcours />} />
+          <Route path="formations" element={<MesModules />} />
           <Route path="reponses" element={<MesReponses />} />
           <Route path="tests" element={<Ressources />} />
           <Route path="coach-ia" element={<CoachIAPage />} />
@@ -152,11 +151,14 @@ export default function App() {
         <Route path="/parcours/journal" element={<Navigate to="/parcours/reponses" replace />} />
         <Route path="/parcours/coach" element={<Navigate to="/parametres/confidentialite/memoire" replace />} />
         <Route path="/parcours/memoire" element={<Navigate to="/parametres/confidentialite/memoire" replace />} />
-        {/* Mon parcours : la page d'une brique, et une expérience sur une page à part */}
-        <Route path="/parcours/experiences/:moduleId" element={<BrickPage step="presentation" />} />
-        <Route path="/parcours/experiences/:moduleId/experience" element={<BrickPage step="experience" />} />
-        <Route path="/parcours/experiences/:moduleId/prolonger" element={<BrickPage step="prolonger" />} />
-        <Route path="/parcours/experiences/:moduleId/:lessonId" element={<LessonPage />} />
+        {/* Mon chemin (refonte du 30 nov. 2026) : un module, puis chaque leçon, classique ou expérience en trois temps */}
+        <Route path="/parcours/modules/:moduleId" element={<ModuleIndex />} />
+        <Route path="/parcours/modules/:moduleId/lecons/:lessonId" element={<LeconRoute />} />
+        <Route path="/parcours/modules/:moduleId/lecons/:lessonId/experience" element={<LeconRoute step="experience" />} />
+        <Route path="/parcours/modules/:moduleId/lecons/:lessonId/retenir" element={<LeconRoute step="retenir" />} />
+        {/* Les anciennes adresses des expériences */}
+        <Route path="/parcours/experiences/:moduleId" element={<OldExperience />} />
+        <Route path="/parcours/experiences/:moduleId/:lessonId" element={<OldExperience />} />
         <Route path="/parcours/briques/*" element={<Moved from="/parcours/briques" to="/parcours/experiences" />} />
         <Route path="/presence-ia/*" element={<Moved from="/presence-ia" to="/parcours/presence-ia" />} />
         {/* Le réseau : fermé à un accès « individuel » (espace personnel seul) */}

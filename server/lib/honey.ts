@@ -26,7 +26,7 @@ export async function award(memberId: number, action: HoneyAction, opts: { rule?
 }
 
 /** Les actions qui rapportent à chaque fois : une fois par référence (par exemple, une séance réservée). */
-export type RepeatedHoneyAction = "seance_reservee" | "defi_releve" | "experience_vecue";
+export type RepeatedHoneyAction = "seance_reservee" | "defi_releve" | "experience_vecue" | "question_gardee" | "module_termine";
 
 /** Crédite une action répétée, une seule fois pour cette référence. Renvoie le miel gagné, 0 si déjà crédité. */
 export async function awardFor(memberId: number, action: RepeatedHoneyAction, ref: string): Promise<number> {

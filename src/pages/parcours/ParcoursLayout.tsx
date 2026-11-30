@@ -7,7 +7,7 @@ import { SubNav, type SubPage } from "@/components/SubNav";
 // « Présence IA » est séparé en Coach IA et Analyse vidéo.
 const PAGES: SubPage[] = [
   { to: "/parcours", label: "Tableau de bord", end: true, icon: <LayoutDashboard size={16} className="flex-none" /> },
-  { to: "/parcours/formations", label: "Mes parcours", icon: <GraduationCap size={16} className="flex-none" /> },
+  { to: "/parcours/formations", label: "Mes modules", icon: <GraduationCap size={16} className="flex-none" /> },
   { to: "/parcours/reponses", label: "Mes réponses", icon: <NotebookPen size={16} className="flex-none" /> },
   { to: "/parcours/tests", label: "Mes tests", icon: <Layers size={16} className="flex-none" /> },
   { to: "/parcours/coach-ia", label: "Coach IA", icon: <Bot size={16} className="flex-none" /> },
@@ -23,7 +23,7 @@ export default function ParcoursLayout() {
   const client = !!trpc.members.me.useQuery().data?.coachingClient;
   return (
     <>
-      <SubNav label="Mon parcours" pages={client ? [...PAGES, SHARED] : PAGES} />
+      <SubNav label="Mon chemin" pages={client ? [...PAGES, SHARED] : PAGES} />
       <Outlet />
     </>
   );

@@ -52,9 +52,9 @@ describe("réseau : un module par semaine", () => {
 });
 
 describe("dans une brique", () => {
-  it("l'ordre de lecture : présentation, l'expérience, pour prolonger, puis le reste", () => {
+  it("l'ordre des leçons : l'« Ordre » de Notion (1, 2, 3…), puis la date d'entrée ; la partie ne compte plus", () => {
     const l = (id: number, experiencePart: string, position: number) => ({ id, experiencePart, position });
-    expect(brickOrder([l(1, "prolonger", 1), l(2, "", 1), l(3, "experience", 1), l(4, "presentation", 1), l(5, "prolonger", 0)]).map((x) => x.id)).toEqual([4, 3, 5, 1, 2]);
+    expect(brickOrder([l(1, "prolonger", 2), l(2, "", 1), l(3, "experience", 3), l(4, "presentation", 1), l(5, "prolonger", 0)]).map((x) => x.id)).toEqual([5, 2, 4, 1, 3]);
   });
   it("ce que l'on vit au cœur de la brique : exercice intégré, test, entraînement direct", () => {
     const lesson = (over: Partial<Parameters<typeof pieceLabel>[0] & object> = {}) => ({ type: "contenu" as const, testUrl: "", videoUrl: "", content: {}, ...over });

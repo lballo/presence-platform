@@ -149,7 +149,9 @@ export async function syncLessonPage(page: NotionPage, module: Pick<MethodModule
     moduleId: module.id, notionPageId: page.id, title: (text(page, "Expérience") || text(page, "Leçon")).slice(0, 200) || "Sans titre", position: num(page, "Ordre") ?? 0, status: statusOf(choice(page, "Statut")),
     // « Type », « Intention », « Vidéo » et « Vous repartez avec » ont quitté la base (30 nov. 2026) : le type se déduit du
     // contenu, la Présentation tient lieu d'intention, une vidéo se met dans la page
-    type: lessonTypeOf(content, { challenge, exerciseKey, linkedTest: testPages.length > 0 }), intention: "", videoUrl: "", takeaway: "",
+    type: lessonTypeOf(content, { challenge, exerciseKey, linkedTest: testPages.length > 0 }), intention: "", takeaway: "",
+    // Refonte du 30 nov. 2026 : « Type de leçon » (Leçon classique / Expérience, vide = Expérience) et « Vidéo » reviennent
+    format: choice(page, "Type de leçon") === "Leçon classique" ? "classique" : "experience", videoUrl: url(page, "Vidéo"),
     durationMin: num(page, "Durée estimée (min)"), testUrl, content, experiencePart: PART_OF[choice(page, "Partie de l'expérience")] ?? "", exerciseKey,
     // La fiche de l'expérience : la page 1 côté membre et son encadré, le défi, la police, « Pour aller plus loin »
     presentation: text(page, "Présentation"), steps: text(page, "Ce que vous allez vivre"), challenge, font: fontOfLabel(choice(page, "Police")), textSize: sizeOfLabel(choice(page, "Taille du texte")), further: relations(page, "Pour aller plus loin"),

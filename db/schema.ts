@@ -721,7 +721,8 @@ export const courseLessons = pgTable(
     status: contentStatusEnum("status").notNull().default("brouillon"),
     intention: text("intention").notNull().default(""),
     durationMin: integer("duration_min"),
-    videoUrl: text("video_url").notNull().default(""),
+    videoUrl: text("video_url").notNull().default(""), // « Vidéo » : la vidéo principale (leçon classique) ou « Le mot de Laura »
+    format: varchar("format", { length: 16 }).notNull().default("experience"), // « Type de leçon » : classique ou experience
     testUrl: text("test_url").notNull().default(""),
     experiencePart: varchar("experience_part", { length: 16 }).notNull().default(""), // « Partie de l'expérience » : presentation, experience, prolonger
     exerciseKey: varchar("exercise_key", { length: 40 }).notNull().default(""), // « Exercice intégré » : constellation…, vide = aucun
@@ -835,6 +836,35 @@ export const moduleProgress = pgTable(
 );
 
 // Données privées, chiffrées par server/lib/privateBox.ts : visibles du seul membre, sauf ce qu'il partage.
+// Les commentaires d'une leçon (classique ou expérience), réponses sur un niveau ; « Visible seulement par Laura »
+export const lessonComments = pgTable(
+  "lesson_comments",
+  {
+    id: serial("id").primaryKey(),
+    lessonId: integer("lesson_id").notNull().references(() => courseLessons.id, { onDelete: "cascade" }),
+    memberId: integer("member_id").notNull().references(() => members.id, { onDelete: "cascade" }),
+    parentId: integer("parent_id"),
+    body: text("body").notNull(),
+    privateToCoach: boolean("private_to_coach").notNull().default(false),
+    readByCoachAt: timestamp("read_by_coach_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    deletedAt: timestamp("deleted_at", { withTimezone: true }),
+  },
+  (t) => ({ lessonIdx: index("lesson_comments_lesson_idx").on(t.lessonId, t.createdAt), parentIdx: index("lesson_comments_parent_idx").on(t.parentId) })
+);
+
+export type LessonComment = typeof lessonComments.$inferSelect;
+
+export const commentLikes = pgTable(
+  "comment_likes",
+  {
+    commentId: integer("comment_id").notNull().references(() => lessonComments.id, { onDelete: "cascade" }),
+    memberId: integer("member_id").notNull().references(() => members.id, { onDelete: "cascade" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (t) => ({ pk: primaryKey({ columns: [t.commentId, t.memberId] }) })
+);
+
 export const journalEntries = pgTable(
   "journal_entries",
   {
