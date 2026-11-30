@@ -197,15 +197,39 @@ export function DocToolbar() {
 // question : une « question clé », une puce qui finit par « ? » ; le membre y répond, où qu’elle soit dans la page
 type Insert = { kind: TextKind } | { question: true } | { media: "image" | "video" | "audio" | "file" | "link" | "divider" };
 /**
- * La barre fixe d'une section du Studio (maquette) : B, I et Lien agissent sur le texte où l'on écrit ; Titre, Citation et
- * Image ajoutent un bloc à la fin de la section. La barre flottante (DocToolbar) reste pour le reste des styles.
+ * La barre unique d'une section du Studio (1er déc. 2026) : B, I, Lien dans le texte ; Titre, Citation, Liste
+ * changent le paragraphe où l'on écrit (ou en ajoutent un s'il n'y en a pas) ; Image ouvre la fenêtre de choix ;
+ * « Insérer » propose le reste (vidéo, audio, fichier, question clé, encadré, repli, séparateur).
+ * La ligne « + » du bas n'existe plus dans le Studio ; « / » reste un raccourci clavier.
  */
+const INSERT_MORE: { label: string; icon: ReactNode; insert: Insert }[] = [
+  { label: "Vidéo", icon: <Video size={14} />, insert: { media: "video" } },
+  { label: "Audio", icon: <Headphones size={14} />, insert: { media: "audio" } },
+  { label: "Fichier", icon: <FileUp size={14} />, insert: { media: "file" } },
+  { label: "Question clé", icon: <CircleHelp size={14} />, insert: { question: true } },
+  { label: "Encadré", icon: <Megaphone size={14} />, insert: { kind: "callout" } },
+  { label: "Repli", icon: <ChevronRight size={14} />, insert: { kind: "toggle" } },
+  { label: "Séparateur", icon: <Minus size={14} />, insert: { media: "divider" } },
+];
+
 export function SectionToolbar({ onInsert, onImage }: { onInsert: (b: CourseBlock) => void; onImage?: () => void }) {
   const doc = useContext(DocContext);
   const a = doc?.active && !doc.active.editor.isDestroyed ? doc.active : null;
   const img = useUpload("courseImage");
+  const [more, setMore] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!more) return;
+    const close = (e: MouseEvent) => { if (box.current && !box.current.contains(e.target as Node)) setMore(false); };
+    document.addEventListener("mousedown", close);
+    return () => document.removeEventListener("mousedown", close);
+  }, [more]);
   const keep = (e: ReactPointerEvent | React.MouseEvent) => e.preventDefault();
   const btn = "min-w-9 min-h-8 px-1.5 border-0 bg-transparent cursor-pointer text-[13px] disabled:opacity-40";
+  const on = { color: "var(--pf-red, #a83932)" };
+  const sep = <span aria-hidden="true" className="w-px h-4 mx-1" style={{ background: "#E5DED6" }} />;
+  // Titre, Citation, Liste : le paragraphe où l'on écrit change de forme (un second clic le remet en paragraphe)
+  const shape = (k: TextKind) => { if (a) a.setKind(a.type === k ? "paragraph" : k); else onInsert(makeText(k)); };
   const link = () => {
     const raw = window.prompt("Adresse du lien (https://…)")?.trim();
     if (!raw) return;
@@ -218,16 +242,32 @@ export function SectionToolbar({ onInsert, onImage }: { onInsert: (b: CourseBloc
     try { const r = await img.upload(f); if (r.publicUrl) onInsert({ id: newId(), type: "image", url: r.publicUrl, caption: "" }); } catch (e) { toast.error(e instanceof Error ? e.message : "Envoi impossible"); }
   };
   return (
-    <div role="toolbar" aria-label="Mise en forme" className="flex flex-wrap gap-1">
-      <button type="button" className={btn} style={{ fontWeight: 500 }} disabled={!a} onMouseDown={keep} onClick={() => a?.editor.chain().focus().toggleBold().run()}>B</button>
-      <button type="button" className={btn} style={{ fontStyle: "italic" }} disabled={!a} onMouseDown={keep} onClick={() => a?.editor.chain().focus().toggleItalic().run()}>I</button>
-      <button type="button" className={btn} onMouseDown={keep} onClick={() => onInsert(makeText("heading"))}>Titre</button>
-      <button type="button" className={btn} onMouseDown={keep} onClick={() => onInsert(makeText("quote"))}>Citation</button>
+    <div role="toolbar" aria-label="Mise en forme" className="flex flex-wrap items-center gap-1" data-doc-toolbar>
+      <button type="button" className={btn} style={{ fontWeight: 500 }} disabled={!a} title="Gras" onMouseDown={keep} onClick={() => a?.editor.chain().focus().toggleBold().run()}>B</button>
+      <button type="button" className={btn} style={{ fontStyle: "italic" }} disabled={!a} title="Italique" onMouseDown={keep} onClick={() => a?.editor.chain().focus().toggleItalic().run()}>I</button>
       <button type="button" className={btn} onMouseDown={keep} onClick={link}>Lien</button>
-      {/* L'image : la fenêtre de choix (ordinateur, Unsplash, adresse) quand le Studio la fournit, sinon l'ordinateur */}
+      {sep}
+      <button type="button" className={btn} style={a?.type === "heading" ? on : undefined} aria-pressed={a?.type === "heading"} onMouseDown={keep} onClick={() => shape("heading")}>Titre</button>
+      <button type="button" className={btn} style={a?.type === "quote" ? on : undefined} aria-pressed={a?.type === "quote"} onMouseDown={keep} onClick={() => shape("quote")}>Citation</button>
+      <button type="button" className={btn} style={a?.type === "bullet" ? on : undefined} aria-pressed={a?.type === "bullet"} onMouseDown={keep} onClick={() => shape("bullet")}>Liste</button>
+      {sep}
       {onImage
         ? <button type="button" className={btn} onMouseDown={keep} onClick={onImage}>Image</button>
         : <label className={`${btn} inline-flex items-center`}>{img.busy ? `Image… ${img.progress ?? 0} %` : "Image"}<input type="file" accept="image/jpeg,image/png,image/webp,image/gif" className="hidden" onChange={(e) => { void image(e.target.files?.[0]); e.target.value = ""; }} /></label>}
+      <div ref={box} className="relative ml-auto">
+        <button type="button" aria-haspopup="menu" aria-expanded={more} className="inline-flex items-center gap-1 px-2.5 min-h-8 text-[12px] cursor-pointer bg-transparent" style={{ border: "1px solid #E5DED6", color: "var(--pf-ink, #2b2622)" }} onMouseDown={keep} onClick={() => setMore(!more)}>
+          <Plus size={13} /> Insérer <ChevronDown size={13} />
+        </button>
+        {more && (
+          <div role="menu" className="absolute right-0 top-full mt-1 z-30 w-48 py-1 bg-white" style={{ border: "1px solid #EFEAE4", boxShadow: "0 8px 24px rgba(33,30,28,.08)" }}>
+            {INSERT_MORE.map((it) => (
+              <button key={it.label} type="button" role="menuitem" className="w-full flex items-center gap-2.5 px-3 py-2 text-left text-[13px] bg-transparent border-0 cursor-pointer hover:bg-[#FBF9F6]" onMouseDown={keep} onClick={() => { setMore(false); onInsert(makeFrom(it.insert)); }}>
+                <span className="pf-muted inline-flex">{it.icon}</span>{it.label}
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
     </div>
   );
 }
@@ -516,13 +556,13 @@ const Row = memo(function Row({ b, index, total, number, marker, variant, placeh
 
 /* ───────────── Les blocs d'une rubrique ───────────── */
 
-type Props = { blocks: CourseBlock[]; onChange: (b: CourseBlock[]) => void; label: string; marker?: string; addLabel?: string; addKind?: TextKind; placeholder?: string; variant?: Variant; emptyHeight?: boolean };
+type Props = { blocks: CourseBlock[]; onChange: (b: CourseBlock[]) => void; label: string; marker?: string; addLabel?: string; addKind?: TextKind; placeholder?: string; variant?: Variant; emptyHeight?: boolean; bare?: boolean };
 
 /**
  * Écrire comme dans un document : Entrée crée le bloc suivant, Retour arrière recolle au précédent, les flèches passent d'un bloc à l'autre,
  * « / » ouvre le menu. Chaque bloc reste un bloc Notion : rien de ce que Notion contient ne change de forme.
  */
-export function BlockEditor({ blocks, onChange, label, marker, addLabel, addKind = "paragraph", placeholder = "Écrivez, ou tapez « / » pour insérer un bloc…", variant = "document", emptyHeight }: Props) {
+export function BlockEditor({ blocks, onChange, label, marker, addLabel, addKind = "paragraph", placeholder = "Écrivez, ou tapez « / » pour insérer un bloc…", variant = "document", emptyHeight, bare }: Props) {
   const doc = useContext(DocContext);
   const wrap = useRef<HTMLDivElement>(null);
   const wantFocus = useRef<{ key: string; at: "start" | "end" } | null>(null);
@@ -774,7 +814,7 @@ export function BlockEditor({ blocks, onChange, label, marker, addLabel, addKind
 
   return (
     <div className="flex flex-col" aria-label={label} role="group">
-      <div ref={wrap} className={`flex flex-col gap-1 relative ${emptyHeight ? "cr-writing" : ""}`} onDragStart={(e) => e.preventDefault()} onClick={(e) => { if (e.target === e.currentTarget) add(); }}>
+      <div ref={wrap} className={`flex flex-col gap-1 relative ${emptyHeight ? "cr-writing" : ""} ${bare ? "cr-bare" : ""}`} onDragStart={(e) => e.preventDefault()} onClick={(e) => { if (e.target === e.currentTarget) add(); }}>
         {blocks.map((b, i) => (
           <div key={keyOf(b)} data-block-key={keyOf(b)} className="relative">
             {drag && dropAt === i && <Marker edge="top" />}
@@ -784,7 +824,10 @@ export function BlockEditor({ blocks, onChange, label, marker, addLabel, addKind
           </div>
         ))}
       </div>
-      <button type="button" className="cr-add" onClick={add}><Plus size={15} /> {addLabel ?? "Cliquez ou tapez « / » pour ajouter un bloc"}</button>
+      {/* Studio (« bare ») : pas de ligne « + », un clic dans le vide sous le texte suffit pour écrire */}
+      {bare
+        ? <button type="button" aria-label="Écrire à la suite" className="block w-full min-h-10 cursor-text bg-transparent border-0 text-left text-[13px] p-muted" onClick={add}>{blocks.length ? "" : "Écrivez ici…"}</button>
+        : <button type="button" className="cr-add" onClick={add}><Plus size={15} /> {addLabel ?? "Cliquez ou tapez « / » pour ajouter un bloc"}</button>}
       {drag && createPortal(
         <div ref={ghost} aria-hidden="true" className="p-card fixed left-0 top-0 z-[60] flex items-center gap-2 px-3 py-2.5 text-[14px] font-medium pointer-events-none" style={{ width: Math.min(grabbed.current.width, 480), boxShadow: "0 12px 32px rgba(0, 0, 0, .18)", transform: `translate3d(${pointer.current.x - 20}px, ${pointer.current.y - 20}px, 0)` }}>
           <GripVertical size={16} className="flex-none p-muted" /><span className="truncate">{grabbed.current.title}</span>

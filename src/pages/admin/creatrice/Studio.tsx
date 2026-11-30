@@ -122,7 +122,7 @@ function StudioPage({ m, lessonId, onPick }: { m: Mod; lessonId: number; onPick:
         : (
           <>
             <div className="mt-3.5 pb-2.5" style={{ borderBottom: "1px solid var(--pf-line)" }}><SectionToolbar onInsert={(b) => setSection(sec.uid, { blocks: [...sec.blocks, b] })} onImage={() => setPickingFor(sec.uid)} /></div>
-            <div className="pt-4"><BlockEditor label={sec.title} emptyHeight blocks={sec.blocks} onChange={(b) => setSection(sec.uid, { blocks: b })} /></div>
+            <div className="pt-4"><BlockEditor label={sec.title} bare placeholder="Écrivez ici…" blocks={sec.blocks} onChange={(b) => setSection(sec.uid, { blocks: b })} /></div>
           </>
         )}
     </section>
