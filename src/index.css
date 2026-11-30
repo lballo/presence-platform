@@ -233,6 +233,16 @@
   .p-rich a { @apply underline; color: var(--p-accent-text); }
   .p-rich img { @apply max-w-full h-auto rounded-2xl; }
   .p-rich hr { border-color: var(--p-line); }
+  /* Un tableau Notion : lisible, en-tête en valeur, défilement de côté sur téléphone */
+  .p-table-wrap { overflow-x: auto; border: 1px solid var(--p-line); border-radius: 16px; }
+  .p-table { width: 100%; border-collapse: collapse; font-size: 0.9em; line-height: 1.55; }
+  .p-table th, .p-table td { padding: 0.7em 1em; text-align: left; vertical-align: top; border-bottom: 1px solid var(--p-line); overflow-wrap: normal; hyphens: manual; } /* jamais un mot coupé en deux */
+  .p-table thead th { background: var(--p-surface-2); font-weight: 600; }
+  .p-table tbody tr:last-child > * { border-bottom: 0; }
+  .p-table tbody th { font-weight: 600; }
+  .p-table tbody tr:nth-child(even) { background: color-mix(in srgb, var(--p-surface-2) 45%, transparent); }
+  /* Une question posée au fil du texte : son champ de réponse, avec de l'air autour */
+  .p-read .p-rich .p-asked { margin-top: 1.4em; }
   /*
    * Lire une expérience (Laura, 30 nov. 2026) : un texte aéré qui donne envie d'être lu.
    * Des interlignes larges, de l'air entre les paragraphes, et toujours un espace entre un titre et le texte qui le suit.

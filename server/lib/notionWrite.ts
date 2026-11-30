@@ -109,11 +109,11 @@ function stableIds(oldList: CourseBlock[], newList: CourseBlock[]): Set<string> 
   return keep;
 }
 
-/** Un bloc que l'application ne sait pas afficher ne disparaît jamais, même si l'éditeur l'a oublié. */
+/** Un bloc que l'application ne sait pas modifier (bloc inconnu, tableau) ne disparaît jamais, même si l'éditeur l'a oublié. */
 function keepUnknown(oldList: CourseBlock[], newList: CourseBlock[]): CourseBlock[] {
   const out = [...newList];
   const ids = new Set(newList.map((b) => b.id));
-  oldList.forEach((b, i) => { if (b.type === "unknown" && !ids.has(b.id)) out.splice(Math.min(i, out.length), 0, b); });
+  oldList.forEach((b, i) => { if ((b.type === "unknown" || b.type === "table") && !ids.has(b.id)) out.splice(Math.min(i, out.length), 0, b); });
   return out;
 }
 

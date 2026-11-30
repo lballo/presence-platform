@@ -1,7 +1,7 @@
 import { eq } from "drizzle-orm";
 import { getDb } from "../queries/connection";
 import { courseLessons, journalEntries, methodModules, type Member } from "../../db/schema";
-import { isQuestion, type CourseBlock } from "./courseBlocks";
+import { lessonQuestions, type CourseBlock } from "./courseBlocks";
 import { brickName, isPart, memberPaths, PARTS, type MemberPath } from "./experiencePath";
 import { open } from "./privateBox";
 
@@ -56,7 +56,6 @@ export type ExperienceAnswers = { lessonId: number | null; title: string; href: 
 export type ModuleAnswers = { moduleId: number | null; name: string; axis: string; experiences: ExperienceAnswers[] };
 export type AnswerBook = { formations: { title: string; modules: ModuleAnswers[] }[]; others: ModuleAnswers[]; count: number };
 
-const flatten = (blocks: CourseBlock[]): CourseBlock[] => blocks.flatMap((b) => [b, ...("children" in b && b.children ? flatten(b.children) : [])]);
 
 /** L'adresse d'un exercice : l'expérience principale se vit dans l'étape « L'expérience », les autres sur leur page. */
 const hrefOf = (r: OpenedRow) => {
@@ -70,7 +69,7 @@ const hrefOf = (r: OpenedRow) => {
 function sortAnswers(rows: OpenedRow[]): OpenedRow[] {
   const order = (r: OpenedRow) => {
     if (r.questionId === NOTE) return Number.MAX_SAFE_INTEGER;
-    const ids = flatten((r.lessonContent?.rubrics?.exercice ?? []) as CourseBlock[]).filter(isQuestion).map((b) => b.id);
+    const ids = lessonQuestions(r.lessonContent?.rubrics as Partial<Record<string, CourseBlock[]>> | undefined).map((b) => b.id);
     const i = ids.indexOf(r.questionId);
     return i >= 0 ? i : ids.length + 1;
   };

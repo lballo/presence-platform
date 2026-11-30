@@ -342,6 +342,17 @@ function MediaFields({ b, set }: { b: CourseBlock; set: (p: Partial<CourseBlock>
     );
     case "link": return <div className="cr-drop flex-wrap"><Link2 size={18} className="flex-none" /><input className={line} value={b.url} onChange={(e) => set({ url: e.target.value })} placeholder="https://…" aria-label="Adresse du lien" /><input className={line} value={b.title} onChange={(e) => set({ title: e.target.value })} placeholder="Texte affiché" aria-label="Texte du lien" /></div>;
     case "divider": return <hr className="my-3 border-0 border-t" style={{ borderColor: "var(--p-line)" }} />;
+    case "table": return (
+      // Un tableau Notion : les membres le voient tel quel ; il se modifie dans Notion, jamais ici
+      <div className="flex flex-col gap-1.5">
+        <div className="overflow-x-auto rounded-xl border" style={{ borderColor: "var(--p-line)" }}>
+          <table className="w-full border-collapse text-[13.5px] leading-snug">
+            <tbody>{b.rows.map((r, i) => <tr key={i} style={b.header && i === 0 ? { background: "var(--p-surface-2)", fontWeight: 600 } : undefined}>{r.map((c, j) => <td key={j} className="px-3 py-2 align-top border-b" style={{ borderColor: "var(--p-line)" }} dangerouslySetInnerHTML={{ __html: c }} />)}</tr>)}</tbody>
+          </table>
+        </div>
+        <span className="text-[12px] p-muted">Tableau Notion : les membres le voient ainsi. Il se modifie dans Notion.</span>
+      </div>
+    );
     case "unknown": return <p className="m-0 text-[13px] p-muted">Bloc Notion de type « {b.notionType} » : les membres ne le voient pas. Il reste tel quel dans Notion.</p>;
     default: return null;
   }
@@ -442,8 +453,8 @@ const Row = memo(function Row({ b, index, total, number, marker, variant, placeh
       <div className="cr-float" onMouseDown={(e) => e.preventDefault()}>
         <button type="button" aria-label="Monter le bloc" disabled={index === 0} className="cr-float-btn" onClick={() => act.current.move(k, -1)}><ArrowUp size={14} /></button>
         <button type="button" aria-label="Descendre le bloc" disabled={index === total - 1} className="cr-float-btn" onClick={() => act.current.move(k, 1)}><ArrowDown size={14} /></button>
-        <button type="button" aria-label="Dupliquer le bloc" disabled={b.type === "unknown"} className="cr-float-btn" onClick={() => act.current.copy(k)}><Copy size={14} /></button>
-        <button type="button" aria-label="Supprimer le bloc" disabled={b.type === "unknown"} className="cr-float-btn p-muted" onClick={() => act.current.remove(k)}><Trash2 size={14} /></button>
+        <button type="button" aria-label="Dupliquer le bloc" disabled={b.type === "unknown" || b.type === "table"} className="cr-float-btn" onClick={() => act.current.copy(k)}><Copy size={14} /></button>
+        <button type="button" aria-label="Supprimer le bloc" disabled={b.type === "unknown" || b.type === "table"} className="cr-float-btn p-muted" onClick={() => act.current.remove(k)}><Trash2 size={14} /></button>
       </div>
       {isText(b) ? (
         <div className={b.type === "callout" ? "flex gap-3 items-start rounded-xl p-3.5" : "flex gap-2.5 items-start"} style={b.type === "callout" ? { background: "var(--p-accent-soft)" } : undefined}>

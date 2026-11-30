@@ -39,7 +39,7 @@ const DAY = 86400000;
 
 const blockInput = z.object({
   id: z.string().max(64),
-  type: z.enum(["paragraph", "bullet", "number", "quote", "heading", "callout", "toggle", "divider", "image", "video", "file", "audio", "link", "unknown"]),
+  type: z.enum(["paragraph", "bullet", "number", "quote", "heading", "callout", "toggle", "divider", "image", "video", "file", "audio", "link", "table", "unknown"]),
   html: z.string().max(20000).optional(),
   level: z.union([z.literal(2), z.literal(3)]).optional(),
   emoji: z.string().max(16).optional(),
@@ -79,6 +79,9 @@ function cleanBlock(input: BlockInput, old: Map<string, CourseBlock>): CourseBlo
       return { id, type: "audio", url: webUrl(input.url, "Audio"), title: (input.title ?? "").trim().slice(0, 300), caption: (input.caption ?? "").trim().slice(0, 1000), ...(known && "sourceKey" in known && known.sourceKey ? { sourceKey: known.sourceKey } : {}) };
     case "link":
       return { id, type: "link", url: webUrl(input.url, "Lien"), title: input.title ?? "" };
+    // Un tableau se modifie dans Notion : on garde le nôtre, jamais ce que le navigateur renvoie
+    case "table":
+      return known?.type === "table" ? known : null;
     default:
       return known?.type === "unknown" ? known : null; // jamais créé depuis l'application
   }

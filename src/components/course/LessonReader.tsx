@@ -6,7 +6,7 @@ import { trpc, type RouterOutputs } from "@/providers/trpc";
 import { VideoEmbed } from "@/components/VideoEmbed";
 import type { TestResult } from "@/lib/courseTest";
 import { lessonBackHref } from "@/lib/experiences";
-import { exerciseKeyIn, LESSON_TYPE_LABEL, readingStyle, type CourseBlock } from "../../../server/lib/courseBlocks";
+import { exerciseKeyIn, isAskedQuestion, LESSON_TYPE_LABEL, readingStyle, type CourseBlock } from "../../../server/lib/courseBlocks";
 import { FurtherList } from "./FurtherList";
 import { ExerciseFrame } from "./ExerciseFrame";
 import { BlockList } from "./Blocks";
@@ -69,7 +69,8 @@ export function LessonBody({ m, noVideo, hideSummary, hideExercise }: { m: Live 
     <>
 
       {m.videoUrl && !noVideo && <VideoEmbed url={m.videoUrl} title={m.title} />}
-      {hasContent(r.contenu) && <Rubric title="Contenu"><BlockList blocks={r.contenu} /></Rubric>}
+      {/* Une puce qui finit par « ? » dans le contenu devient un champ de réponse, à sa place (Laura, 30 nov. 2026) */}
+      {hasContent(r.contenu) && <Rubric title="Contenu"><BlockList blocks={r.contenu} question={(b) => (isAskedQuestion(b) ? <Answer lessonId={m.id} questionId={b.id} label={"html" in b ? b.html : ""} saved={live?.answers.find((a) => a.questionId === b.id)} preview={!live} /> : null)} /></Rubric>}
       {!hideSummary && steps.length > 0 && (
         <aside className="p-6 flex flex-col gap-[18px] rounded-[20px]" style={{ border: "1px solid var(--p-line)", background: "var(--p-surface)" }} aria-label="Ce que vous allez vivre">
           <div className="flex flex-col gap-2.5">

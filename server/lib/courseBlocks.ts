@@ -15,6 +15,8 @@ export type CourseBlock =
   | { id: string; type: "file"; url: string; name: string; sourceKey?: string }
   | { id: string; type: "audio"; url: string; title: string; caption: string; sourceKey?: string }
   | { id: string; type: "link"; url: string; title: string }
+  // Un tableau Notion : ses lignes en HTML (texte enrichi converti), la première pouvant servir d'en-tête. Il se modifie dans Notion.
+  | { id: string; type: "table"; rows: string[][]; header: boolean; rowHeader: boolean }
   | { id: string; type: "unknown"; notionType: string };
 
 /** Les rubriques d'une page de leçon, dans l'ordre de la page Notion. */
@@ -134,3 +136,14 @@ export const lineOfBlocks = (blocks: CourseBlock[]) => stepsOfBlocks(blocks).joi
 
 /** Une question d'exercice : chaque puce de la rubrique Exercice. */
 export const isQuestion = (b: CourseBlock) => b.type === "bullet" || b.type === "number";
+
+/**
+ * Une question posée au fil du texte (Laura, 30 nov. 2026) : une puce ou un numéro qui finit par « ? », où qu'il soit.
+ * Les autres listes du contenu restent des listes ; dans la rubrique Exercice, toute puce reste une question.
+ */
+export const isAskedQuestion = (b: CourseBlock) => isQuestion(b) && "html" in b && /\?[\s\u00a0»"”)]*$/.test(plainOf(b.html));
+
+const flattenBlocks = (blocks: CourseBlock[]): CourseBlock[] => blocks.flatMap((b) => [b, ...("children" in b && b.children ? flattenBlocks(b.children) : [])]);
+/** Les questions d'une expérience, dans l'ordre de la page : celles du contenu, puis celles de l'Exercice. */
+export const lessonQuestions = (rubrics: Partial<Record<string, CourseBlock[]>> | undefined): CourseBlock[] =>
+  [...flattenBlocks(rubrics?.contenu ?? []).filter(isAskedQuestion), ...flattenBlocks(rubrics?.exercice ?? []).filter(isQuestion)];

@@ -140,8 +140,8 @@ export function integrationId(): Promise<string> {
   return botId;
 }
 
-/** Ces blocs ont leur propre vie dans Notion : on ne descend pas dedans. */
-const OPAQUE = new Set(["child_page", "child_database", "synced_block", "column_list", "table", "unsupported"]);
+/** Ces blocs ont leur propre vie dans Notion : on ne descend pas dedans. Un tableau, si : ses lignes sont ses enfants. */
+const OPAQUE = new Set(["child_page", "child_database", "synced_block", "column_list", "unsupported"]);
 
 /** Les blocs d'une page, avec leurs enfants. */
 export async function getBlocks(parentId: string, depth = 0): Promise<NotionBlock[]> {

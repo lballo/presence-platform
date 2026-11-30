@@ -54,8 +54,8 @@ describe("blocs", () => {
   it("convertit les types connus, et garde les autres sans les afficher", () => {
     expect(toCourseBlock(text("paragraph", "Bonjour", "a"))).toEqual({ id: "a", type: "paragraph", html: "Bonjour" });
     expect(toCourseBlock(block("bookmark", { url: "https://exemple.org", caption: [rt("Voir")] }, "b"))).toEqual({ id: "b", type: "link", url: "https://exemple.org", title: "Voir" });
-    expect(toCourseBlock(block("table", {}, "c"))).toEqual({ id: "c", type: "unknown", notionType: "table" });
-    expect(memberBlocks([{ id: "c", type: "unknown", notionType: "table" }])).toEqual([]);
+    expect(toCourseBlock(block("child_database", {}, "c"))).toEqual({ id: "c", type: "unknown", notionType: "child_database" });
+    expect(memberBlocks([{ id: "c", type: "unknown", notionType: "child_database" }])).toEqual([]);
   });
   it("le lien d'un fichier Notion change, sa clé non", () => {
     const b = toCourseBlock(block("image", { type: "file", file: { url: "https://s3/x/photo.png?sig=1" }, caption: [] }));
@@ -66,7 +66,7 @@ describe("blocs", () => {
     expect(sameBlock({ id: "a", type: "paragraph", html: "Un mot" }, { id: "a", type: "paragraph", html: "Deux mots" })).toBe(false);
   });
   it("un bloc inconnu n'est jamais écrit", () => {
-    expect(toNotionBlock({ id: "a", type: "unknown", notionType: "table" })).toBeNull();
+    expect(toNotionBlock({ id: "a", type: "unknown", notionType: "child_database" })).toBeNull();
   });
   it("une image part avec son adresse externe", () => {
     expect(toNotionBlock({ id: "a", type: "image", url: "https://x/i.png", caption: "Légende" })).toMatchObject({ type: "image", image: { type: "external", external: { url: "https://x/i.png" } } });

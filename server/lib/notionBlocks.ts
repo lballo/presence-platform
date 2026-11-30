@@ -122,6 +122,12 @@ export function toCourseBlock(raw: NotionBlock): CourseBlock {
     case "bookmark":
     case "embed":
     case "link_preview": return { id: raw.id, type: "link", url: v.url ?? "", title: richTextToPlain(v.caption) };
+    case "table": {
+      // Les lignes sont les enfants du tableau ; une cellule est un texte enrichi
+      const t = (raw.table ?? {}) as { has_column_header?: boolean; has_row_header?: boolean };
+      const rows = (raw.children ?? []).filter((c) => c.type === "table_row").map((c) => ((c.table_row as { cells?: RichText[][] } | undefined)?.cells ?? []).map((cell) => richTextToHtml(cell)));
+      return { id: raw.id, type: "table", rows, header: !!t.has_column_header, rowHeader: !!t.has_row_header };
+    }
     default: return { id: raw.id, type: "unknown", notionType: raw.type };
   }
 }
@@ -267,6 +273,8 @@ function notionValue(b: CourseBlock): { type: string; value: Record<string, unkn
     case "file": return { type: "file", value: { ...external(b.url), name: b.name.slice(0, 100), caption: [] } };
     case "audio": return { type: "audio", value: { ...external(b.url), caption: plainToRichText([b.title.trim(), b.caption.trim()].filter(Boolean).join("\n")) } };
     case "link": return { type: "bookmark", value: { url: b.url, caption: plainToRichText(b.title) } };
+    // Les lignes ne se comparent pas ici : un tableau se modifie dans Notion, l'application ne le réécrit jamais
+    case "table": return { type: "table", value: { table_width: Math.max(1, ...b.rows.map((r) => r.length)), has_column_header: b.header, has_row_header: b.rowHeader } };
     default: return null;
   }
 }
@@ -275,12 +283,19 @@ function notionValue(b: CourseBlock): { type: string; value: Record<string, unkn
 export function toNotionBlock(b: CourseBlock, depth = 0): Record<string, unknown> | null {
   const n = notionValue(b);
   if (!n) return null;
+  if (b.type === "table") {
+    // Copier une expérience copie ses tableaux : les lignes partent avec le tableau
+    const width = n.value.table_width as number;
+    const rows = b.rows.map((r) => ({ object: "block", type: "table_row", table_row: { cells: Array.from({ length: width }, (_, i) => htmlToRichText(r[i] ?? "")) } }));
+    return { object: "block", type: "table", table: { ...n.value, children: rows } };
+  }
   const kids = "children" in b && b.children?.length && depth < 1 ? b.children.map((c) => toNotionBlock(c, depth + 1)).filter(Boolean) : [];
   return { object: "block", type: n.type, [n.type]: { ...n.value, ...(kids.length ? { children: kids } : {}) } };
 }
 
 /** La mise à jour d'un bloc existant. */
 export function blockPatch(b: CourseBlock): Record<string, unknown> | null {
+  if (b.type === "table") return null; // ses lignes se modifient dans Notion
   const n = notionValue(b);
   if (!n) return null;
   return { [n.type]: n.value };

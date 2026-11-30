@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { lessonContentFromBlocks, lessonIssues, sameBlock, toCourseBlock, toNotionBlock } from "./notionBlocks";
-import { challengeBlocks, exerciseKeyIn, paragraphsOf, readingStyle, sizeLabel, sizeOfLabel, type CourseBlock } from "./courseBlocks";
+import { blockPatch, lessonContentFromBlocks, lessonIssues, sameBlock, toCourseBlock, toNotionBlock } from "./notionBlocks";
+import { challengeBlocks, exerciseKeyIn, isAskedQuestion, lessonQuestions, paragraphsOf, readingStyle, sizeLabel, sizeOfLabel, type CourseBlock } from "./courseBlocks";
 import { exerciseKeyOfTitle, exerciseTitleOf } from "./exerciseList";
 import { brickSummary } from "./experiencePath";
 import type { NotionBlock, RichText } from "./notion";
@@ -97,5 +97,51 @@ describe("taille du texte d'une expérience", () => {
     expect(readingStyle("cormorant", "")["--p-read-scale"]).toBe(1.16);
     expect(readingStyle("cormorant", "grande")["--p-read-scale"]).toBe(1.322);
     expect(readingStyle("cormorant")["fontFamily"]).toMatch(/Cormorant Garamond/);
+  });
+});
+
+describe("tableau Notion", () => {
+  const row = (...cells: string[]) => block("table_row", { cells: cells.map((c) => [rt(c)]) });
+  const table = { ...block("table", { table_width: 3, has_column_header: true, has_row_header: false }, "t1"), children: [row("Au féminin", "Au masculin", "Ce que porte cet archétype"), row("La sensible", "Le sensible", "Ressent et exprime ses émotions")] };
+
+  it("se lit avec ses lignes et son en-tête", () => {
+    const b = toCourseBlock(table);
+    expect(b).toEqual({ id: "t1", type: "table", header: true, rowHeader: false, rows: [["Au féminin", "Au masculin", "Ce que porte cet archétype"], ["La sensible", "Le sensible", "Ressent et exprime ses émotions"]] });
+  });
+
+  it("n'est plus signalé comme bloc non affiché", () => {
+    const content = lessonContentFromBlocks([text("heading_2", "Contenu"), table]);
+    expect(lessonIssues(content, { challenge: "", testProblem: "" }).join()).not.toMatch(/table/);
+  });
+
+  it("se recopie avec ses lignes, mais ne se réécrit jamais depuis l'application", () => {
+    const b = toCourseBlock(table);
+    const n = toNotionBlock(b) as { type: string; table: { table_width: number; has_column_header: boolean; children: { table_row: { cells: unknown[][] } }[] } };
+    expect(n.type).toBe("table");
+    expect(n.table.table_width).toBe(3);
+    expect(n.table.has_column_header).toBe(true);
+    expect(n.table.children).toHaveLength(2);
+    expect(n.table.children[1].table_row.cells).toHaveLength(3);
+    expect(blockPatch(b)).toBeNull();
+  });
+});
+
+describe("questions posées au fil du texte", () => {
+  const bullet = (id: string, html: string) => ({ id, type: "bullet", html }) as CourseBlock;
+  it("une puce qui finit par « ? » est une question, les autres restent des listes", () => {
+    expect(isAskedQuestion(bullet("a", "Quelles facettes de ma personnalité est-ce que je reconnais?"))).toBe(true);
+    expect(isAskedQuestion(bullet("b", "Qu’est-ce que je m’autorise pas à être&nbsp;?"))).toBe(true);
+    expect(isAskedQuestion(bullet("c", "« Comment puis-je l’exprimer plus tôt ? »"))).toBe(true);
+    expect(isAskedQuestion(bullet("d", "ce qui vous agace fortement chez quelqu'un d'autre ;"))).toBe(false);
+    expect(isAskedQuestion({ id: "e", type: "paragraph", html: "Que ressentez-vous ?" } as CourseBlock)).toBe(false);
+  });
+
+  it("les questions de la page, dans l'ordre : celles du contenu, puis toutes les puces de l'Exercice", () => {
+    const rubrics = {
+      contenu: [bullet("c1", "Une liste ;"), bullet("c2", "Que reconnaissez-vous ?"), { id: "t", type: "toggle", html: "Plus", children: [bullet("c3", "Et ensuite ?")] } as CourseBlock],
+      exercice: [bullet("x1", "Écrivez trois mots")],
+    };
+    expect(lessonQuestions(rubrics).map((b) => b.id)).toEqual(["c2", "c3", "x1"]);
+    expect(lessonQuestions(undefined)).toEqual([]);
   });
 });

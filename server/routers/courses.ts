@@ -7,7 +7,7 @@ import { courseEnrollments, courseLessonHashtags, courseLessons, journalEntries,
 import { logActivity, touchEnrollment } from "../lib/activity";
 import { answerMemory, challengeMemory, testMemory } from "../lib/coach";
 import { consentNeeded, forget, memoryLabel, memoryOrigin, memorySettings, remember } from "../lib/coachMemory";
-import { challengeBlocks, exerciseKeyIn, isQuestion, paragraphsOf, plainOf, type CourseBlock, type LessonFont, type LessonSize } from "../lib/courseBlocks";
+import { challengeBlocks, exerciseKeyIn, lessonQuestions, paragraphsOf, plainOf, type CourseBlock, type LessonFont, type LessonSize } from "../lib/courseBlocks";
 import { brickFor, brickName, brickOrder, brickSummary, memberPaths, type Brick, type MemberPath } from "../lib/experiencePath";
 import { furtherFor, lessonView, readableLesson } from "../lib/courseState";
 import { isCoachingClient } from "../lib/coachingClient";
@@ -28,7 +28,6 @@ async function notifyShared(member: { id: number; firstName: string; lastName: s
   await notify(admins.map((a) => a.id).filter((id) => id !== member.id), { title, href });
 }
 
-const flatten = (blocks: CourseBlock[]): CourseBlock[] => blocks.flatMap((b) => [b, ...("children" in b && b.children ? flatten(b.children) : [])]);
 
 /** L'adresse d'un exercice, dans son expérience (côté membre, jamais le mot « brique »). */
 export const experienceHref = (moduleId: number, lessonId: number) => `/parcours/experiences/${moduleId}/${lessonId}`;
@@ -209,7 +208,8 @@ export const coursesRouter = createRouter({
     .mutation(async ({ ctx, input }) => {
       const db = getDb();
       const { lesson, module, path } = await readableLesson(ctx.member, input.lessonId);
-      const question = input.questionId === NOTE ? null : flatten(lesson.content.rubrics?.exercice ?? []).find((b) => b.id === input.questionId && isQuestion(b));
+      // Une question de l'Exercice, ou une question posée au fil du contenu (une puce qui finit par « ? »)
+      const question = input.questionId === NOTE ? null : lessonQuestions(lesson.content.rubrics).find((b) => b.id === input.questionId);
       if (input.questionId !== NOTE && !question) throw new TRPCError({ code: "BAD_REQUEST", message: "Cette question n’existe plus dans l’expérience." });
       const where = and(eq(journalEntries.memberId, ctx.memberId), eq(journalEntries.lessonId, lesson.id), eq(journalEntries.questionId, input.questionId));
       const answer = input.answer.trim();
