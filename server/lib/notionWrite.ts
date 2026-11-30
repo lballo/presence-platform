@@ -44,7 +44,7 @@ type Status = "brouillon" | "relecture" | "publie";
 export const LESSON_STATUS = { brouillon: "Brouillon", relecture: "En relecture", publie: "Publiée" } as const;
 export const COURSE_STATUS = { brouillon: "Brouillon", relecture: "En relecture", publie: "Publiée" } as const;
 
-/** « Partie de l'expérience » : où l'expérience s'affiche dans sa brique. */
+/** Partie d'une brique dans l'ancien constructeur. « Partie de l'expérience » a quitté Notion (1er déc. 2026) : la partie ne vit plus qu'ici. */
 export const PART_LABEL = { presentation: "Présentation", experience: "L'expérience", prolonger: "Pour prolonger" } as const;
 export type PartKey = keyof typeof PART_LABEL;
 
@@ -68,7 +68,6 @@ export async function lessonProperties(p: LessonProps) {
     ...(p.format !== undefined ? { "Type de leçon": { select: { name: p.format === "classique" ? "Leçon classique" : "Expérience" } } } : {}),
     ...(p.videoUrl !== undefined ? { "Vidéo": { url: p.videoUrl.trim() || null } } : {}),
     ...(p.exerciseKey !== undefined ? { "Exercice intégré": { select: exerciseTitleOf(p.exerciseKey) ? { name: exerciseTitleOf(p.exerciseKey) } : null } } : {}),
-    ...(p.part !== undefined ? { "Partie de l'expérience": { select: p.part ? { name: PART_LABEL[p.part] } : null } } : {}),
     ...(p.presentation !== undefined ? { "Présentation": richProp(p.presentation) } : {}),
     ...(p.steps !== undefined ? { "Ce que vous allez vivre": richProp(p.steps) } : {}),
     ...(p.needs !== undefined ? { "Ce qu'il vous faut": richProp(p.needs) } : {}),
@@ -203,7 +202,7 @@ export type PageSource = { kind: "structure" } | { kind: "copie"; content: PageC
 export async function createLessonPage(p: LessonProps & { modulePageId: string; part: PartKey | "" }, source: PageSource): Promise<NotionPage> {
   const page = await createPage({
     dataSourceId: env.notionLecons,
-    properties: { ...(await lessonProperties(p)), Module: { relation: [{ id: p.modulePageId }] }, "Partie de l'expérience": { select: p.part ? { name: PART_LABEL[p.part] } : null } },
+    properties: { ...(await lessonProperties(p)), Module: { relation: [{ id: p.modulePageId }] } },
     ...(source.kind === "notion" ? { templateId: source.templateId } : {}),
   });
   if (source.kind === "structure") await appendAll(page.id, lessonSkeleton());

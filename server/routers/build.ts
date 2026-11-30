@@ -18,7 +18,7 @@ import { env } from "../lib/env";
 import { appendBlocks, getPage, listTemplates, notionReady, updatePage } from "../lib/notion";
 import { cleanInline, heading2, plainToRichText } from "../lib/notionBlocks";
 import { lastSync, linkLessonTests, refreshCourse, refreshLesson, refreshModule, syncAll, syncCoursePage, syncLessonPage, syncModulePage, syncRunning } from "../lib/notionSync";
-import { asTrpcError, assertNotionReady, assertUnchanged, COURSE_STATUS, courseProperties, createCoursePage, createLessonPage, createModulePage, LESSON_STATUS, lessonProperties, moduleProperties, PART_LABEL, richProp, writeList, writeRubrics, type PartKey } from "../lib/notionWrite";
+import { asTrpcError, assertNotionReady, assertUnchanged, COURSE_STATUS, courseProperties, createCoursePage, createLessonPage, createModulePage, LESSON_STATUS, lessonProperties, moduleProperties, richProp, writeList, writeRubrics, type PartKey } from "../lib/notionWrite";
 import { notify } from "../lib/notify";
 import { open, privateBoxReady } from "../lib/privateBox";
 import { reminderPlan, sendCourseReminder, sendMemberEmail, SKIP_LABEL } from "../lib/reminders";
@@ -179,6 +179,9 @@ async function courseStats(courseId: number) {
     })),
   };
 }
+
+/** La partie d'une brique (ancien constructeur) ne vit plus que chez nous : « Partie de l'expérience » a quitté Notion le 1er déc. 2026. */
+const setPart = (lessonId: number, part: string) => getDb().update(courseLessons).set({ experiencePart: part }).where(eq(courseLessons.id, lessonId));
 
 const lessonSummary = (l: CourseLesson) => ({ id: l.id, moduleId: l.moduleId, part: l.experiencePart, format: l.format, title: l.title, position: l.position, type: l.type, status: l.status, intention: l.intention, durationMin: l.durationMin, hasTest: !!l.testUrl, hasVideo: !!l.videoUrl, issues: l.issues, updatedAt: l.updatedAt });
 
@@ -534,6 +537,7 @@ export const buildRouter = createRouter({
       try {
         const page = await createLessonPage({ title: input.title, position: n + 1, status: "brouillon", durationMin: null, hashtags: [], modulePageId: m.notionPageId, part: input.part }, input.source);
         const row = await syncLessonPage(await getPage(page.id), m);
+        await setPart(row.id, input.part);
         await logAdmin(ctx.member, { action: "Expérience créée", targetType: "lecon", targetId: row.id, label: row.title, detail: m.title });
         return { id: row.id };
       } catch (e) { throw asTrpcError(e); }
@@ -607,6 +611,7 @@ export const buildRouter = createRouter({
         throw asTrpcError(e);
       }
       const row = await refreshLesson(l);
+      if (input.part !== undefined) await setPart(row.id, input.part);
       if (input.testId !== undefined) await linkLessonTests(row.id, test ? [test.notionPageId] : []);
       await logAdmin(ctx.member, { action: "Expérience modifiée", targetType: "lecon", targetId: row.id, label: row.title });
       return { ok: true, issues: row.issues };
@@ -631,7 +636,6 @@ export const buildRouter = createRouter({
         await assertUnchanged(l.notionPageId, l.notionEditedAt);
         const page = await updatePage(l.notionPageId, { properties: {
           Ordre: { number: i + 1 },
-          ...(changesPart ? { "Partie de l'expérience": { select: input.part ? { name: PART_LABEL[input.part as PartKey] } : null } } : {}),
           ...(changesModule ? { Module: { relation: [{ id: target.notionPageId }] } } : {}),
         } });
         await db.update(courseLessons).set({ position: i + 1, experiencePart: input.part, moduleId: target.id, notionEditedAt: new Date(page.last_edited_time), updatedAt: new Date() }).where(eq(courseLessons.id, l.id));
@@ -666,6 +670,7 @@ export const buildRouter = createRouter({
     try {
       const page = await createLessonPage({ title: `Copie de ${l.title}`.slice(0, 200), position: n + 1, status: "brouillon", durationMin: l.durationMin, hashtags: await tagNames(tags.map((t) => t.id)), modulePageId: m.notionPageId, part: (l.experiencePart || "") as PartKey | "", presentation: l.presentation, steps: l.steps, challenge: l.challenge, font: l.font, textSize: l.textSize, furtherPageIds: l.further }, { kind: "copie", content: l.content });
       const row = await syncLessonPage(await getPage(page.id), m);
+      await setPart(row.id, l.experiencePart);
       await logAdmin(ctx.member, { action: "Expérience dupliquée", targetType: "lecon", targetId: row.id, label: l.title });
       return { id: row.id };
     } catch (e) { throw asTrpcError(e); }

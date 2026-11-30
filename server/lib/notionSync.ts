@@ -129,9 +129,6 @@ export async function syncCoursePage(page: NotionPage, existing?: Course, readAt
   return row;
 }
 
-/** « Partie de l'expérience » : où la leçon s'affiche dans la page de l'expérience. Vide : comme aujourd'hui. */
-const PART_OF: Record<string, string> = { "Présentation": "presentation", "L'expérience": "experience", "L’expérience": "experience", "Pour prolonger": "prolonger" };
-
 /** Les tests d'une expérience, lus de son côté (« Tests liés ») : la relation est la même que « Leçons liées » côté catalogue. */
 export async function linkLessonTests(lessonId: number, testPageIds: string[]) {
   const db = getDb();
@@ -159,7 +156,7 @@ export async function syncLessonPage(page: NotionPage, module: Pick<MethodModule
     type: lessonTypeOf(content, { challenge, exerciseKey, linkedTest: testPages.length > 0 }), intention: "", takeaway: "",
     // Refonte du 30 nov. 2026 : « Type de leçon » (Leçon classique / Expérience, vide = Expérience) et « Vidéo » reviennent
     format: choice(page, "Type de leçon") === "Leçon classique" ? "classique" : "experience", videoUrl: url(page, "Vidéo"),
-    durationMin: num(page, "Durée estimée (min)"), testUrl, content, experiencePart: PART_OF[choice(page, "Partie de l'expérience")] ?? "", exerciseKey,
+    durationMin: num(page, "Durée estimée (min)"), testUrl, content, exerciseKey,
     // La fiche de l'expérience : la page 1 côté membre et son encadré, le défi, la police, « Pour aller plus loin »
     presentation: text(page, "Présentation"), steps: text(page, "Ce que vous allez vivre"), needs: text(page, "Ce qu'il vous faut"), keeps: text(page, "Ce que vous gardez"), challenge, font: fontOfLabel(choice(page, "Police")), textSize: sizeOfLabel(choice(page, "Taille du texte")), further: relations(page, "Pour aller plus loin"),
     issues: [...lessonIssues(content, { challenge, testProblem: testUrlProblem(testUrl, env.appUrl) }), ...copyIssues],
@@ -293,7 +290,6 @@ async function syncCatalog(since: Date | null, full: boolean | undefined, notes:
 /** Un module (une brique) : code, axe, nom, objectif, et ce que voit la personne (nom affiché, intention, étapes…). */
 export async function syncModulePage(page: NotionPage): Promise<MethodModule> {
   const code = text(page, "Code").slice(0, 16);
-  const minutes = num(page, "Durée (min)");
   // « Couverture » (ajoutée le 30 nov. 2026) : un fichier Notion est recopié chez nous une fois ; un lien externe (notre stockage, posé par le Studio) reste tel quel
   const [existing] = await getDb().select({ coverUrl: methodModules.coverUrl, coverKey: methodModules.coverKey }).from(methodModules).where(eq(methodModules.notionPageId, page.id)).limit(1);
   const file = prop(page, "Couverture")?.files?.[0] ?? null;
@@ -308,8 +304,9 @@ export async function syncModulePage(page: NotionPage): Promise<MethodModule> {
   const values = {
     coverUrl, coverKey,
     code, axis: choice(page, "Axe").slice(0, 40), title: moduleTitle(text(page, "Module"), code).slice(0, 300) || "Sans titre", objective: text(page, "Objectif"),
-    displayName: text(page, "Nom affiché").slice(0, 300), intention: text(page, "Intention"), steps: text(page, "Ce que vous allez vivre"),
-    takeaway: text(page, "Vous repartez avec"), minutes: minutes === null ? null : Math.round(minutes), problems: labels(page, "Problématiques"),
+    displayName: text(page, "Nom affiché").slice(0, 300), intention: text(page, "Intention"),
+    // « Ce que vous allez vivre », « Vous repartez avec » et « Durée (min) » n'existent plus sur les modules (1er déc. 2026) : ils vivent dans les expériences
+    problems: labels(page, "Problématiques"),
     notionEditedAt: new Date(page.last_edited_time), archivedAt: null, updatedAt: new Date(),
   };
   const [row] = await getDb().insert(methodModules).values({ notionPageId: page.id, ...values }).onConflictDoUpdate({ target: methodModules.notionPageId, set: values }).returning();
