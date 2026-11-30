@@ -10,9 +10,9 @@ import {
 import { ACTIVITY_LABEL, logActivity } from "../lib/activity";
 import { logAdmin } from "../lib/adminLog";
 import { notionKey, testUrlProblem } from "../lib/courseAccess";
-import { LESSON_RUBRICS, LESSON_TYPES, type CourseBlock, type PageContent, type Rubric, type Rubrics } from "../lib/courseBlocks";
+import { LESSON_FONT_KEYS, memberBlocks, plainOf, WRITTEN_RUBRICS, type CourseBlock, type LessonFont, type PageContent, type Rubric, type Rubrics } from "../lib/courseBlocks";
 import { brickName, brickOrder, PARTS } from "../lib/experiencePath";
-import { lessonView } from "../lib/courseState";
+import { furtherFor, lessonView } from "../lib/courseState";
 import { EMAIL_CATEGORIES, emailReady, fillTemplate, memberPreferences } from "../lib/email";
 import { env } from "../lib/env";
 import { appendBlocks, getPage, listTemplates, notionReady, updatePage } from "../lib/notion";
@@ -90,7 +90,8 @@ const cleanList = (inputs: BlockInput[], oldList: CourseBlock[]) => {
 };
 
 const blockList = z.array(blockInput).max(300);
-const lessonRubrics = z.object({ intention: blockList, contenu: blockList, exercice: blockList, defi: blockList, plusLoin: blockList });
+// Ce que l'éditeur écrit dans la page : Contenu et Exercice (le défi est le champ « Défi » de la fiche)
+const lessonRubrics = z.object({ contenu: blockList, exercice: blockList });
 const partSchema = z.enum(["presentation", "experience", "prolonger", ""]);
 
 /** Nettoie les rubriques reçues de l'éditeur, en repartant de ce que la page contient. */
@@ -105,15 +106,12 @@ const refreshAfterFailure = async (e: unknown, refresh: () => Promise<unknown>) 
   if (!(e instanceof TRPCError && e.code === "CONFLICT")) await refresh().catch(() => undefined);
 };
 
-const escapeText = (t: string) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-
-/** L'intention existe en deux endroits : la rubrique suit le champ quand celui-ci change. */
-function followIntention(rubrics: Rubrics, intention: string, previous: string) {
-  if (intention === previous) return;
-  const list = rubrics.intention ?? (rubrics.intention = []);
-  const first = list.find((b) => b.type === "paragraph");
-  if (first && "html" in first) first.html = escapeText(intention);
-  else if (intention) list.unshift({ id: "nouveau-intention", type: "paragraph", html: escapeText(intention) });
+/** « Pour aller plus loin » : les pages Notion reliées, en expériences de l'application (dans l'ordre de la relation). */
+async function furtherIdsOf(pageIds: string[]): Promise<number[]> {
+  if (!pageIds.length) return [];
+  const rows = await getDb().select({ id: courseLessons.id, notionPageId: courseLessons.notionPageId }).from(courseLessons).where(isNull(courseLessons.archivedAt));
+  const byKey = new Map(rows.map((r) => [notionKey(r.notionPageId), r.id]));
+  return pageIds.flatMap((id) => { const found = byKey.get(notionKey(id)); return found ? [found] : []; });
 }
 
 /* ───────────── Lecture ───────────── */
@@ -473,13 +471,13 @@ export const buildRouter = createRouter({
 
   /** Créer une expérience dans une brique, à la fin d'une partie : structure de la base, ou modèle de Notion. */
   createLesson: buildProc
-    .input(z.object({ moduleId: z.number().int(), part: partSchema, title: z.string().trim().min(1, "Indiquez un titre.").max(200), type: z.enum(LESSON_TYPES).default("contenu"), intention: z.string().trim().max(600).default(""), source: z.discriminatedUnion("kind", [z.object({ kind: z.literal("structure") }), z.object({ kind: z.literal("notion"), templateId: z.string().max(64) })]) }))
+    .input(z.object({ moduleId: z.number().int(), part: partSchema, title: z.string().trim().min(1, "Indiquez un titre.").max(200), source: z.discriminatedUnion("kind", [z.object({ kind: z.literal("structure") }), z.object({ kind: z.literal("notion"), templateId: z.string().max(64) })]) }))
     .mutation(async ({ ctx, input }) => {
       assertNotionReady();
       const m = await requireModule(input.moduleId);
       const [{ n }] = await getDb().select({ n: sql<number>`coalesce(max(${courseLessons.position}), 0)::int` }).from(courseLessons).where(and(eq(courseLessons.moduleId, m.id), eq(courseLessons.experiencePart, input.part), isNull(courseLessons.archivedAt)));
       try {
-        const page = await createLessonPage({ title: input.title, position: n + 1, type: input.type, status: "brouillon", intention: input.intention, durationMin: null, videoUrl: "", testUrl: "", hashtags: [], modulePageId: m.notionPageId, part: input.part }, input.source);
+        const page = await createLessonPage({ title: input.title, position: n + 1, status: "brouillon", durationMin: null, hashtags: [], modulePageId: m.notionPageId, part: input.part }, input.source);
         const row = await syncLessonPage(await getPage(page.id), m);
         await logAdmin(ctx.member, { action: "Expérience créée", targetType: "lecon", targetId: row.id, label: row.title, detail: m.title });
         return { id: row.id };
@@ -497,20 +495,30 @@ export const buildRouter = createRouter({
       getDb().select({ testId: testLessonLinks.testId }).from(testLessonLinks).where(eq(testLessonLinks.lessonId, l.id)),
     ]);
     const r = l.content.rubrics ?? {};
+    // « Pour aller plus loin » : toutes les autres expériences de la base, avec leur module, pour la liste de choix
+    const [others, moduleNames, furtherIds] = await Promise.all([
+      getDb().select({ id: courseLessons.id, title: courseLessons.title, moduleId: courseLessons.moduleId, status: courseLessons.status }).from(courseLessons).where(isNull(courseLessons.archivedAt)).orderBy(asc(courseLessons.title)),
+      getDb().select({ id: methodModules.id, title: methodModules.title, displayName: methodModules.displayName }).from(methodModules).where(isNull(methodModules.archivedAt)),
+      furtherIdsOf(l.further),
+    ]);
+    const moduleName = new Map(moduleNames.map((x) => [x.id, brickName(x)]));
+    // Le défi d'une page d'avant, encore écrit sous « Défi dans le réseau », est proposé dans le champ pour y passer
+    const legacyChallenge = memberBlocks(r.defi ?? []).flatMap((b) => ("html" in b ? [plainOf(b.html)] : [])).join("\n\n");
     return {
       id: l.id, moduleId: l.moduleId, moduleCode: m?.code ?? "", moduleTitle: m?.title ?? "", part: l.experiencePart, exerciseKey: l.exerciseKey, exercises: EXERCISE_LIST.map((x) => ({ key: x.key, title: x.title })),
       testId: catalog.find((t) => linked.some((x) => x.testId === t.id))?.id ?? null, tests: catalog,
       // Les formations qui contiennent son module : une modification ici vaut pour toutes
-      formations: m ? formations.filter((f) => f.moduleNotionIds.some((id) => notionKey(id) === notionKey(m.notionPageId))).map((f) => ({ id: f.id, title: f.title, public: f.public })) : [], title: l.title, position: l.position, type: l.type, status: l.status, intention: l.intention, durationMin: l.durationMin, videoUrl: l.videoUrl, testUrl: l.testUrl,
-      presentation: l.presentation, steps: l.steps, takeaway: l.takeaway,
-      rubrics: { intention: r.intention ?? [], contenu: r.contenu ?? [], exercice: r.exercice ?? [], defi: r.defi ?? [], plusLoin: r.plusLoin ?? [] }, headings: l.content.headings ?? {}, before: l.content.before ?? [], hashtagIds: tags.map((t) => t.id), issues: l.issues, notionPageId: l.notionPageId, notionEditedAt: l.notionEditedAt, archived: !!l.archivedAt,
+      formations: m ? formations.filter((f) => f.moduleNotionIds.some((id) => notionKey(id) === notionKey(m.notionPageId))).map((f) => ({ id: f.id, title: f.title, public: f.public })) : [], title: l.title, position: l.position, type: l.type, status: l.status, durationMin: l.durationMin, testUrl: l.testUrl,
+      presentation: l.presentation, steps: l.steps, challenge: l.challenge || legacyChallenge, font: l.font as LessonFont, furtherIds,
+      furtherChoices: others.filter((x) => x.id !== l.id).map((x) => ({ id: x.id, title: x.title, module: x.moduleId ? moduleName.get(x.moduleId) ?? "" : "", published: x.status === "publie" })),
+      rubrics: { contenu: r.contenu ?? [], exercice: r.exercice ?? [] }, headings: l.content.headings ?? {}, before: l.content.before ?? [], hashtagIds: tags.map((t) => t.id), issues: l.issues, notionPageId: l.notionPageId, notionEditedAt: l.notionEditedAt, archived: !!l.archivedAt,
     };
   }),
 
   /** Enregistrer une leçon : Notion d'abord, relecture ensuite. Refusé si la page a changé dans Notion entre-temps. */
   saveLesson: buildProc
-    .input(z.object({ id: z.number().int(), title: z.string().trim().min(1, "Indiquez un titre.").max(200), position: z.number().int().min(0), type: z.enum(LESSON_TYPES), status: statusSchema, intention: z.string().trim().max(2000), durationMin: z.number().int().min(0).max(1000).nullable(), videoUrl: z.string().trim().max(1000), testUrl: z.string().trim().max(1000), hashtagIds: z.array(z.number().int()).max(10), rubrics: lessonRubrics, exerciseKey: z.string().max(40).optional(), part: partSchema.optional(), testId: z.number().int().nullable().optional(),
-      presentation: z.string().max(4000).optional(), steps: z.string().max(2000).optional(), takeaway: z.string().trim().max(500).optional() }))
+    .input(z.object({ id: z.number().int(), title: z.string().trim().min(1, "Indiquez un titre.").max(200), position: z.number().int().min(0), status: statusSchema, durationMin: z.number().int().min(0).max(1000).nullable(), testUrl: z.string().trim().max(1000), hashtagIds: z.array(z.number().int()).max(10), rubrics: lessonRubrics, exerciseKey: z.string().max(40).optional(), part: partSchema.optional(), testId: z.number().int().nullable().optional(),
+      presentation: z.string().max(4000).optional(), steps: z.string().max(2000).optional(), challenge: z.string().max(2000).optional(), font: z.enum(LESSON_FONT_KEYS).optional(), furtherIds: z.array(z.number().int()).max(20).optional() }))
     .mutation(async ({ ctx, input }) => {
       assertNotionReady();
       const l = await requireLesson(input.id);
@@ -527,14 +535,18 @@ export const buildRouter = createRouter({
       }
       const problem = testUrlProblem(input.testUrl, env.appUrl);
       if (problem) throw badRequest(problem);
-      if (input.videoUrl && !/^https?:\/\/\S+$/i.test(input.videoUrl)) throw badRequest("Vidéo : indiquez une adresse complète (https://…).");
       const old = l.content;
-      const rubrics = cleanRubrics(input.rubrics, old, LESSON_RUBRICS);
+      const rubrics = cleanRubrics(input.rubrics, old, WRITTEN_RUBRICS);
+      // « Pour aller plus loin » : des expériences de la base, jamais elle-même
+      const furtherPageIds = input.furtherIds === undefined ? undefined : await (async () => {
+        const wanted = [...new Set(input.furtherIds)].filter((id) => id !== l.id);
+        const rows = wanted.length ? await getDb().select({ id: courseLessons.id, notionPageId: courseLessons.notionPageId }).from(courseLessons).where(and(inArray(courseLessons.id, wanted), isNull(courseLessons.archivedAt))) : [];
+        return wanted.flatMap((id) => rows.filter((r) => r.id === id).map((r) => r.notionPageId));
+      })();
       try {
         await assertUnchanged(l.notionPageId, l.notionEditedAt);
-        await updatePage(l.notionPageId, { properties: { ...(await lessonProperties({ ...input, position, hashtags: await tagNames(input.hashtagIds) })), ...testRelation } });
-        followIntention(rubrics, input.intention, l.intention);
-        await writeRubrics(l.notionPageId, old, rubrics, LESSON_RUBRICS);
+        await updatePage(l.notionPageId, { properties: { ...(await lessonProperties({ ...input, position, furtherPageIds, hashtags: await tagNames(input.hashtagIds) })), ...testRelation } });
+        await writeRubrics(l.notionPageId, old, rubrics, WRITTEN_RUBRICS);
       } catch (e) {
         await refreshAfterFailure(e, () => refreshLesson(l));
         throw asTrpcError(e);
@@ -597,7 +609,7 @@ export const buildRouter = createRouter({
     const [{ n }] = await db.select({ n: sql<number>`coalesce(max(${courseLessons.position}), 0)::int` }).from(courseLessons).where(and(eq(courseLessons.moduleId, m.id), eq(courseLessons.experiencePart, l.experiencePart), isNull(courseLessons.archivedAt)));
     const tags = await db.select({ id: courseLessonHashtags.hashtagId }).from(courseLessonHashtags).where(eq(courseLessonHashtags.lessonId, l.id));
     try {
-      const page = await createLessonPage({ title: `Copie de ${l.title}`.slice(0, 200), position: n + 1, type: l.type, status: "brouillon", intention: l.intention, durationMin: l.durationMin, videoUrl: l.videoUrl, testUrl: l.testUrl, hashtags: await tagNames(tags.map((t) => t.id)), modulePageId: m.notionPageId, part: (l.experiencePart || "") as PartKey | "", presentation: l.presentation, steps: l.steps, takeaway: l.takeaway }, { kind: "copie", content: l.content });
+      const page = await createLessonPage({ title: `Copie de ${l.title}`.slice(0, 200), position: n + 1, status: "brouillon", durationMin: l.durationMin, hashtags: await tagNames(tags.map((t) => t.id)), modulePageId: m.notionPageId, part: (l.experiencePart || "") as PartKey | "", presentation: l.presentation, steps: l.steps, challenge: l.challenge, font: l.font, furtherPageIds: l.further }, { kind: "copie", content: l.content });
       const row = await syncLessonPage(await getPage(page.id), m);
       await logAdmin(ctx.member, { action: "Expérience dupliquée", targetType: "lecon", targetId: row.id, label: l.title });
       return { id: row.id };
@@ -615,10 +627,10 @@ export const buildRouter = createRouter({
   }),
 
   /** Aperçu comme un membre : même affichage, quel que soit le statut, sans rien enregistrer. */
-  preview: buildProc.input(z.object({ id: z.number().int() })).query(async ({ input }) => {
+  preview: buildProc.input(z.object({ id: z.number().int() })).query(async ({ ctx, input }) => {
     const l = await requireLesson(input.id);
     const m = l.moduleId ? await requireModule(l.moduleId) : null;
-    return { ...(await lessonView(l, m, null)), preview: true, status: l.status };
+    return { ...(await lessonView(l, m, null)), preview: true, status: l.status, further: await furtherFor(ctx.member, l.further) };
   }),
 
   setCourseStatus: buildProc.input(z.object({ id: z.number().int(), status: statusSchema })).mutation(async ({ ctx, input }) => {

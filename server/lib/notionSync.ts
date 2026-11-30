@@ -4,10 +4,10 @@ import { getDb } from "../queries/connection";
 import { courseHashtags, courseLessonHashtags, courseLessons, courses, hashtags, methodModules, notionSyncRuns, testHashtags, testLessonLinks, testThemeLinks, testThemes, tests, type Course, type CourseLesson, type MethodModule, type Test, type TestTheme } from "../../db/schema";
 import { env } from "./env";
 import { getBlocks, getPage, listPages, notionMessage, notionReady, type NotionPage, type NotionProperty } from "./notion";
-import { courseContentFromBlocks, courseIssues, lessonContentFromBlocks, lessonIssues, normalizeTag, richTextToPlain, themeIntroFromBlocks } from "./notionBlocks";
+import { courseContentFromBlocks, courseIssues, lessonContentFromBlocks, lessonIssues, lessonTypeOf, normalizeTag, richTextToPlain, themeIntroFromBlocks } from "./notionBlocks";
 import { storageReady, uploadBuffer, type UploadKind } from "./storage";
 import { moduleTitle, testUrlProblem } from "./courseAccess";
-import { exerciseKeyIn, LESSON_RUBRICS, type CourseBlock, type LessonType, type PageContent, type Rubric } from "./courseBlocks";
+import { exerciseKeyIn, fontOfLabel, LESSON_RUBRICS, type CourseBlock, type PageContent, type Rubric } from "./courseBlocks";
 import { exerciseKeyOfTitle } from "./exerciseList";
 import { hasResultBlock, looksLikeHtml } from "./testHost";
 
@@ -123,7 +123,6 @@ export async function syncCoursePage(page: NotionPage, existing?: Course, readAt
   return row;
 }
 
-const TYPE_OF: Record<string, LessonType> = { "Contenu": "contenu", "Vidéo": "video", "Exercice": "exercice", "Test": "test", "Défi dans le réseau": "defi" };
 /** « Partie de l'expérience » : où la leçon s'affiche dans la page de l'expérience. Vide : comme aujourd'hui. */
 const PART_OF: Record<string, string> = { "Présentation": "presentation", "L'expérience": "experience", "L’expérience": "experience", "Pour prolonger": "prolonger" };
 
@@ -138,21 +137,23 @@ export async function linkLessonTests(lessonId: number, testPageIds: string[]) {
 export async function syncLessonPage(page: NotionPage, module: Pick<MethodModule, "id">, existing?: CourseLesson, readAt?: Date): Promise<CourseLesson> {
   const db = getDb();
   const content = lessonContentFromBlocks(await getBlocks(page.id));
-  const intention = text(page, "Intention");
-  const videoUrl = url(page, "Vidéo");
   const testUrl = url(page, "Test intégré");
   // « Tests liés » : le test du Catalogue des tests choisi dans l'éditeur (le lien « Test intégré » reste pour les anciens tests)
   const testPages = relations(page, "Tests liés");
-  const type = TYPE_OF[choice(page, "Type")] ?? "contenu";
   const copyIssues = await copyPageFiles(content, existing?.content, LESSON_RUBRICS);
+  // « Exercice intégré » ; à défaut, un lien vers l'exercice laissé dans le contenu (les pages d'avant)
+  const exerciseKey = exerciseKeyOfTitle(choice(page, "Exercice intégré")) || exerciseKeyIn(LESSON_RUBRICS.flatMap(({ key }) => content.rubrics?.[key] ?? [])) || "";
+  // Le défi : le champ « Défi » de la fiche (Laura, 30 nov. 2026)
+  const challenge = text(page, "Défi");
   const values = {
-    moduleId: module.id, notionPageId: page.id, title: (text(page, "Expérience") || text(page, "Leçon")).slice(0, 200) || "Sans titre", position: num(page, "Ordre") ?? 0, type, status: statusOf(choice(page, "Statut")),
-    intention, durationMin: num(page, "Durée estimée (min)"), videoUrl, testUrl, content, experiencePart: PART_OF[choice(page, "Partie de l'expérience")] ?? "",
-    // « Exercice intégré » ; à défaut, un lien vers l'exercice laissé dans le contenu (les pages d'avant)
-    exerciseKey: exerciseKeyOfTitle(choice(page, "Exercice intégré")) || exerciseKeyIn(LESSON_RUBRICS.flatMap(({ key }) => content.rubrics?.[key] ?? [])) || "",
-    // La fiche de l'expérience : la page 1 côté membre et son encadré
-    presentation: text(page, "Présentation"), steps: text(page, "Ce que vous allez vivre"), takeaway: text(page, "Vous repartez avec"),
-    issues: [...lessonIssues(content, { type, intention, videoUrl, testUrl, testProblem: testUrlProblem(testUrl, env.appUrl), linkedTest: testPages.length > 0 }), ...copyIssues],
+    moduleId: module.id, notionPageId: page.id, title: (text(page, "Expérience") || text(page, "Leçon")).slice(0, 200) || "Sans titre", position: num(page, "Ordre") ?? 0, status: statusOf(choice(page, "Statut")),
+    // « Type », « Intention », « Vidéo » et « Vous repartez avec » ont quitté la base (30 nov. 2026) : le type se déduit du
+    // contenu, la Présentation tient lieu d'intention, une vidéo se met dans la page
+    type: lessonTypeOf(content, { challenge, exerciseKey, linkedTest: testPages.length > 0 }), intention: "", videoUrl: "", takeaway: "",
+    durationMin: num(page, "Durée estimée (min)"), testUrl, content, experiencePart: PART_OF[choice(page, "Partie de l'expérience")] ?? "", exerciseKey,
+    // La fiche de l'expérience : la page 1 côté membre et son encadré, le défi, la police, « Pour aller plus loin »
+    presentation: text(page, "Présentation"), steps: text(page, "Ce que vous allez vivre"), challenge, font: fontOfLabel(choice(page, "Police")), further: relations(page, "Pour aller plus loin"),
+    issues: [...lessonIssues(content, { challenge, testProblem: testUrlProblem(testUrl, env.appUrl) }), ...copyIssues],
     notionEditedAt: new Date(page.last_edited_time), archivedAt: null, updatedAt: new Date(),
   };
   const [row] = await db.insert(courseLessons).values(values).onConflictDoUpdate({ target: courseLessons.notionPageId, set: values, ...(readAt ? { setWhere: lte(courseLessons.updatedAt, readAt) } : {}) }).returning();

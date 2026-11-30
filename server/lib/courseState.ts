@@ -1,10 +1,10 @@
-import { and, asc, eq } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull } from "drizzle-orm";
 import { TRPCError } from "@trpc/server";
 import { getDb } from "../queries/connection";
 import { courseLessonHashtags, courseLessons, courses, hashtags, methodModules, testLessonLinks, tests, type Course, type CourseLesson, type Member, type MethodModule } from "../../db/schema";
 import { testOpens } from "./testCatalog";
-import { LESSON_RUBRICS, memberBlocks, type Rubrics } from "./courseBlocks";
-import { brickFor, brickName, brickOrder, stepsOf } from "./experiencePath";
+import { challengeBlocks, memberBlocks, WRITTEN_RUBRICS, type LessonFont, type Rubrics } from "./courseBlocks";
+import { brickFor, brickName, brickOrder, memberPaths, stepsOf } from "./experiencePath";
 
 const parisDay = (d: Date) => d.toLocaleDateString("fr-FR", { dateStyle: "long", timeZone: "Europe/Paris" });
 
@@ -17,11 +17,13 @@ export async function lessonView(lesson: CourseLesson, module: Pick<MethodModule
       .from(testLessonLinks).innerJoin(tests, eq(tests.id, testLessonLinks.testId)).where(eq(testLessonLinks.lessonId, lesson.id)).orderBy(asc(tests.title)),
   ]);
   const t = linked.find((x) => !x.archivedAt && x.status === "publie" && testOpens(x));
+  // Contenu et Exercice de la page, le défi de la fiche ; les anciens titres (Intention, Pour aller plus loin) ne s'affichent plus
   const rubrics: Rubrics = {};
-  for (const { key } of LESSON_RUBRICS) rubrics[key] = memberBlocks(lesson.content.rubrics?.[key] ?? []);
+  for (const { key } of WRITTEN_RUBRICS) rubrics[key] = memberBlocks(lesson.content.rubrics?.[key] ?? []);
+  rubrics.defi = memberBlocks(challengeBlocks(lesson));
   return {
     id: lesson.id, title: lesson.title, position: lesson.position, type: lesson.type, intention: lesson.intention, durationMin: lesson.durationMin, videoUrl: lesson.videoUrl, testUrl: lesson.testUrl,
-    part: lesson.experiencePart, exerciseKey: lesson.exerciseKey,
+    part: lesson.experiencePart, exerciseKey: lesson.exerciseKey, font: lesson.font as LessonFont,
     // L'encadré « Ce que vous allez vivre » / « Vous repartez avec », pris dans les champs de l'expérience
     steps: stepsOf(lesson.steps), takeaway: lesson.takeaway.trim(),
     module: module ? { id: module.id, title: brickName(module) } : null,
@@ -52,4 +54,23 @@ export async function readableLesson(member: Pick<Member, "id" | "accessType" | 
   // Les expériences de la brique, dans l'ordre de lecture : pour passer à la suivante
   const siblings = brickOrder(await db.select().from(courseLessons).where(and(eq(courseLessons.moduleId, module.id), eq(courseLessons.status, "publie"))).then((l) => l.filter((x) => !x.archivedAt)));
   return { lesson, module, course: course ?? null, path: found.path, brick: found.brick, siblings };
+}
+
+/**
+ * « Pour aller plus loin » tel qu'un membre le voit : les expériences publiées reliées dans Notion, dans l'ordre de la
+ * relation. Une expérience d'un module pas encore ouvert pour lui reste visible, sans lien (l'administration ouvre tout).
+ */
+export async function furtherFor(member: Pick<Member, "id" | "accessType" | "role">, pageIds: string[]) {
+  if (!pageIds.length) return [];
+  const db = getDb();
+  const rows = await db.select({ id: courseLessons.id, title: courseLessons.title, moduleId: courseLessons.moduleId, durationMin: courseLessons.durationMin, notionPageId: courseLessons.notionPageId })
+    .from(courseLessons).where(and(eq(courseLessons.status, "publie"), isNull(courseLessons.archivedAt)));
+  const byKey = new Map(rows.map((r) => [r.notionPageId.replace(/-/g, "").toLowerCase(), r]));
+  const linked = [...new Set(pageIds.map((id) => id.replace(/-/g, "").toLowerCase()))].flatMap((k) => { const r = byKey.get(k); return r?.moduleId ? [{ ...r, moduleId: r.moduleId }] : []; });
+  if (!linked.length) return [];
+  const admin = member.role === "administrateur";
+  const paths = admin ? [] : await memberPaths(member);
+  const open = (moduleId: number) => admin || paths.some((p) => p.bricks.some((b) => b.moduleId === moduleId && b.open));
+  const names = await db.select({ id: methodModules.id, title: methodModules.title, displayName: methodModules.displayName }).from(methodModules).where(inArray(methodModules.id, linked.map((l) => l.moduleId)));
+  return linked.map((l) => ({ id: l.id, moduleId: l.moduleId, title: l.title, durationMin: l.durationMin, module: brickName(names.find((n) => n.id === l.moduleId) ?? { displayName: "", title: "" }), open: open(l.moduleId) }));
 }

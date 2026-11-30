@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 import { Link, useNavigate, useParams } from "react-router";
-import { ArrowLeft, ArrowRight, ArrowUpRight, BookOpenText, Check, CircleCheck, CircleHelp, Copy, Eye, ExternalLink, Flag, Gift, ListOrdered, PanelLeftOpen, Sparkles, Target, Trash2, Type, Video } from "lucide-react";
+import { ArrowLeft, ArrowRight, ArrowUpRight, BookOpenText, Check, CircleCheck, CircleHelp, Copy, Eye, ExternalLink, Flag, ListOrdered, PanelLeftOpen, Sparkles, Trash2, Type, X } from "lucide-react";
 import { toast } from "sonner";
 import { trpc, type RouterOutputs } from "@/providers/trpc";
-import { LESSON_RUBRICS, type CourseBlock, type LessonType } from "../../../../server/lib/courseBlocks";
+import { fontFamily, LESSON_FONTS, WRITTEN_RUBRICS, type CourseBlock, type LessonFont } from "../../../../server/lib/courseBlocks";
 import { ConfirmButton } from "../shared";
 import { BlockEditor, DocProvider, DocToolbar, focusBlock, HashtagPicker, makeText, PageAdd, remapIds, sendableBlocks, type PageItem } from "./BlockEditor";
 import { ModulePanel, lessonPlace } from "./CoursePanel";
@@ -15,9 +15,10 @@ import { AddLesson } from "./Outline";
 import { ProlongerSection } from "./Prolonger";
 
 type Lesson = RouterOutputs["build"]["lesson"];
-type RubricKey = (typeof LESSON_RUBRICS)[number]["key"];
+// La page d'une expérience (Laura, 30 nov. 2026) : Contenu et Exercice ; le défi, la police et « Pour aller plus loin » sont des champs de la fiche
+type RubricKey = "contenu" | "exercice";
 type LessonRubrics = Record<RubricKey, CourseBlock[]>;
-type PageBlock = "video" | "test" | "intention" | "presentation" | "contenu" | "vivre" | "repartez" | "exercice" | "defi" | "plusLoin";
+type PageBlock = "test" | "presentation" | "contenu" | "vivre" | "exercice" | "defi";
 type Part = "presentation" | "experience" | "prolonger" | "";
 /**
  * La place d'une expérience dans sa brique. « Présentation » n'est plus une place : le texte d'ouverture est la rubrique
@@ -94,26 +95,22 @@ function Editor({ l, module, crumbs, reload, refetch }: { l: Lesson; module: Rou
   const utils = trpc.useUtils();
   const navigate = useNavigate();
   const tags = trpc.hashtags.list.useQuery();
-  const [f, setF] = useState({ title: l.title, position: l.position, type: l.type as LessonType, status: l.status, intention: l.intention, durationMin: l.durationMin, videoUrl: l.videoUrl, testUrl: l.testUrl, testId: l.testId, hashtagIds: l.hashtagIds, exerciseKey: l.exerciseKey, part: l.part as Part, presentation: l.presentation, steps: l.steps, takeaway: l.takeaway });
+  const [f, setF] = useState({ title: l.title, position: l.position, status: l.status, durationMin: l.durationMin, testUrl: l.testUrl, testId: l.testId, hashtagIds: l.hashtagIds, exerciseKey: l.exerciseKey, part: l.part as Part, presentation: l.presentation, steps: l.steps, challenge: l.challenge, font: l.font as LessonFont, furtherIds: l.furtherIds });
   const [rubrics, setRubrics] = useState<LessonRubrics>(l.rubrics);
   const [issues, setIssues] = useState(l.issues);
   const [conflict, setConflict] = useState(false);
   const [panel, setPanel] = useState(true);
   const [adding, setAdding] = useState(false);
-  // « Pour aller plus loin » n'est pas là par défaut : il s'ajoute avec le « + » du bas de page
   const [shown, setShown] = useState<Set<PageBlock>>(() => {
     const removed = readRemoved(l.id);
     const out = new Set<PageBlock>();
-    if (l.videoUrl || !removed.includes("video")) out.add("video");
     if (l.testId || l.testUrl || !removed.includes("test")) out.add("test");
-    if (l.intention) out.add("intention");
-    // La fiche (Présentation, encadré) s'écrit dans l'expérience principale : elle y est toujours proposée
+    // La fiche (Présentation, encadré, défi) s'écrit dans l'expérience principale : elle y est toujours proposée
     const main = l.part === "experience";
     if (main || l.presentation) out.add("presentation");
     if (main || l.steps) out.add("vivre");
-    if (main || l.takeaway) out.add("repartez");
-    for (const key of ["contenu", "exercice", "defi"] as const) if (hasBlocks(l.rubrics[key])) out.add(key);
-    if (hasWritten(l.rubrics.plusLoin)) out.add("plusLoin");
+    if (main || l.challenge) out.add("defi");
+    for (const key of ["contenu", "exercice"] as const) if (hasBlocks(l.rubrics[key])) out.add(key);
     return out;
   });
   const reveal = (id: PageBlock) => setShown((s) => new Set(s).add(id));
@@ -124,7 +121,7 @@ function Editor({ l, module, crumbs, reload, refetch }: { l: Lesson; module: Rou
 
   const write = async () => {
     const { f: form, rubrics: current } = live.current;
-    const sent = Object.fromEntries(LESSON_RUBRICS.map((r) => [r.key, sendableBlocks(current[r.key])])) as LessonRubrics;
+    const sent = Object.fromEntries(WRITTEN_RUBRICS.map((r) => [r.key, sendableBlocks(current[r.key as RubricKey])])) as LessonRubrics;
     try {
       await save.mutateAsync({ id: l.id, ...form, rubrics: sent as never });
     } catch (e) {
@@ -135,11 +132,10 @@ function Editor({ l, module, crumbs, reload, refetch }: { l: Lesson; module: Rou
     // Les blocs reçoivent leur identifiant Notion, sans toucher au texte en cours de saisie
     const fresh = await utils.build.lesson.fetch({ id: l.id }, { staleTime: 0 });
     const next = { ...live.current.rubrics };
-    for (const r of LESSON_RUBRICS) {
-      if (r.key === "intention") { next.intention = fresh.rubrics.intention; continue; }
-      const mapped = remapIds(next[r.key], sent[r.key], fresh.rubrics[r.key]);
+    for (const key of ["contenu", "exercice"] as const) {
+      const mapped = remapIds(next[key], sent[key], fresh.rubrics[key]);
       if (!mapped) { await utils.build.invalidate(); return reload(); }
-      next[r.key] = mapped;
+      next[key] = mapped;
     }
     // Tout de suite : l'enregistrement suivant peut partir avant le prochain affichage, et doit connaître ces identifiants
     // (et l'ordre que le serveur a donné quand l'expérience a changé de place dans la brique)
@@ -155,41 +151,37 @@ function Editor({ l, module, crumbs, reload, refetch }: { l: Lesson; module: Rou
   const saver = useDocSaver({ auto, ready: !!f.title.trim() && !conflict, write });
   const set = (p: Partial<typeof f>) => { setF((x) => ({ ...x, ...p })); saver.touch(); };
   const setBlocks = (key: RubricKey, b: CourseBlock[]) => { setRubrics((x) => ({ ...x, [key]: b })); saver.touch(); };
-  const removeLink = (id: "video" | "test") => {
-    set(id === "video" ? { videoUrl: "" } : { testUrl: "", testId: null });
+  const removeLink = (id: "test") => {
+    set({ testUrl: "", testId: null });
     conceal(id);
     writeRemoved(l.id, [...new Set([...readRemoved(l.id), id])]);
   };
-  const addLink = (id: "video" | "test") => {
+  const addLink = (id: "test") => {
     flushSync(() => reveal(id));
     writeRemoved(l.id, readRemoved(l.id).filter((x) => x !== id));
     (document.querySelector(`[data-page-field="${id}"]`) as HTMLElement | null)?.focus();
   };
   // Un bloc Notion que l'application ne sait pas afficher reste dans Notion, quoi qu'il arrive
-  const removeRubric = (key: Exclude<RubricKey, "intention">) => { setBlocks(key, live.current.rubrics[key].filter((b) => b.type === "unknown")); conceal(key); };
-  const addRubric = (key: Exclude<RubricKey, "intention">, kind: "paragraph" | "bullet" | "number") => {
+  const removeRubric = (key: RubricKey) => { setBlocks(key, live.current.rubrics[key].filter((b) => b.type === "unknown")); conceal(key); };
+  const addRubric = (key: RubricKey, kind: "paragraph" | "bullet" | "number") => {
     const list = live.current.rubrics[key];
     const first = list.find((b) => b.type !== "unknown") ?? makeText(kind);
     flushSync(() => { reveal(key); if (!list.includes(first)) setBlocks(key, [...list, first]); });
     focusBlock(first);
   };
   // Un champ de la fiche : il apparaît et reçoit le curseur
-  const addField = (id: "presentation" | "vivre" | "repartez", field: string) => { flushSync(() => reveal(id)); (document.querySelector(`[data-page-field="${field}"]`) as HTMLElement | null)?.focus(); };
+  const addField = (id: "presentation" | "vivre" | "defi", field: string) => { flushSync(() => reveal(id)); (document.querySelector(`[data-page-field="${field}"]`) as HTMLElement | null)?.focus(); };
   const insertInContent = (b: CourseBlock) => {
     flushSync(() => { reveal("contenu"); setBlocks("contenu", [...live.current.rubrics.contenu, b]); });
     focusBlock(b);
   };
   const offered: (PageItem & { block: PageBlock })[] = [
-    { block: "video", id: "b-video", label: "Vidéo principale", desc: "Un lien vers la vidéo", icon: <Video size={14} />, add: () => addLink("video") },
     { block: "test", id: "b-test", label: "Test intégré", desc: "Un test du Catalogue des tests", icon: <CircleCheck size={14} />, add: () => addLink("test") },
     { block: "presentation", id: "b-presentation", label: "Présentation", desc: "La page 1 de l’expérience", icon: <BookOpenText size={14} />, add: () => addField("presentation", "presentation") },
-    { block: "intention", id: "b-intention", label: "Intention", desc: "Ce que l’expérience permet", icon: <Target size={14} />, add: () => { flushSync(() => reveal("intention")); (document.querySelector('[data-page-field="intention"]') as HTMLElement | null)?.focus(); } },
     { block: "contenu", id: "b-contenu", label: "Contenu", desc: "Texte, titres, couleurs, liens", icon: <Type size={14} />, add: () => addRubric("contenu", "paragraph") },
     { block: "vivre", id: "b-vivre", label: "Ce que vous allez vivre", desc: "Les étapes, dans l’encadré de présentation", icon: <ListOrdered size={14} />, add: () => addField("vivre", "steps") },
-    { block: "repartez", id: "b-repartez", label: "Vous repartez avec", desc: "Une ligne, dans l’encadré de présentation", icon: <Gift size={14} />, add: () => addField("repartez", "repartez") },
     { block: "exercice", id: "b-exercice", label: "Questions clés", desc: "Réponses dans « Mes réponses »", icon: <CircleHelp size={14} />, add: () => addRubric("exercice", "bullet") },
-    { block: "defi", id: "b-defi", label: "Défi dans le réseau", desc: "Avec le bouton « J’ai relevé ce défi »", icon: <Flag size={14} />, add: () => addRubric("defi", "paragraph") },
-    { block: "plusLoin", id: "b-plus-loin", label: "Pour aller plus loin", desc: "Lectures, liens, pistes", icon: <ArrowUpRight size={14} />, add: () => addRubric("plusLoin", "bullet") },
+    { block: "defi", id: "b-defi", label: "Défi dans le réseau", desc: "Avec le bouton « J’ai relevé ce défi »", icon: <Flag size={14} />, add: () => addField("defi", "challenge") },
   ];
   const setStatus = (status: Lesson["status"]) => { live.current = { ...live.current, f: { ...live.current.f, status } }; setF((x) => ({ ...x, status })); saver.touchAndSave(); };
   // Changer de place dans la brique s'enregistre tout de suite : l'expérience arrive à la fin de sa nouvelle partie
@@ -229,7 +221,7 @@ function Editor({ l, module, crumbs, reload, refetch }: { l: Lesson; module: Rou
       {module && <AddLesson module={module} part={adding ? "prolonger" : null} onClose={() => setAdding(false)} />}
       <main className="w-full max-w-[1250px] mx-auto px-3 sm:px-6 lg:px-10 pt-7 pb-14 flex flex-wrap gap-7 items-start">
         <DocProvider className="flex-[999_1_560px] min-w-0">
-          <article className="cr-doc p-card px-4 py-6 sm:px-8 sm:py-9 lg:pl-[88px] lg:pr-16 lg:pt-12 lg:pb-11 flex flex-col">
+          <article className="cr-doc p-card px-4 py-6 sm:px-8 sm:py-9 lg:pl-[88px] lg:pr-16 lg:pt-12 lg:pb-11 flex flex-col" style={{ fontFamily: fontFamily(f.font) }}>
             {conflict && <div className="mb-5"><NotionConflict onResolved={() => { setConflict(false); void refetch().then(reload); }} /></div>}
             <div className="flex flex-wrap justify-between gap-4 mb-5 px-2">
               <p className="m-0 text-[11px] tracking-[0.22em]" style={{ color: "var(--p-accent)" }}>{place?.part ?? (l.moduleTitle ? l.moduleTitle.toUpperCase() : "SANS MODULE")}</p>
@@ -247,7 +239,6 @@ function Editor({ l, module, crumbs, reload, refetch }: { l: Lesson; module: Rou
                 </span>
                 <span className="block mt-1 text-[11.5px] p-muted leading-snug">Les exercices interactifs construits dans Présence (ce n’est pas une base Notion). Pour en ajouter un, demandez-le à Claude.</span>
               </PropRow>
-              {shown.has("video") && <PropRow icon={<Video size={15} strokeWidth={1.6} />} label="Vidéo principale" onRemove={() => removeLink("video")}><input type="url" data-page-field="video" aria-label="Vidéo principale" className="cr-prop" placeholder="Coller un lien…" value={f.videoUrl} onChange={(e) => set({ videoUrl: e.target.value })} /></PropRow>}
               {shown.has("test") && (
                 <PropRow icon={<CircleCheck size={15} strokeWidth={1.6} />} label="Test intégré" onRemove={() => removeLink("test")}>
                   <select data-page-field="test" aria-label="Test intégré" className="mt-[2px] h-[30px] max-w-full px-2.5 rounded-lg border text-[13.5px] cursor-pointer" style={{ borderColor: "var(--p-line)", background: "var(--p-surface-2)", color: "var(--p-ink)" }} value={f.testId ?? ""} onChange={(e) => set({ testId: e.target.value ? Number(e.target.value) : null })}>
@@ -259,7 +250,6 @@ function Editor({ l, module, crumbs, reload, refetch }: { l: Lesson; module: Rou
                   {f.testUrl && <input type="url" aria-label="Ancien lien du test" className="cr-prop mt-1" placeholder="Coller un lien…" value={f.testUrl} onChange={(e) => set({ testUrl: e.target.value })} />}
                 </PropRow>
               )}
-              {shown.has("intention") && <PropRow icon={<Target size={15} strokeWidth={1.6} />} label="Intention" onRemove={() => { set({ intention: "" }); conceal("intention"); }}><AutoGrow field="intention" label="Intention" className="cr-prop" placeholder="Ce que l’expérience permet…" value={f.intention} onChange={(intention) => set({ intention })} /></PropRow>}
               {/* La fiche de l'expérience : des champs de la base Expériences, lus en page 1 côté membre */}
               {shown.has("presentation") && (
                 <PropRow icon={<BookOpenText size={15} strokeWidth={1.6} />} label="Présentation" onRemove={() => { set({ presentation: "" }); conceal("presentation"); }}>
@@ -271,11 +261,6 @@ function Editor({ l, module, crumbs, reload, refetch }: { l: Lesson; module: Rou
                 <PropRow icon={<ListOrdered size={15} strokeWidth={1.6} />} label="Ce que vous allez vivre" onRemove={() => { set({ steps: "" }); conceal("vivre"); }}>
                   <AutoGrow field="steps" label="Ce que vous allez vivre" className="cr-prop" placeholder="Une étape par ligne…" value={f.steps} onChange={(steps) => set({ steps })} />
                   <span className="block text-[11.5px] p-muted leading-snug">Une étape par ligne, dans l’encadré, avec la durée.</span>
-                </PropRow>
-              )}
-              {shown.has("repartez") && (
-                <PropRow icon={<Gift size={15} strokeWidth={1.6} />} label="Vous repartez avec" onRemove={() => { set({ takeaway: "" }); conceal("repartez"); }}>
-                  <AutoGrow field="repartez" label="Vous repartez avec" className="cr-prop" placeholder="Ce que la personne emporte, en une ligne…" value={f.takeaway} onChange={(takeaway) => set({ takeaway: takeaway.replace(/\n+/g, " ") })} onEnter={() => undefined} />
                 </PropRow>
               )}
             </div>
@@ -298,21 +283,16 @@ function Editor({ l, module, crumbs, reload, refetch }: { l: Lesson; module: Rou
               <section className="cr-removable flex gap-3.5 items-start rounded-[14px] p-4 mt-7" style={{ background: "var(--p-surface-2)" }} aria-label="Défi dans le réseau">
                 <span className="w-[30px] h-[30px] flex-none rounded-lg flex items-center justify-center" style={{ background: "var(--p-surface)", color: "var(--p-gold)" }}><Flag size={15} /></span>
                 <div className="flex-1 min-w-0 flex flex-col gap-1">
-                  <div className="flex flex-wrap items-center justify-between gap-x-2 px-2"><span className="text-[11px] tracking-[0.22em]" style={{ color: "var(--p-gold)" }}>DÉFI DANS LE RÉSEAU</span><RemoveBlock label="Défi dans le réseau" filled={hasWritten(rubrics.defi)} onRemove={() => removeRubric("defi")} /></div>
-                  <BlockEditor label="Défi dans le réseau" variant="defi" addLabel="Ajouter au défi" placeholder="Le défi à relever dans le réseau…" blocks={rubrics.defi} onChange={(b) => setBlocks("defi", b)} />
-                  <span className="text-[11px] px-2 p-muted">Les membres verront aussi le bouton « J’ai relevé ce défi ».</span>
+                  <div className="flex flex-wrap items-center justify-between gap-x-2 px-2"><span className="text-[11px] tracking-[0.22em]" style={{ color: "var(--p-gold)" }}>DÉFI DANS LE RÉSEAU</span><RemoveBlock label="Défi dans le réseau" filled={!!f.challenge.trim()} onRemove={() => { set({ challenge: "" }); conceal("defi"); }} /></div>
+                  <div className="px-2"><AutoGrow field="challenge" label="Défi dans le réseau" className="cr-prop cr-defi-text" placeholder="Le défi à relever dans le réseau…" value={f.challenge} onChange={(challenge) => set({ challenge })} /></div>
+                  <span className="text-[11px] px-2 p-muted">Le champ « Défi » de la fiche Notion. Les membres verront aussi le bouton « J’ai relevé ce défi ».</span>
                 </div>
               </section>
             )}
 
-            {shown.has("plusLoin") && (
-              <section className="cr-removable flex flex-col mt-7" aria-labelledby="plus-loin">
-                <div className="px-2 flex flex-wrap items-start justify-between gap-x-3"><h2 id="plus-loin" className="cr-doc-h flex-1">Pour aller plus loin</h2><RemoveBlock label="Pour aller plus loin" filled={hasWritten(rubrics.plusLoin)} onRemove={() => removeRubric("plusLoin")} /><p className="m-0 mt-0.5 mb-2 basis-full text-[12px] p-muted">Des pistes complémentaires pour prolonger l’expérience.</p></div>
-                <BlockEditor label="Pour aller plus loin" marker="→" addKind="bullet" addLabel="Ajouter une piste" placeholder="Une ressource ou une piste…" blocks={rubrics.plusLoin} onChange={(b) => setBlocks("plusLoin", b)} />
-              </section>
-            )}
-
             {f.part === "experience" && module && <ProlongerSection m={module} current={l.id} onCreate={() => setAdding(true)} />}
+
+            <FurtherSection value={f.furtherIds} choices={l.furtherChoices} onChange={(furtherIds) => set({ furtherIds })} />
 
             <PageAdd items={offered.filter((o) => !shown.has(o.block))} onInsert={insertInContent} />
 
@@ -341,6 +321,13 @@ function Editor({ l, module, crumbs, reload, refetch }: { l: Lesson; module: Rou
               </div>
               <span className="text-[11px] p-muted leading-snug">{f.status === "publie" ? "Visible par les membres. Vos modifications leur arrivent quand vous cliquez sur Enregistrer." : "Invisible des membres. Tout s’enregistre au fil de votre écriture."}</span>
             </div>
+            <div className="flex flex-col gap-2">
+              <span className="text-[12px] font-medium">Police</span>
+              <div role="radiogroup" aria-label="Police" className="flex flex-col gap-[3px] rounded-[10px] border p-[3px]" style={{ background: "var(--p-surface)", borderColor: "var(--p-line)" }}>
+                {LESSON_FONTS.map((x) => <button key={x.key || "moderne"} type="button" role="radio" aria-checked={f.font === x.key} className="text-left rounded-[7px] px-2.5 py-2 text-[15px]" style={{ fontFamily: fontFamily(x.key), ...(f.font === x.key ? { background: "var(--p-accent-soft)", color: "var(--p-accent)", fontWeight: 600 } : { color: "var(--p-ink-2)" }) }} onClick={() => { if (f.font !== x.key) set({ font: x.key }); }}>{x.label}</button>)}
+              </div>
+              <span className="text-[11px] p-muted leading-snug">Pour tout le texte de l’expérience, chez le membre. Les grands titres gardent le style du site.</span>
+            </div>
             <div className="grid grid-cols-2 gap-3">
               <label className="flex flex-col gap-2 text-[12px] font-medium">Durée (min)<input type="number" min={0} className="border rounded-md px-3 py-2.5 text-[14px] font-normal bg-[var(--p-surface)] w-full" style={{ borderColor: "var(--p-line)" }} value={f.durationMin ?? ""} onChange={(e) => set({ durationMin: e.target.value === "" ? null : Number(e.target.value) })} /></label>
               <label className="flex flex-col gap-2 text-[12px] font-medium">Ordre<input type="number" min={0} className="border rounded-md px-3 py-2.5 text-[14px] font-normal bg-[var(--p-surface)] w-full" style={{ borderColor: "var(--p-line)" }} value={f.position} onChange={(e) => set({ position: Number(e.target.value) })} /></label>
@@ -361,5 +348,38 @@ function Editor({ l, module, crumbs, reload, refetch }: { l: Lesson; module: Rou
         </aside>
       </main>
     </CreatorShell>
+  );
+}
+
+/**
+ * « Pour aller plus loin » : d'autres expériences de la base, de n'importe quel module, choisies dans une liste.
+ * Côté membre, elles s'affichent sous les exercices de « Pour prolonger » ; la relation est écrite dans Notion.
+ */
+function FurtherSection({ value, choices, onChange }: { value: number[]; choices: Lesson["furtherChoices"]; onChange: (ids: number[]) => void }) {
+  const picked = value.flatMap((id) => choices.filter((c) => c.id === id));
+  const left = choices.filter((c) => !value.includes(c.id));
+  const modules = [...new Set(left.map((c) => c.module || "Sans module"))].sort((a, b) => a.localeCompare(b, "fr"));
+  return (
+    <section className="flex flex-col mt-7" aria-labelledby="plus-loin">
+      <div className="px-2"><h2 id="plus-loin" className="cr-doc-h">Pour aller plus loin</h2><p className="m-0 mt-0.5 mb-3 text-[12px] p-muted">D’autres expériences, de n’importe quel module, proposées sous les exercices. Choisissez-les dans la liste.</p></div>
+      <ul className="list-none m-0 p-0 px-2 flex flex-col gap-1.5">
+        {picked.map((c) => (
+          <li key={c.id} className="flex items-center gap-2.5 rounded-[10px] border px-3 py-2" style={{ borderColor: "var(--p-line)" }}>
+            <ArrowUpRight size={15} className="flex-none p-muted" />
+            <Link to={`/admin/createur/experiences/${c.id}`} className="flex-1 min-w-0 text-[14px] font-medium no-underline" style={{ color: "var(--p-ink)" }}>{c.title}<span className="block text-[11px] font-normal p-muted">{[c.module, c.published ? "" : "pas encore publiée, invisible des membres"].filter(Boolean).join(" · ")}</span></Link>
+            <button type="button" aria-label={`Retirer « ${c.title} » de Pour aller plus loin`} title="Retirer" className="cr-icon flex-none" onClick={() => onChange(value.filter((id) => id !== c.id))}><X size={15} /></button>
+          </li>
+        ))}
+        {!picked.length && <li className="text-[13px] p-muted">Rien pour l’instant.</li>}
+      </ul>
+      <label className="px-2 mt-2.5 max-w-[420px] flex flex-col">
+        <span className="sr-only">Ajouter une expérience à Pour aller plus loin</span>
+        <select className="w-full h-9 px-2.5 rounded-lg border text-[13px] cursor-pointer" style={{ borderColor: "var(--p-line)", background: "var(--p-surface-2)", color: "var(--p-ink)" }} value="" disabled={!left.length || value.length >= 20}
+          onChange={(e) => { if (e.target.value) onChange([...value, Number(e.target.value)]); }}>
+          <option value="">{left.length ? "Ajouter une expérience…" : "Aucune autre expérience"}</option>
+          {modules.map((name) => <optgroup key={name} label={name}>{left.filter((c) => (c.module || "Sans module") === name).map((c) => <option key={c.id} value={c.id}>{c.title}</option>)}</optgroup>)}
+        </select>
+      </label>
+    </section>
   );
 }

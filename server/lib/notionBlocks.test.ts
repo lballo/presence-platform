@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cleanInline, courseContentFromBlocks, htmlToRichText, lessonContentFromBlocks, lessonIssues, themeIntroFromBlocks, normalizeTag, labelFromTag, richTextToHtml, richTextToPlain, sameBlock, toCourseBlock, toNotionBlock } from "./notionBlocks";
+import { cleanInline, courseContentFromBlocks, htmlToRichText, lessonContentFromBlocks, lessonIssues, lessonTypeOf, themeIntroFromBlocks, normalizeTag, labelFromTag, richTextToHtml, richTextToPlain, sameBlock, toCourseBlock, toNotionBlock } from "./notionBlocks";
 import { memberBlocks, plainOf } from "./courseBlocks";
 import type { NotionBlock, RichText } from "./notion";
 
@@ -83,7 +83,7 @@ describe("découpage d'une page de leçon", () => {
     text("heading_2", "Pour aller plus loin"), text("bulleted_list_item", "À compléter"),
   ];
   const content = lessonContentFromBlocks(page);
-  const props = { type: "contenu" as const, intention: "Identifier ce qui est juste.", videoUrl: "", testUrl: "" };
+  const props = { challenge: "" };
   it("reconnaît les cinq rubriques", () => {
     expect(Object.keys(content.headings!)).toEqual(["intention", "contenu", "exercice", "defi", "plusLoin"]);
     expect(content.rubrics!.exercice).toHaveLength(1);
@@ -103,23 +103,32 @@ describe("découpage d'une page de leçon", () => {
     const issues = lessonIssues(content, props);
     expect(issues.some((i) => i.startsWith("Contenu : texte encore à écrire"))).toBe(true);
     expect(issues.some((i) => i.includes("Proposition"))).toBe(true);
-    expect(issues.some((i) => i.startsWith("Intention"))).toBe(false);
   });
-  it("signale une intention différente entre le champ et la rubrique", () => {
-    expect(lessonIssues(content, { ...props, intention: "Autre chose." }).some((i) => i.startsWith("Intention"))).toBe(true);
+  it("les anciens titres sont signalés : leur texte ne s'affiche plus (Laura, 30 nov. 2026)", () => {
+    const issues = lessonIssues(content, props);
+    expect(issues.some((i) => i.startsWith("Ancien titre « Intention »"))).toBe(true);
+    expect(issues.some((i) => i.startsWith("Ancien titre « Pour aller plus loin »"))).toBe(true);
+    // Le défi encore écrit dans la page : à recopier dans le champ « Défi »
+    expect(issues.some((i) => i.includes("Recopiez-le dans le champ « Défi »"))).toBe(true);
+    expect(lessonIssues(content, { challenge: "Publier sa présentation." }).some((i) => i.includes("Recopiez-le"))).toBe(false);
   });
-  it("signale une rubrique absente", () => {
-    expect(lessonIssues(lessonContentFromBlocks([text("heading_2", "Intention")]), { ...props, intention: "" }).some((i) => i.includes("« Exercice » absente"))).toBe(true);
+  it("Contenu et Exercice sont facultatifs : une page vide ne réclame rien", () => {
+    expect(lessonIssues(lessonContentFromBlocks([]), props)).toEqual([]);
   });
-  it("le type de la leçon déclenche une alerte quand il manque ce qu'il annonce", () => {
-    const empty = lessonContentFromBlocks([text("heading_2", "Intention"), text("heading_2", "Contenu"), text("heading_2", "Exercice"), text("heading_2", "Défi dans le réseau"), text("heading_2", "Pour aller plus loin")]);
-    const alert = (type: "contenu" | "video" | "exercice" | "test" | "defi") => lessonIssues(empty, { ...props, type, intention: "" }).filter((i) => i.startsWith("Expérience de type"));
-    expect(alert("video")[0]).toContain("aucun lien de vidéo");
-    expect(alert("test")[0]).toContain("aucun test intégré");
-    expect(alert("exercice")[0]).toContain("aucune question");
-    expect(alert("defi")[0]).toContain("Défi est vide");
-    expect(alert("contenu")).toEqual([]); // retirer le bloc Contenu est permis
-    expect(lessonIssues(empty, { ...props, type: "video", intention: "", videoUrl: "https://exemple.org/v" }).filter((i) => i.startsWith("Expérience de type"))).toEqual([]);
+  it("le défi du champ qui commence par « Proposition » est signalé", () => {
+    const c = lessonContentFromBlocks([text("heading_2", "Contenu"), text("paragraph", "Texte.")]);
+    expect(lessonIssues(c, { challenge: "Proposition : dire non." }).some((i) => i.includes("Proposition"))).toBe(true);
+    expect(lessonIssues(c, { challenge: "Dire non cette semaine." })).toEqual([]);
+  });
+  it("le type se déduit du contenu (plus de champ « Type »)", () => {
+    const only = lessonContentFromBlocks([]);
+    expect(lessonTypeOf(only, { challenge: "Dire non.", exerciseKey: "", linkedTest: false })).toBe("defi");
+    const withQuestion = lessonContentFromBlocks([text("heading_2", "Exercice"), text("bulleted_list_item", "Une question ?")]);
+    expect(lessonTypeOf(withQuestion, { challenge: "Dire non.", exerciseKey: "", linkedTest: false })).toBe("exercice");
+    const reading = lessonContentFromBlocks([text("heading_2", "Contenu"), text("paragraph", "Un texte.")]);
+    expect(lessonTypeOf(reading, { challenge: "", exerciseKey: "", linkedTest: false })).toBe("contenu");
+    expect(lessonTypeOf(only, { challenge: "", exerciseKey: "constellation", linkedTest: false })).toBe("exercice");
+    expect(lessonTypeOf(only, { challenge: "", exerciseKey: "", linkedTest: true })).toBe("test");
   });
   it("un titre inconnu reste du contenu de la rubrique en cours", () => {
     const c = lessonContentFromBlocks([text("heading_2", "Contenu"), text("heading_2", "Une partie à moi"), text("paragraph", "Texte")]);

@@ -6,7 +6,8 @@ import { trpc, type RouterOutputs } from "@/providers/trpc";
 import { VideoEmbed } from "@/components/VideoEmbed";
 import type { TestResult } from "@/lib/courseTest";
 import { lessonBackHref } from "@/lib/experiences";
-import { exerciseKeyIn, LESSON_TYPE_LABEL, type CourseBlock } from "../../../server/lib/courseBlocks";
+import { exerciseKeyIn, fontFamily, LESSON_TYPE_LABEL, type CourseBlock } from "../../../server/lib/courseBlocks";
+import { FurtherList } from "./FurtherList";
 import { ExerciseFrame } from "./ExerciseFrame";
 import { BlockList } from "./Blocks";
 import { HashtagPanel } from "./HashtagPanel";
@@ -33,7 +34,7 @@ export function LessonReader({ m }: { m: Live | Preview }) {
   const live = m.preview ? null : (m as Live);
   const [tag, setTag] = useState<Tag | null>(null);
   return (
-    <article className="max-w-[760px] mx-auto flex flex-col gap-8">
+    <article className="max-w-[760px] mx-auto flex flex-col gap-8" style={{ fontFamily: fontFamily(m.font) }}>
       <header className="flex flex-col gap-3">
         {m.module && <span className="p-eyebrow">{m.module.title}</span>}
         <h1 className="text-[clamp(34px,5vw,48px)] leading-[1.08] m-0">{m.title}</h1>
@@ -45,6 +46,7 @@ export function LessonReader({ m }: { m: Live | Preview }) {
       </header>
       <HashtagPanel tag={tag} onClose={() => setTag(null)} />
       <LessonBody m={m} />
+      <FurtherList items={m.further} preview={!live} titleClass="m-0 text-[clamp(24px,3vw,30px)] leading-tight" />
       {live && <Finish m={live} />}
     </article>
   );
@@ -56,34 +58,24 @@ export function LessonReader({ m }: { m: Live | Preview }) {
  */
 export function LessonBody({ m, noVideo, hideSummary, hideExercise }: { m: Live | Preview; noVideo?: boolean; hideSummary?: boolean; hideExercise?: boolean }) {
   const live = m.preview ? null : (m as Live);
-  const r = { intention: m.rubrics.intention ?? [], contenu: m.rubrics.contenu ?? [], exercice: m.rubrics.exercice ?? [], defi: m.rubrics.defi ?? [], plusLoin: m.rubrics.plusLoin ?? [] };
-  // L'encadré vient des champs de l'expérience (« Ce que vous allez vivre », « Vous repartez avec »)
+  const r = { contenu: m.rubrics.contenu ?? [], exercice: m.rubrics.exercice ?? [], defi: m.rubrics.defi ?? [] };
+  // L'encadré vient du champ « Ce que vous allez vivre » de l'expérience
   const steps = m.steps ?? [];
-  const takeaway = m.takeaway ?? "";
   // L'exercice choisi en propriété ; un lien vers lui encore dans le contenu suffit, il ne s'affiche pas deux fois
   const exercise = !hideExercise && m.exerciseKey && !exerciseKeyIn([...r.contenu, ...r.exercice]) ? m.exerciseKey : "";
-  const intro = r.intention.filter((b) => b.type !== "heading");
   const questions = r.exercice.filter((b) => b.type === "bullet" || b.type === "number");
   const exerciseText = r.exercice.filter((b) => b.type !== "bullet" && b.type !== "number");
   return (
     <>
-      {(hasContent(intro) || m.intention) && (
-        <div className="serif italic text-[clamp(21px,2.6vw,26px)] leading-snug px-5 py-4 rounded-2xl [&_.p-rich]:text-[length:inherit] [&_.p-rich]:leading-snug" style={{ background: "var(--p-accent-soft)" }}>
-          {hasContent(intro) ? <BlockList blocks={intro} /> : m.intention}
-        </div>
-      )}
 
       {m.videoUrl && !noVideo && <VideoEmbed url={m.videoUrl} title={m.title} />}
       {hasContent(r.contenu) && <Rubric title="Contenu"><BlockList blocks={r.contenu} /></Rubric>}
-      {!hideSummary && (steps.length > 0 || takeaway) && (
+      {!hideSummary && steps.length > 0 && (
         <aside className="p-6 flex flex-col gap-[18px] rounded-[20px]" style={{ border: "1px solid var(--p-line)", background: "var(--p-surface)" }} aria-label="Ce que vous allez vivre">
-          {steps.length > 0 && (
-            <div className="flex flex-col gap-2.5">
-              <span className="flex flex-col gap-1"><span className="text-[11px] font-semibold uppercase tracking-[0.16em]" style={{ color: "var(--p-gold)" }}>Ce que vous allez vivre</span>{m.durationMin ? <span className="text-[13.5px] p-muted">{m.durationMin} minutes, à votre rythme</span> : null}</span>
-              <ol className="m-0 pl-5 flex flex-col gap-2.5 text-[14.5px] leading-normal">{steps.map((s, i) => <li key={i}>{s}</li>)}</ol>
-            </div>
-          )}
-          {takeaway && <div className={`flex flex-col gap-1 ${steps.length ? "pt-3.5 border-t" : ""}`} style={{ borderColor: "var(--p-line)" }}><span className="text-[11px] font-semibold uppercase tracking-[0.16em]" style={{ color: "var(--p-gold)" }}>Vous repartez avec</span><span className="text-[14.5px] leading-normal">{takeaway}</span></div>}
+          <div className="flex flex-col gap-2.5">
+            <span className="flex flex-col gap-1"><span className="text-[11px] font-semibold uppercase tracking-[0.16em]" style={{ color: "var(--p-gold)" }}>Ce que vous allez vivre</span>{m.durationMin ? <span className="text-[13.5px] p-muted">{m.durationMin} minutes, à votre rythme</span> : null}</span>
+            <ol className="m-0 pl-5 flex flex-col gap-2.5 text-[14.5px] leading-normal">{steps.map((s, i) => <li key={i}>{s}</li>)}</ol>
+          </div>
         </aside>
       )}
       {m.testUrl && <TestRubric m={m} live={live} />}
@@ -116,7 +108,6 @@ export function LessonBody({ m, noVideo, hideSummary, hideExercise }: { m: Live 
         </Rubric>
       )}
 
-      {hasContent(r.plusLoin) && <Rubric title="Pour aller plus loin"><BlockList blocks={r.plusLoin} /></Rubric>}
     </>
   );
 }

@@ -6,10 +6,11 @@ import { trpc, type RouterOutputs } from "@/providers/trpc";
 import { BlockList } from "@/components/course/Blocks";
 import { ExerciseFrame } from "@/components/course/ExerciseFrame";
 import { LessonBody } from "@/components/course/LessonReader";
+import { FurtherList } from "@/components/course/FurtherList";
 import { exercisePath } from "@/lib/exercises";
 import { axisColor, opensLine, splitTitle } from "@/lib/experiences";
 import type { CourseBlock } from "../../../server/lib/courseBlocks";
-import { LESSON_TYPE_LABEL } from "../../../server/lib/courseBlocks";
+import { fontFamily, LESSON_TYPE_LABEL } from "../../../server/lib/courseBlocks";
 
 type X = RouterOutputs["courses"]["brick"];
 type Row = X["prolonger"][number];
@@ -58,7 +59,7 @@ export default function BrickPage({ step: wanted }: { step: Step }) {
   const next = steps[index + 1];
 
   return (
-    <div className="max-w-[1180px] mx-auto flex flex-col gap-8">
+    <div className="max-w-[1180px] mx-auto flex flex-col gap-8" style={{ fontFamily: fontFamily(x.font) }}>
       {back}
       {x.preview && <p className="m-0 p-soft px-4 py-3 text-[13.5px] flex items-center gap-2"><Eye size={15} className="flex-none" /> Aperçu de l’administration : cette expérience n’est pas ouverte dans votre parcours. Rien n’est enregistré.</p>}
 
@@ -201,7 +202,7 @@ function Prolonger({ x }: { x: X }) {
   const exercises = x.prolonger.filter((l) => l.type !== "defi");
   const challenges = x.prolonger.filter((l) => l.type === "defi");
   const lessonHref = (id: number) => `/parcours/experiences/${x.moduleId}/${id}`;
-  if (!x.prolonger.length && !x.others.length) return null;
+  if (!x.prolonger.length && !x.others.length && !x.further.length) return null;
   return (
     <>
       {x.prolonger.length > 0 && (
@@ -220,7 +221,7 @@ function Prolonger({ x }: { x: X }) {
             <div key={l.id} className="p-soft px-6 py-5 flex flex-wrap items-center justify-between gap-x-6 gap-y-3.5">
               <div className="flex-[1_1_420px] flex flex-col gap-1">
                 <span className={eyebrow} style={{ color: "var(--p-gold)" }}>Défi dans le réseau</span>
-                <span className="text-[15px] leading-relaxed">{l.intention || l.title}</span>
+                <span className="text-[15px] leading-relaxed">{l.challenge || l.title}</span>
               </div>
               {l.done
                 ? <Link to={lessonHref(l.id)} className="p-btn-outline no-underline" style={{ color: "var(--p-ink)" }}><Check size={16} /> Défi relevé</Link>
@@ -249,6 +250,7 @@ function Prolonger({ x }: { x: X }) {
           </ul>
         </section>
       )}
+      <FurtherList items={x.further} preview={x.preview} titleClass={h2} />
     </>
   );
 }

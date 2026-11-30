@@ -280,7 +280,7 @@ export function AddLesson({ module, part, onClose }: { module: Pick<Module, "id"
   const navigate = useNavigate();
   const open = part !== null;
   const templates = trpc.build.templates.useQuery(undefined, { enabled: open });
-  const blank = { title: "", intention: "", type: "contenu" as LessonType, source: "structure", templateId: "" };
+  const blank = { title: "", source: "structure", templateId: "" };
   const [f, setF] = useState(blank);
   const create = trpc.build.createLesson.useMutation({
     onSuccess: (r) => { utils.build.invalidate(); onClose(); setF(blank); toast.success("Expérience créée dans Notion, en brouillon"); navigate(`/admin/createur/experiences/${r.id}`); },
@@ -292,9 +292,8 @@ export function AddLesson({ module, part, onClose }: { module: Pick<Module, "id"
       <DialogContent className="sm:max-w-[500px]" aria-describedby={undefined}>
         <DialogTitle className="serif text-[28px] font-normal">Ajouter une expérience</DialogTitle>
         <p className="m-0 text-[14px] p-muted">Brique « {module.name} » · {partLabel(part ?? "")}</p>
-        <form className="flex flex-col gap-3.5" onSubmit={(e) => { e.preventDefault(); if (ready && part !== null) create.mutate({ moduleId: module.id, part, title: f.title, intention: f.intention, type: f.type, source: f.source === "notion" ? { kind: "notion", templateId: f.templateId } : { kind: "structure" } }); }}>
+        <form className="flex flex-col gap-3.5" onSubmit={(e) => { e.preventDefault(); if (ready && part !== null) create.mutate({ moduleId: module.id, part, title: f.title, source: f.source === "notion" ? { kind: "notion", templateId: f.templateId } : { kind: "structure" } }); }}>
           <label className="flex flex-col gap-1 text-[13px] p-muted"><span>Titre</span><input className="p-field" autoFocus value={f.title} onChange={(e) => setF({ ...f, title: e.target.value })} /></label>
-          <label className="flex flex-col gap-1 text-[13px] p-muted"><span>Intention</span><input className="p-field" value={f.intention} onChange={(e) => setF({ ...f, intention: e.target.value })} /></label>
           {!!templates.data?.length && <Select label="Partir de" value={f.source} onChange={(source) => setF({ ...f, source })} options={[["structure", "La structure de la base"], ["notion", "Un modèle de la base Notion"]]} />}
           {f.source === "notion" && <Select label="Modèle" value={f.templateId} onChange={(templateId) => setF({ ...f, templateId })} options={[["", "Choisir…"], ...(templates.data ?? []).map((t): [string, string] => [t.id, t.name])]} />}
           <span className="flex justify-end gap-2 pt-1"><button type="button" className="p-btn-outline p-btn-sm" onClick={onClose}>Annuler</button><button type="submit" className="p-btn-primary p-btn-sm" disabled={!ready || create.isPending}>{create.isPending ? "Création dans Notion…" : "Créer en brouillon"}</button></span>

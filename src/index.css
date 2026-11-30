@@ -8,6 +8,9 @@
 @import "@fontsource/newsreader/300-italic.css";
 @import "@fontsource/newsreader/400.css";
 @import "@fontsource/newsreader/400-italic.css";
+/* Le gras des polices « Littéraire » et « Douce » d'une expérience (choisies dans l'éditeur) */
+@import "@fontsource/newsreader/600.css";
+@import "@fontsource/figtree/700.css";
 @import "@fontsource/abhaya-libre/500.css";
 @import "@fontsource/figtree/400.css";
 @import "@fontsource/figtree/500.css";

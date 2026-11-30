@@ -29,6 +29,26 @@ export const LESSON_RUBRICS = [
 
 export type RubricKey = (typeof LESSON_RUBRICS)[number]["key"];
 export type Rubric = { key: RubricKey; title: string };
+
+/**
+ * Ce qui s'écrit dans une page d'expérience (Laura, 30 nov. 2026) : Contenu et Exercice. Le défi est le champ « Défi » de la
+ * fiche, « Pour aller plus loin » une relation. Les anciens titres (Intention, Défi dans le réseau, Pour aller plus loin)
+ * restent reconnus à la lecture, pour que leur texte ne se mêle pas au Contenu ou à l'Exercice, mais ne s'écrivent plus.
+ */
+export const WRITTEN_RUBRICS: readonly Rubric[] = LESSON_RUBRICS.filter((r) => r.key === "contenu" || r.key === "exercice");
+
+/** « Police » d'une expérience : tout son texte (les grands titres gardent le style du site). Vide : celle du site. */
+export const LESSON_FONTS = [
+  { key: "", label: "Moderne", family: "" },
+  { key: "litteraire", label: "Littéraire", family: "\"Newsreader\", Georgia, serif" },
+  { key: "douce", label: "Douce", family: "\"Figtree\", \"Plus Jakarta Sans\", sans-serif" },
+] as const;
+export type LessonFont = (typeof LESSON_FONTS)[number]["key"];
+export const LESSON_FONT_KEYS = LESSON_FONTS.map((f) => f.key) as [LessonFont, ...LessonFont[]];
+export const fontOfLabel = (label: string): LessonFont => LESSON_FONTS.find((f) => f.label === label.trim())?.key ?? "";
+export const fontLabel = (key: string) => (LESSON_FONTS.find((f) => f.key === key) ?? LESSON_FONTS[0]).label;
+/** La famille CSS d'une police ; undefined pour celle du site. */
+export const fontFamily = (key: string | null | undefined) => LESSON_FONTS.find((f) => f.key === key)?.family || undefined;
 export type Rubrics = Partial<Record<RubricKey, CourseBlock[]>>;
 
 export type PageContent = {
@@ -60,6 +80,15 @@ export function paragraphsOf(text: string, idPrefix: string): CourseBlock[] {
   const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
   return text.replace(/\r\n?/g, "\n").split(/\n\s*\n/).map((s) => s.trim()).filter(Boolean)
     .map((s, i): CourseBlock => ({ id: `${idPrefix}-${i}`, type: "paragraph", html: esc(s).replace(/\n/g, "<br>") }));
+}
+
+/**
+ * Le défi tel que le membre le lit : le champ « Défi » de la fiche, en paragraphes ; tant qu'il est vide, l'ancienne
+ * rubrique « Défi dans le réseau » de la page (les pages d'avant le 30 nov. 2026).
+ */
+export function challengeBlocks(lesson: { id: number; challenge: string; content: PageContent }): CourseBlock[] {
+  const field = paragraphsOf(lesson.challenge, `defi-${lesson.id}`);
+  return field.length ? field : lesson.content.rubrics?.defi ?? [];
 }
 
 /** Texte sans mise en forme, pour comparer ou transmettre au coach. */

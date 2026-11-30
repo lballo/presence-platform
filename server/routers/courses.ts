@@ -7,9 +7,9 @@ import { courseEnrollments, courseLessonHashtags, courseLessons, journalEntries,
 import { logActivity, touchEnrollment } from "../lib/activity";
 import { answerMemory, challengeMemory, testMemory } from "../lib/coach";
 import { consentNeeded, forget, memoryLabel, memoryOrigin, memorySettings, remember } from "../lib/coachMemory";
-import { exerciseKeyIn, isQuestion, paragraphsOf, plainOf, type CourseBlock } from "../lib/courseBlocks";
+import { challengeBlocks, exerciseKeyIn, isQuestion, paragraphsOf, plainOf, type CourseBlock, type LessonFont } from "../lib/courseBlocks";
 import { brickFor, brickName, brickOrder, brickSummary, memberPaths, type Brick, type MemberPath } from "../lib/experiencePath";
-import { lessonView, readableLesson } from "../lib/courseState";
+import { furtherFor, lessonView, readableLesson } from "../lib/courseState";
 import { isCoachingClient } from "../lib/coachingClient";
 import { bookingLinks } from "../lib/coachingSync";
 import { notify } from "../lib/notify";
@@ -95,7 +95,8 @@ export const coursesRouter = createRouter({
     const progress = live && lessons.length ? await db.select().from(lessonProgress).where(and(eq(lessonProgress.memberId, ctx.memberId), inArray(lessonProgress.lessonId, lessons.map((l) => l.id)))) : [];
     const done = (id: number) => !!progress.find((p) => p.lessonId === id)?.completedAt;
     const of = (part: string) => lessons.filter((l) => l.experiencePart === part);
-    const row = (l: (typeof lessons)[number]) => ({ id: l.id, title: l.title, type: l.type, intention: l.intention, durationMin: l.durationMin, done: done(l.id) });
+    // Un défi seul (dans Pour prolonger) se lit par son texte : le champ « Défi » de la fiche
+    const row = (l: (typeof lessons)[number]) => ({ id: l.id, title: l.title, type: l.type, intention: l.intention, challenge: plainOf(challengeBlocks(l).map((b) => ("html" in b ? b.html : "")).join(" ")).slice(0, 300), durationMin: l.durationMin, done: done(l.id) });
     const pieces = of("experience");
     // Page 1 : le champ « Présentation » des expériences principales, puis d'éventuelles fiches « Présentation » d'avant
     const presentation = [
@@ -125,6 +126,9 @@ export const coursesRouter = createRouter({
         next: next ? { position: next.position, name: next.name, open: next.open, moduleId: next.moduleId, hasExperiences: next.totalLessons > 0, afterSession: next.opensAfterSession, on: next.opensOn } : null,
       } : null,
       presentation,
+      // La police et « Pour aller plus loin » de l'expérience principale (la première qui en a)
+      font: (pieces.find((l) => l.font)?.font ?? "") as LessonFont,
+      further: await furtherFor(ctx.member, pieces.flatMap((l) => l.further)),
       experience: pieces.map(row),
       prolonger: of("prolonger").map(row),
       others: lessons.filter((l) => !l.experiencePart).map(row),
@@ -178,6 +182,7 @@ export const coursesRouter = createRouter({
       completedAt: progress?.completedAt ?? null,
       next: next ? { id: next.id, title: next.title } : null,
       prev: prev ? { id: prev.id, title: prev.title } : null,
+      further: await furtherFor(ctx.member, lesson.further),
     };
   }),
 

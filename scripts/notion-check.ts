@@ -11,7 +11,8 @@ import { createLessonPage } from "../server/lib/notionWrite";
 const EXPECTED = {
   [env.notionFormations]: { Formation: "title", Accroche: "rich_text", Couverture: "files", Hashtags: "multi_select", "Ordre d'affichage": "number", Public: "select", Rythme: "select", Statut: "status", Modules: "relation" },
   [env.notionModules]: { "Nom affiché": "rich_text", Intention: "rich_text", "Ce que vous allez vivre": "rich_text", "Vous repartez avec": "rich_text", "Durée (min)": "number", "Expériences": "relation" },
-  [env.notionLecons]: { Module: "relation", "Partie de l'expérience": "select", Ordre: "number", Type: "select", Intention: "rich_text", Statut: "status", "Durée estimée (min)": "number", "Vidéo": "url", "Test intégré": "url", Hashtags: "multi_select" },
+  // La fiche d'une expérience (Laura, 30 nov. 2026) : plus de Type, Intention, Vidéo ni Vous repartez avec
+  [env.notionLecons]: { Module: "relation", "Partie de l'expérience": "select", Ordre: "number", Statut: "status", "Durée estimée (min)": "number", Hashtags: "multi_select", "Présentation": "rich_text", "Ce que vous allez vivre": "rich_text", "Défi": "rich_text", Police: "select", "Pour aller plus loin": "relation", "Exercice intégré": "select", "Tests liés": "relation" },
 };
 
 async function main() {
@@ -50,9 +51,9 @@ async function main() {
     const raw = await getBlocks(l.id);
     count(raw as never);
     const content = lessonContentFromBlocks(raw);
-    const issues = lessonIssues(content, { type: "contenu", intention: richTextToPlain(l.properties.Intention?.rich_text), videoUrl: l.properties["Vidéo"]?.url ?? "", testUrl: l.properties["Test intégré"]?.url ?? "" });
+    const issues = lessonIssues(content, { challenge: richTextToPlain(l.properties["Défi"]?.rich_text) });
     const title = Object.values(l.properties).find((p) => p?.type === "title")?.title;
-    console.log(`  Expérience « ${richTextToPlain(title)} » : ${Object.keys(content.headings ?? {}).length}/5 rubriques, ${issues.length} point(s) à regarder`);
+    console.log(`  Expérience « ${richTextToPlain(title)} » : ${Object.keys(content.headings ?? {}).length} titre(s) reconnu(s), ${issues.length} point(s) à regarder`);
   }
   console.log("  Types de blocs :", [...blockTypes.entries()].map(([k, n]) => `${k} (${n})`).join(", "));
   const templates = await listTemplates(env.notionLecons).catch(() => null);
@@ -62,11 +63,11 @@ async function main() {
   const parent = modules[0];
   if (!parent) throw new Error("Aucun module dans Notion");
   console.log("Écriture : création d'une expérience ESSAI en brouillon…");
-  const page = await createLessonPage({ title: "ESSAI : à supprimer", position: 999, type: "contenu", status: "brouillon", intention: "Essai d'écriture.", durationMin: 1, videoUrl: "", testUrl: "", hashtags: [], modulePageId: parent.id, part: "prolonger" }, { kind: "structure" });
+  const page = await createLessonPage({ title: "ESSAI : à supprimer", position: 999, status: "brouillon", durationMin: 1, hashtags: [], modulePageId: parent.id, part: "prolonger", challenge: "Essai d'écriture." }, { kind: "structure" });
   try {
     let raw = await getBlocks(page.id);
     let content = lessonContentFromBlocks(raw);
-    console.log(Object.keys(content.headings ?? {}).length === 5 ? "✓ Cinq rubriques créées" : "✗ Rubriques manquantes");
+    console.log(Object.keys(content.headings ?? {}).length === 2 ? "✓ Contenu et Exercice créés" : "✗ Rubriques manquantes");
     const question = content.rubrics!.exercice![0];
     await updateBlock(question.id, { bulleted_list_item: { rich_text: plainToRichText("Question modifiée par l'essai") } });
     const [added] = await appendBlocks(page.id, [{ object: "block", type: "paragraph", paragraph: { rich_text: plainToRichText("Bloc inséré après le titre Contenu") } }], content.headings!.contenu);

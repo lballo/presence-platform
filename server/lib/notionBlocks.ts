@@ -1,5 +1,5 @@
 import sanitizeHtml from "sanitize-html";
-import { isQuestion, LESSON_RUBRICS, LESSON_TYPE_LABEL, memberBlocks, plainOf, type CourseBlock, type CourseContent, type LessonType, type PageContent, type Rubric, type RubricKey, type Rubrics } from "./courseBlocks";
+import { isQuestion, LESSON_RUBRICS, memberBlocks, plainOf, WRITTEN_RUBRICS, type CourseBlock, type CourseContent, type LessonType, type PageContent, type Rubric, type RubricKey, type Rubrics } from "./courseBlocks";
 import type { NotionBlock, RichText } from "./notion";
 import { CHART_CLASSES, classOfNotionColor, isChartClass, notionColorOfClass } from "./textColors";
 
@@ -198,35 +198,45 @@ function unknownTypes(blocks: CourseBlock[]): string[] {
 }
 
 /** Ce que toute page signale : rubriques absentes, textes encore à écrire, blocs non affichés. */
-function pageIssues(content: PageContent, rubrics: readonly Rubric[], optional: readonly RubricKey[], intention: string): string[] {
+function pageIssues(content: PageContent, rubrics: readonly Rubric[], optional: readonly RubricKey[]): string[] {
   const out: string[] = [];
   for (const { key, title } of rubrics) {
     const blocks = content.rubrics?.[key] ?? [];
     if (!content.headings?.[key]) { if (!optional.includes(key)) out.push(`Rubrique « ${title} » absente de la page Notion.`); continue; }
-    if (!optional.includes(key) && blocks.some((b) => "draft" in b && b.draft)) out.push(`${title} : texte encore à écrire, caché aux membres.`);
+    if (blocks.some((b) => "draft" in b && b.draft)) out.push(`${title} : texte encore à écrire, caché aux membres.`);
     for (const t of unknownTypes(blocks)) out.push(`${title} : un bloc Notion de type « ${t} » n’est pas affiché aux membres.`);
   }
   if (content.before?.length) out.push("Du contenu précède le premier titre de la page : il n’est pas affiché aux membres.");
-  const rubric = memberBlocks(content.rubrics?.intention ?? []).map((b) => ("html" in b ? plainOf(b.html) : "")).join(" ").trim();
-  if (rubric && intention && norm(rubric) !== norm(intention)) out.push("Intention : le champ de la base et la rubrique de la page diffèrent.");
-  if (content.rubrics?.defi?.some((b) => "html" in b && !("draft" in b && b.draft) && /^proposition\s*:/.test(norm(plainOf(b.html))))) out.push("Défi : le texte commence encore par « Proposition ».");
   return out;
 }
 
+const startsWithProposition = (text: string) => /^proposition\s*:/.test(norm(text));
 
-/** Le type d'une leçon sert d'étiquette et d'alerte : il ne change pas ce qu'elle peut contenir. */
-export function lessonIssues(content: PageContent, props: { type: LessonType; intention: string; videoUrl: string; testUrl: string; testProblem?: string | null; linkedTest?: boolean }): string[] {
-  // « Pour aller plus loin » n'est pas attendu : il s'ajoute quand il sert
-  const out = pageIssues(content, LESSON_RUBRICS, ["plusLoin"], props.intention);
-  const shown = (key: RubricKey) => memberBlocks(content.rubrics?.[key] ?? []);
-  const drafted = (key: RubricKey) => (content.rubrics?.[key] ?? []).some((b) => "draft" in b && b.draft);
-  const label = LESSON_TYPE_LABEL[props.type];
-  if (props.type === "video" && !props.videoUrl) out.push(`Expérience de type ${label} : aucun lien de vidéo.`);
-  if (props.type === "test" && !props.testUrl && !props.linkedTest) out.push(`Expérience de type ${label} : aucun test intégré.`);
-  if (props.type === "exercice" && !shown("exercice").some(isQuestion) && !drafted("exercice")) out.push(`Expérience de type ${label} : aucune question (une puce par question).`);
-  if (props.type === "defi" && !shown("defi").length && !drafted("defi")) out.push(`Expérience de type ${label} : la rubrique Défi est vide.`);
+/**
+ * Ce qu'une page d'expérience signale (Laura, 30 nov. 2026) : Contenu et Exercice, tous deux facultatifs ; le défi est le
+ * champ « Défi » de la fiche. Un ancien titre encore dans la page est signalé : son texte n'est plus affiché.
+ */
+export function lessonIssues(content: PageContent, props: { challenge: string; testProblem?: string | null }): string[] {
+  const out = pageIssues(content, WRITTEN_RUBRICS, ["contenu", "exercice"]);
+  const legacyDefi = (content.rubrics?.defi ?? []).filter((b) => "html" in b && !("draft" in b && b.draft));
+  if (props.challenge.trim() ? startsWithProposition(props.challenge) : legacyDefi.some((b) => "html" in b && startsWithProposition(plainOf(b.html)))) out.push("Défi : le texte commence encore par « Proposition ».");
+  for (const { key, title } of LESSON_RUBRICS) {
+    if (WRITTEN_RUBRICS.some((r) => r.key === key) || !content.headings?.[key]) continue;
+    if (key === "defi" && !props.challenge.trim()) out.push("Défi : il est encore écrit dans la page Notion, sous « Défi dans le réseau ». Recopiez-le dans le champ « Défi » de la fiche.");
+    else out.push(`Ancien titre « ${title} » dans la page Notion : son texte ne s’affiche plus, il peut être retiré.`);
+  }
   if (props.testProblem) out.push(`Test intégré : ${props.testProblem}`);
   return out;
+}
+
+/** Le type d'une expérience, déduit de ce qu'elle contient (le champ « Type » a quitté Notion le 30 nov. 2026). */
+export function lessonTypeOf(content: PageContent, p: { challenge: string; exerciseKey: string; linkedTest: boolean }): LessonType {
+  const shown = (key: RubricKey) => memberBlocks(content.rubrics?.[key] ?? []).length > 0;
+  const withChallenge = !!p.challenge.trim() || shown("defi");
+  if (withChallenge && !shown("contenu") && !shown("exercice") && !p.exerciseKey && !p.linkedTest) return "defi";
+  if (p.exerciseKey || memberBlocks(content.rubrics?.exercice ?? []).some(isQuestion)) return "exercice";
+  if (p.linkedTest && !shown("contenu")) return "test";
+  return "contenu";
 }
 
 export function courseIssues(content: CourseContent): string[] {
@@ -288,12 +298,11 @@ const paragraph = (text: string) => ({ object: "block", type: "paragraph", parag
 export const bullet = (text: string) => ({ object: "block", type: "bulleted_list_item", bulleted_list_item: { rich_text: plainToRichText(text) } });
 
 /** La structure d'une leçon, identique à celle de la base Notion. */
-export function lessonSkeleton(intention: string): Record<string, unknown>[] {
+/** Une expérience neuve : Contenu et Exercice. Le défi s'écrit dans le champ « Défi » de la fiche. */
+export function lessonSkeleton(): Record<string, unknown>[] {
   return [
-    heading2("Intention"), paragraph(intention || "À écrire"),
     heading2("Contenu"), paragraph("À écrire : texte, images, vidéos, liens externes, emojis."),
     heading2("Exercice"), bullet("À écrire"),
-    heading2("Défi dans le réseau"), paragraph("Proposition : à écrire."),
   ];
 }
 

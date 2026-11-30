@@ -2,7 +2,7 @@ import { TRPCError } from "@trpc/server";
 import { env } from "./env";
 import { appendBlocks, createPage, deleteBlock, getDataSource, getPage, integrationId, notionMessage, notionReady, updateBlock, type NotionBlock, type NotionPage } from "./notion";
 import { blockPatch, heading2, labelFromTag, lessonSkeleton, normalizeTag, plainToRichText, sameBlock, sameKind, toNotionBlock } from "./notionBlocks";
-import { LESSON_RUBRICS, LESSON_TYPE_LABEL, type CourseBlock, type LessonType, type PageContent, type Rubric, type Rubrics } from "./courseBlocks";
+import { fontLabel, WRITTEN_RUBRICS, type CourseBlock, type PageContent, type Rubric, type Rubrics } from "./courseBlocks";
 import { exerciseTitleOf } from "./exerciseList";
 
 /** Chaque enregistrement de Construire écrit d'abord dans Notion, puis relit la page. */
@@ -48,25 +48,29 @@ export const COURSE_STATUS = { brouillon: "Brouillon", relecture: "En relecture"
 export const PART_LABEL = { presentation: "Présentation", experience: "L'expérience", prolonger: "Pour prolonger" } as const;
 export type PartKey = keyof typeof PART_LABEL;
 
-export type LessonProps = { title: string; position: number; type: LessonType; status: Status; intention: string; durationMin: number | null; videoUrl: string; testUrl: string; hashtags: string[]; exerciseKey?: string; part?: PartKey | ""; presentation?: string; steps?: string; takeaway?: string };
+/**
+ * La fiche d'une expérience dans Notion (Laura, 30 nov. 2026) : plus de « Type », « Intention », « Vidéo » ni « Vous repartez
+ * avec ». Le défi, la police et « Pour aller plus loin » s'écrivent quand l'éditeur les envoie.
+ */
+export type LessonProps = { title: string; position: number; status: Status; durationMin: number | null; hashtags: string[]; exerciseKey?: string; part?: PartKey | ""; presentation?: string; steps?: string; challenge?: string; font?: string; furtherPageIds?: string[] };
 
 export async function lessonProperties(p: LessonProps) {
   return {
     // Le titre par son identifiant : il reste juste que la colonne s'appelle « Leçon » ou « Expérience »
     title: { title: plainToRichText(p.title) },
     Ordre: { number: p.position },
-    Type: { select: { name: LESSON_TYPE_LABEL[p.type] } },
     Statut: { status: { name: LESSON_STATUS[p.status] } },
-    Intention: richProp(p.intention),
     "Durée estimée (min)": { number: p.durationMin },
-    "Vidéo": { url: p.videoUrl || null },
     // « Test intégré » (un lien) n'est plus écrit : le test se choisit dans le catalogue, par « Tests liés »
     Hashtags: { multi_select: await notionLabels(env.notionLecons, p.hashtags) },
     ...(p.exerciseKey !== undefined ? { "Exercice intégré": { select: exerciseTitleOf(p.exerciseKey) ? { name: exerciseTitleOf(p.exerciseKey) } : null } } : {}),
     ...(p.part !== undefined ? { "Partie de l'expérience": { select: p.part ? { name: PART_LABEL[p.part] } : null } } : {}),
     ...(p.presentation !== undefined ? { "Présentation": richProp(p.presentation) } : {}),
     ...(p.steps !== undefined ? { "Ce que vous allez vivre": richProp(p.steps) } : {}),
-    ...(p.takeaway !== undefined ? { "Vous repartez avec": richProp(p.takeaway) } : {}),
+    ...(p.challenge !== undefined ? { "Défi": richProp(p.challenge) } : {}),
+    // « Moderne » est la police du site : le champ reste vide
+    ...(p.font !== undefined ? { Police: { select: p.font ? { name: fontLabel(p.font) } : null } } : {}),
+    ...(p.furtherPageIds !== undefined ? { "Pour aller plus loin": { relation: p.furtherPageIds.map((id) => ({ id })) } } : {}),
   };
 }
 
@@ -177,8 +181,8 @@ export async function createLessonPage(p: LessonProps & { modulePageId: string; 
     properties: { ...(await lessonProperties(p)), Module: { relation: [{ id: p.modulePageId }] }, "Partie de l'expérience": { select: p.part ? { name: PART_LABEL[p.part] } : null } },
     ...(source.kind === "notion" ? { templateId: source.templateId } : {}),
   });
-  if (source.kind === "structure") await appendAll(page.id, lessonSkeleton(p.intention));
-  if (source.kind === "copie") await appendAll(page.id, copiedBlocks(source.content, LESSON_RUBRICS));
+  if (source.kind === "structure") await appendAll(page.id, lessonSkeleton());
+  if (source.kind === "copie") await appendAll(page.id, copiedBlocks(source.content, WRITTEN_RUBRICS));
   return page;
 }
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { lessonContentFromBlocks, lessonIssues, sameBlock, toCourseBlock, toNotionBlock } from "./notionBlocks";
-import { exerciseKeyIn, paragraphsOf, type CourseBlock } from "./courseBlocks";
+import { challengeBlocks, exerciseKeyIn, paragraphsOf, type CourseBlock } from "./courseBlocks";
 import { exerciseKeyOfTitle, exerciseTitleOf } from "./exerciseList";
 import { brickSummary } from "./experiencePath";
 import type { NotionBlock, RichText } from "./notion";
@@ -50,7 +50,7 @@ describe("la fiche de l'expérience en champs : Présentation, Ce que vous allez
   });
   it("les anciens titres de rubrique ne sont plus attendus dans la page", () => {
     const page = [text("heading_2", "Intention"), text("paragraph", "Passer à l'action."), text("heading_2", "Contenu"), text("paragraph", "Texte."), text("heading_2", "Exercice"), text("bulleted_list_item", "Une question ?"), text("heading_2", "Défi dans le réseau"), text("paragraph", "Un défi.")];
-    const issues = lessonIssues(lessonContentFromBlocks(page), { type: "contenu", intention: "Passer à l'action.", videoUrl: "", testUrl: "" });
+    const issues = lessonIssues(lessonContentFromBlocks(page), { challenge: "Un défi." });
     expect(issues.join(" ")).not.toMatch(/Présentation|vivre|repartez/i);
   });
 });
@@ -69,16 +69,14 @@ describe("Exercice intégré", () => {
   });
 });
 
-describe("Test intégré", () => {
-  const page = [
-    text("heading_2", "Intention"), text("paragraph", "Dire non sans se justifier."),
-    text("heading_2", "Contenu"), text("paragraph", "L’autorité intérieure."),
-    text("heading_2", "Exercice"), text("bulleted_list_item", "Où avez-vous dit oui trop vite ?"),
-    text("heading_2", "Défi dans le réseau"), text("paragraph", "Partagez un non posé cette semaine."),
-  ];
-  it("un test relié par « Tests liés » suffit pour une expérience de type Test", () => {
-    const c = lessonContentFromBlocks(page);
-    expect(lessonIssues(c, { type: "test", intention: "Dire non sans se justifier.", videoUrl: "", testUrl: "" }).join(" ")).toContain("aucun test intégré");
-    expect(lessonIssues(c, { type: "test", intention: "Dire non sans se justifier.", videoUrl: "", testUrl: "", linkedTest: true }).join(" ")).not.toContain("aucun test intégré");
+describe("Défi", () => {
+  it("le champ « Défi » de la fiche passe avant l'ancienne rubrique de la page", () => {
+    const content = lessonContentFromBlocks([text("heading_2", "Défi dans le réseau"), text("paragraph", "Ancien défi.")]);
+    expect(challengeBlocks({ id: 7, challenge: "Dire non cette semaine.\n\nPuis le partager.", content })).toEqual([
+      { id: "defi-7-0", type: "paragraph", html: "Dire non cette semaine." },
+      { id: "defi-7-1", type: "paragraph", html: "Puis le partager." },
+    ]);
+    // Tant que le champ est vide, l'ancien défi de la page reste lu
+    expect(challengeBlocks({ id: 7, challenge: "", content })).toHaveLength(1);
   });
 });
