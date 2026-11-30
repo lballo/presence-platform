@@ -85,7 +85,7 @@ export default function BuildHome() {
   );
 }
 
-type Axis = "Enracinement" | "Souveraineté" | "Singularité" | "Expression";
+export type Axis = "Enracinement" | "Souveraineté" | "Singularité" | "Expression";
 
 /** La bibliothèque des modules, rangée par axe : chaque module est une brique, avec ses expériences en trois parties. */
 function Library({ canCreate }: { canCreate: boolean }) {
@@ -147,20 +147,25 @@ function Library({ canCreate }: { canCreate: boolean }) {
   );
 }
 
-function CreateModule({ axis, onClose }: { axis: Axis | null; onClose: () => void }) {
+export function CreateModule({ axis, onClose }: { axis: Axis | null; onClose: () => void }) {
   const utils = trpc.useUtils();
   const navigate = useNavigate();
   const [f, setF] = useState({ code: "", title: "" });
+  // Le pilier proposé peut être changé ici (le bouton « + Nouveau module » de l'Espace créatrice n'en impose pas)
+  const [ax, setAx] = useState<Axis | null>(null);
+  const pillar = ax ?? axis;
   const create = trpc.build.createModule.useMutation({
-    onSuccess: (r) => { utils.build.invalidate(); setF({ code: "", title: "" }); onClose(); toast.success("Module créé dans Notion"); navigate(`/admin/createur/modules/${r.id}`); },
+    onSuccess: (r) => { utils.build.invalidate(); setF({ code: "", title: "" }); setAx(null); onClose(); toast.success("Module créé dans Notion"); navigate(`/admin/createur/modules/${r.id}`); },
     onError: (e) => toast.error(e.message),
   });
   return (
-    <Dialog open={!!axis} onOpenChange={(o) => { if (!o) onClose(); }}>
+    <Dialog open={!!axis} onOpenChange={(o) => { if (!o) { setAx(null); onClose(); } }}>
       <DialogContent className="sm:max-w-[480px]" aria-describedby={undefined}>
         <DialogTitle className="serif text-[28px] font-normal">Nouveau module</DialogTitle>
-        <p className="m-0 text-[14px] p-muted">Axe {axis}</p>
-        <form className="flex flex-col gap-3.5" onSubmit={(e) => { e.preventDefault(); if (axis && f.title.trim()) create.mutate({ axis, ...f }); }}>
+        <label className="flex items-center gap-2 text-[14px] p-muted">Pilier
+          <select className="p-field max-w-[220px]" value={pillar ?? ""} onChange={(e) => setAx(e.target.value as Axis)}>{AXES.map((a) => <option key={a} value={a}>{a}</option>)}</select>
+        </label>
+        <form className="flex flex-col gap-3.5" onSubmit={(e) => { e.preventDefault(); if (pillar && f.title.trim()) create.mutate({ axis: pillar, ...f }); }}>
           <div className="grid gap-3 grid-cols-[100px_1fr]">
             <label className="flex flex-col gap-1 text-[13px] p-muted"><span>Code</span><input className="p-field" value={f.code} placeholder="E4" onChange={(e) => setF({ ...f, code: e.target.value })} /></label>
             <label className="flex flex-col gap-1 text-[13px] p-muted"><span>Nom</span><input className="p-field" autoFocus value={f.title} onChange={(e) => setF({ ...f, title: e.target.value })} /></label>
@@ -215,7 +220,7 @@ export function NotionBar() {
   );
 }
 
-function CreateCourse({ open, onClose }: { open: boolean; onClose: () => void }) {
+export function CreateCourse({ open, onClose }: { open: boolean; onClose: () => void }) {
   const utils = trpc.useUtils();
   const navigate = useNavigate();
   const tags = trpc.hashtags.list.useQuery();

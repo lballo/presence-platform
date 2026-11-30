@@ -1,9 +1,10 @@
 import { Component, useEffect, useState, type ReactNode } from "react";
 import { Link, NavLink, Outlet, useLocation } from "react-router";
-import { ArrowUpRight, BellRing, BookOpen, ChevronRight, ClipboardCheck, Menu, Settings2, X } from "lucide-react";
+import { ArrowUpRight, BookOpen, ChevronRight, Menu, Settings2, X } from "lucide-react";
 import { Avatar } from "@/components/Avatar";
 import { Brand } from "@/components/Layout";
 import { trpc } from "@/providers/trpc";
+import { ESPACE_MENU } from "@/lib/espace";
 
 /**
  * L'espace créateur : une pleine page pour écrire, sans le menu du réseau.
@@ -83,17 +84,14 @@ export function CreatorShell({ aside, crumbs, actions, children, wide }: { aside
 /** Le bandeau des pages de liste. */
 function CreatorNav() {
   const me = trpc.members.me.useQuery();
-  const list = trpc.build.courses.useQuery();
   const item = ({ isActive }: { isActive: boolean }) => `flex items-center gap-2.5 px-2.5 py-3 rounded-[14px] text-[14px] no-underline ${isActive ? "font-semibold" : ""}`;
   const colors = ({ isActive }: { isActive: boolean }) => (isActive ? { background: "var(--p-accent-soft)", color: "var(--p-accent)" } : { color: "var(--p-ink-2)" });
   return (
     <div className="flex flex-col flex-1 px-5 py-7">
       <Link to="/" title="Retour à l’accueil" aria-label="Présence, retour à l’accueil" className="no-underline" style={{ color: "var(--p-ink)" }}><Brand compact /></Link>
-      <p className="m-0 mt-10 text-[10px] font-semibold tracking-[0.16em] p-muted">ESPACE CRÉATEUR</p>
-      <nav aria-label="Espace créateur" className="mt-4 flex flex-col gap-1">
-        <NavLink to="/admin/createur" end className={item} style={colors}><BookOpen size={16} /> Formations et modules{!!list.data?.length && <span className="ml-auto text-[12px]">{String(list.data.length).padStart(2, "0")}</span>}</NavLink>
-        <NavLink to="/admin/createur/tests" className={item} style={colors}><ClipboardCheck size={16} /> Tests</NavLink>
-        <NavLink to="/admin/createur/relances" className={item} style={colors}><BellRing size={16} /> Relances</NavLink>
+      <p className="m-0 mt-10 text-[10px] font-semibold tracking-[0.16em] p-muted">ESPACE CRÉATRICE</p>
+      <nav aria-label="Espace créatrice" className="mt-4 flex flex-col gap-1">
+        {ESPACE_MENU.map((m) => <NavLink key={m.to} to={m.to} end={m.end} className={item} style={colors}>{m.label}</NavLink>)}
         <Link to="/admin" className={item({ isActive: false })} style={colors({ isActive: false })}><Settings2 size={16} /> Administration</Link>
         <Link to="/" className={item({ isActive: false })} style={colors({ isActive: false })}><ArrowUpRight size={16} /> Mon espace membre</Link>
       </nav>

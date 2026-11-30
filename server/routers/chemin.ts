@@ -141,6 +141,8 @@ export const cheminRouter = createRouter({
     }
     const [row] = await db.insert(lessonComments).values({ lessonId: lesson.id, memberId: ctx.memberId, parentId, body: input.body, privateToCoach: input.privateToCoach && !parentId,
       readByCoachAt: isAdmin(ctx.member) ? new Date() : null }).returning({ id: lessonComments.id });
+    // Laura répond : le commentaire d'origine est lu (il sort de « Commentaires à lire »)
+    if (isAdmin(ctx.member) && parentId) await db.update(lessonComments).set({ readByCoachAt: new Date() }).where(and(eq(lessonComments.id, parentId), isNull(lessonComments.readByCoachAt)));
     const who = `${ctx.member.firstName} ${ctx.member.lastName}`.trim();
     const href = `/parcours/modules/${lesson.moduleId}/lecons/${lesson.id}#commentaires`;
     if (parentAuthor && parentAuthor !== ctx.memberId) await notify([parentAuthor], { title: `${who} a répondu à votre commentaire`, body: lesson.title, href });

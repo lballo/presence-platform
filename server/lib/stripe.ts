@@ -100,3 +100,22 @@ export const resumeSubscription = (id: string) => call<Subscription>("POST", `su
 
 /** Arrêt immédiat, à la suppression du compte. */
 export const cancelSubscriptionNow = (id: string) => call<Subscription>("DELETE", `subscriptions/${id}`);
+
+/**
+ * Les ventes encaissées depuis une date (paiements réussis, remboursements déduits), pour le tableau de bord de
+ * l'Espace créatrice. Lecture seule : jusqu'à 300 paiements, ce qui suffit pour un mois.
+ */
+export async function salesSince(since: Date): Promise<{ count: number; amount: number; currency: string }> {
+  type Charge = { id: string; amount: number; amount_refunded: number; currency: string; status: string; paid: boolean };
+  let count = 0, amount = 0, currency = "eur", after: string | undefined;
+  for (let page = 0; page < 3; page++) {
+    const res = await call<{ data: Charge[]; has_more: boolean }>("GET", "charges", { limit: 100, starting_after: after }, [["created[gte]", String(Math.floor(since.getTime() / 1000))]]);
+    for (const c of res.data) {
+      if (c.status !== "succeeded" || !c.paid) continue;
+      count++; amount += c.amount - c.amount_refunded; currency = c.currency;
+    }
+    if (!res.has_more || !res.data.length) break;
+    after = res.data[res.data.length - 1].id;
+  }
+  return { count, amount, currency };
+}

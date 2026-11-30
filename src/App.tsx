@@ -47,6 +47,10 @@ import CoachingHome from "@/pages/coaching/CoachingHome";
 import CoachingClient from "@/pages/coaching/CoachingClient";
 import CreatorLayout from "@/pages/admin/construire/CreatorShell";
 import BuildHome, { BuildWorkflows } from "@/pages/admin/construire/BuildHome";
+import EspaceDashboard from "@/pages/admin/creatrice/Dashboard";
+import EspaceContenus from "@/pages/admin/creatrice/Contenus";
+import EspaceCommentaires from "@/pages/admin/creatrice/Commentaires";
+import { EspaceBientot } from "@/pages/admin/creatrice/EspaceShell";
 import BuildTests from "@/pages/admin/construire/BuildTests";
 import BuildCourse from "@/pages/admin/construire/BuildCourse";
 import BuildModule from "@/pages/admin/construire/BuildModule";
@@ -105,7 +109,15 @@ export default function App() {
       <Route element={<RequireAuth />}>
       {/* L'espace créateur : une pleine page pour écrire, sans le menu du réseau */}
       <Route path="/admin/createur" element={<CreatorLayout />}>
-        <Route index element={<BuildHome />} />
+        {/* L'Espace créatrice (maquette de Laura, 30 nov. 2026) */}
+        <Route index element={<EspaceDashboard />} />
+        <Route path="contenus" element={<EspaceContenus />} />
+        <Route path="commentaires" element={<EspaceCommentaires />} />
+        <Route path="ressources" element={<EspaceBientot title="Ressources" text="La bibliothèque des fichiers, audios, liens et tests à joindre aux leçons arrive avec le Studio." />} />
+        <Route path="ventes" element={<EspaceBientot title="Ventes" text="Les ventes s’afficheront ici quand les offres (Notion) et Stripe seront reliés. Le total du mois est déjà sur le tableau de bord." />} />
+        <Route path="reglages" element={<EspaceBientot title="Réglages" text="Les réglages de l’Espace créatrice arriveront ici." />} />
+        {/* L'ancienne page d'accueil de l'espace créateur, gardée le temps de la transition */}
+        <Route path="bibliotheque" element={<BuildHome />} />
         <Route path="tests" element={<BuildTests />} />
         <Route path="relances" element={<BuildWorkflows />} />
         <Route path="modules/:moduleId" element={<BuildModule />} />

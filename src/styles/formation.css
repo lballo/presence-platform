@@ -97,3 +97,7 @@ html.pf-on main { background: #ffffff; }
 
 .pf-video { aspect-ratio: 16 / 9; background: var(--pf-s2); position: relative; display: flex; align-items: center; justify-content: center; }
 .pf-play { width: 64px; height: 64px; border-radius: 50%; background: var(--pf-red); display: flex; align-items: center; justify-content: center; color: #fff; }
+
+/* L'Espace créatrice garde la charte : ses titres en Cormorant, même sous la règle générale de l'espace créateur */
+html.creator-mode .pf h1, html.creator-mode .pf h2, html.creator-mode .pf h3, html.creator-mode .pf .pf-serif { font-family: var(--pf-serif); font-weight: 400; }
+html.creator-mode .pf .pf-label { font-family: var(--pf-sans); }

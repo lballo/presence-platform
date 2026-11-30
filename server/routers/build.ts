@@ -180,7 +180,7 @@ async function courseStats(courseId: number) {
   };
 }
 
-const lessonSummary = (l: CourseLesson) => ({ id: l.id, moduleId: l.moduleId, part: l.experiencePart, title: l.title, position: l.position, type: l.type, status: l.status, intention: l.intention, durationMin: l.durationMin, hasTest: !!l.testUrl, hasVideo: !!l.videoUrl, issues: l.issues, updatedAt: l.updatedAt });
+const lessonSummary = (l: CourseLesson) => ({ id: l.id, moduleId: l.moduleId, part: l.experiencePart, format: l.format, title: l.title, position: l.position, type: l.type, status: l.status, intention: l.intention, durationMin: l.durationMin, hasTest: !!l.testUrl, hasVideo: !!l.videoUrl, issues: l.issues, updatedAt: l.updatedAt });
 
 async function tagNames(ids: number[]): Promise<string[]> {
   if (!ids.length) return [];
@@ -405,7 +405,7 @@ export const buildRouter = createRouter({
     const db = getDb();
     const [list, lessons, formations] = await Promise.all([
       db.select().from(methodModules).where(isNull(methodModules.archivedAt)).orderBy(asc(methodModules.code)),
-      db.select({ id: courseLessons.id, moduleId: courseLessons.moduleId, title: courseLessons.title, position: courseLessons.position, status: courseLessons.status, experiencePart: courseLessons.experiencePart }).from(courseLessons).where(isNull(courseLessons.archivedAt)),
+      db.select({ id: courseLessons.id, moduleId: courseLessons.moduleId, title: courseLessons.title, position: courseLessons.position, status: courseLessons.status, experiencePart: courseLessons.experiencePart, format: courseLessons.format, exerciseKey: courseLessons.exerciseKey }).from(courseLessons).where(isNull(courseLessons.archivedAt)),
       db.select({ id: courses.id, title: courses.title, moduleNotionIds: courses.moduleNotionIds }).from(courses).where(isNull(courses.archivedAt)),
     ]);
     return list.map((m) => {
@@ -414,7 +414,7 @@ export const buildRouter = createRouter({
         id: m.id, code: m.code, axis: m.axis, title: m.title, displayName: m.displayName, name: brickName(m), intention: m.intention,
         lessonCount: own.length, publishedCount: own.filter((l) => l.status === "publie").length, hasMain: own.some((l) => l.experiencePart === "experience" && l.status === "publie"),
         // Les expériences du module, dans l'ordre où la personne les vit : leur nom se lit sur la carte de la bibliothèque
-        lessons: own.map((l) => ({ id: l.id, title: l.title, part: l.experiencePart, published: l.status === "publie" })),
+        lessons: own.map((l) => ({ id: l.id, title: l.title, part: l.experiencePart, published: l.status === "publie", format: l.format, exerciseKey: l.exerciseKey })),
         formations: formations.filter((f) => f.moduleNotionIds.some((id) => notionKey(id) === notionKey(m.notionPageId))).map((f) => ({ id: f.id, title: f.title })),
       };
     });
