@@ -70,6 +70,21 @@ function Test({ t, embedded, initialView }: { t: Data; embedded?: boolean; initi
   const replay = mode === "auto" && !!viewed?.result && t.frame.kind === "hosted" && !!t.frame.src && !noReplay.includes(viewed.id) ? viewed : null;
   const replayReady = !!replay && replayed.includes(replay.id);
 
+  // Le résultat déjà enregistré, relu dans la page de résultat du test (dans le cadre plein écran)
+  const replayView = replay ? (
+<section className="flex flex-col gap-3" aria-label="Votre résultat">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <span className="p-eyebrow">Votre résultat · {parisLongDate(new Date(replay.passedAt)).toLowerCase()}</span>
+            {t.canRetake && <button type="button" className="p-btn-outline p-btn-sm" onClick={retake}><RotateCcw size={14} /> Refaire le test</button>}
+          </div>
+          {!replayReady && <p className="m-0 text-[14px] p-muted" role="status">Ouverture de votre résultat…</p>}
+          {/* Le cadre reste caché tant que le test n'a pas affiché le résultat : on ne voit jamais son accueil */}
+          <div style={replayReady ? undefined : { height: 0, overflow: "hidden" }}>
+            <HostedTest key={`voir-${replay.id}`} src={t.frame.src!} title={`${t.title} : votre résultat`} onResult={() => {}} replay={{ result: { label: replay.result!.label ?? "", summary: replay.result!.summary ?? "", score: replay.result!.score ?? null, details: replay.result!.details }, passedAt: replay.passedAt }}
+              onReplay={(shown) => (shown ? setReplayed((x) => [...x, replay.id]) : setNoReplay((x) => [...x, replay.id]))} />
+          </div>
+        </section>
+  ) : null;
   return (
     <>
       <header ref={top} className="scroll-mt-20 flex flex-col gap-2">
@@ -83,17 +98,19 @@ function Test({ t, embedded, initialView }: { t: Data; embedded?: boolean; initi
       </header>
       {t.medicalNotice && <p role="note" className="p-soft m-0 p-3.5 flex items-start gap-2.5 text-[14.5px] font-medium"><Stethoscope size={17} className="flex-none mt-0.5" /> Ce test n’est pas un outil médical.</p>}
 
-      {showFrame && (
+      {(showFrame || (mode === "auto" && !!viewed)) && (
         <>
           <FullscreenButton onClick={enterFullscreen} className="self-end -mb-2" />
-          {/* Toujours le même élément : passer en plein écran ne recharge pas le test */}
+          {/* Toujours le même élément : passer en plein écran ne recharge pas le test ; le résultat réaffiché s'agrandit aussi */}
           <div ref={fsRef} style={fsStyle}>
             {full && <FullscreenBar title={t.title} status={save.isPending ? "Enregistrement de votre résultat…" : mode === "finished" ? "Résultat enregistré" : undefined} onLeave={leaveFullscreen} />}
             <div className={`flex flex-col gap-3 ${full ? "w-full max-w-[1100px] mx-auto px-3 sm:px-6 py-4" : ""}`}>
-              {t.frame.kind === "hosted"
+              {replayView}
+              {mode === "auto" && viewed && !replay && <Result p={viewed} canRetake={t.canRetake} onRetake={retake} />}
+              {showFrame && (t.frame.kind === "hosted"
                 ? (t.frame.src ? <HostedTest key={run} src={t.frame.src} title={t.title} onResult={onResult} /> : <p className="p-soft m-0 p-6 text-center p-muted">Ce test ne peut pas s’ouvrir pour l’instant.</p>)
-                : <TestEmbed key={run} url={t.frame.url} title={t.title} onResult={onResult} />}
-              {!t.sendsResult && mode !== "finished" && (
+                : <TestEmbed key={run} url={t.frame.url} title={t.title} onResult={onResult} />)}
+              {showFrame && !t.sendsResult && mode !== "finished" && (
                 <div className="p-soft p-4 flex flex-wrap items-center justify-between gap-3 text-[14.5px]">
                   <span className="flex-[1_1_260px]">Ce test ne transmet pas de résultat à Présence : vous êtes la seule personne à le voir. Indiquez simplement quand vous l’avez terminé.</span>
                   <button type="button" className="p-btn-primary p-btn-sm" disabled={done.isPending} onClick={() => done.mutate({ testId: t.id })}><Check size={15} /> J’ai terminé ce test</button>
@@ -112,20 +129,6 @@ function Test({ t, embedded, initialView }: { t: Data; embedded?: boolean; initi
         </div>
       )}
 
-      {mode === "auto" && viewed && (replay ? (
-        <section className="flex flex-col gap-3" aria-label="Votre résultat">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <span className="p-eyebrow">Votre résultat · {parisLongDate(new Date(replay.passedAt)).toLowerCase()}</span>
-            {t.canRetake && <button type="button" className="p-btn-outline p-btn-sm" onClick={retake}><RotateCcw size={14} /> Refaire le test</button>}
-          </div>
-          {!replayReady && <p className="m-0 text-[14px] p-muted" role="status">Ouverture de votre résultat…</p>}
-          {/* Le cadre reste caché tant que le test n'a pas affiché le résultat : on ne voit jamais son accueil */}
-          <div style={replayReady ? undefined : { height: 0, overflow: "hidden" }}>
-            <HostedTest key={`voir-${replay.id}`} src={t.frame.src!} title={`${t.title} : votre résultat`} onResult={() => {}} replay={{ result: { label: replay.result!.label ?? "", summary: replay.result!.summary ?? "", score: replay.result!.score ?? null, details: replay.result!.details }, passedAt: replay.passedAt }}
-              onReplay={(shown) => (shown ? setReplayed((x) => [...x, replay.id]) : setNoReplay((x) => [...x, replay.id]))} />
-          </div>
-        </section>
-      ) : <Result p={viewed} canRetake={t.canRetake} onRetake={retake} />)}
       {mode !== "taking" && latest && !embedded && t.lessons.length > 0 && (
         <section className="flex flex-col gap-2.5" aria-labelledby="plus-loin">
           <h2 id="plus-loin" className="m-0 text-[26px]">Pour aller plus loin</h2>

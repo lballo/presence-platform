@@ -111,13 +111,13 @@ export function LeconClassique({ l, m }: { l: L; m: M }) {
   return (
     <div className="flex flex-col gap-8">
       <Crumbs m={m} title={l.title} />
-      <div className="grid gap-0 lg:grid-cols-[minmax(0,1fr)_340px] items-start">
-        <div className="pf-video">
-          {l.videoUrl ? <div className="absolute inset-0"><VideoEmbed url={l.videoUrl} title={l.title} /></div>
-            : <><span className="absolute top-3 right-4 text-[11px] pf-muted">[Vidéo à intégrer]</span><span className="pf-play"><Play size={22} fill="currentColor" /></span></>}
+      {/* Une vidéo renseignée : en grand, le plan du module à sa droite. Sans vidéo, rien d'affiché : le plan passe en haut de la colonne de droite */}
+      {l.videoUrl.trim() && (
+        <div className="grid gap-0 lg:grid-cols-[minmax(0,1fr)_340px] items-start">
+          <div className="pf-video"><div className="absolute inset-0"><VideoEmbed url={l.videoUrl} title={l.title} /></div></div>
+          <ModulePlan m={m} current={l.id} />
         </div>
-        <ModulePlan m={m} current={l.id} />
-      </div>
+      )}
 
       <div className="grid gap-12 lg:grid-cols-[minmax(0,1fr)_340px] items-start">
         <article className="flex flex-col gap-9 min-w-0">
@@ -159,6 +159,7 @@ export function LeconClassique({ l, m }: { l: L; m: M }) {
         </article>
 
         <aside className="flex flex-col gap-8 lg:sticky lg:top-6">
+          {!l.videoUrl.trim() && <ModulePlan m={m} current={l.id} />}
           {(resources.length > 0 || resourceText.length > 0 || l.test) && (
             <section className="flex flex-col gap-1" aria-label="Ressources">
               <span className="pf-label pf-muted pb-2">Ressources</span>

@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 import { Link, useLocation, useNavigate } from "react-router";
-import { ArrowLeft, Play } from "lucide-react";
+import { ArrowLeft } from "lucide-react";
 import { toast } from "sonner";
 import { trpc, type RouterOutputs } from "@/providers/trpc";
 import { VideoEmbed } from "@/components/VideoEmbed";
@@ -65,13 +65,13 @@ function Presentation({ l, m }: { l: L; m: M }) {
         <Link to={lessonUrl(m.id, l.id, "experience")} className="pf-btn pf-btn-red self-start">Commencer l’expérience</Link>
       </div>
       <aside className="flex flex-col gap-6">
-        <div className="flex flex-col gap-2">
-          <span className="pf-label pf-muted">Le mot de Laura</span>
-          <div className="pf-video">
-            {l.videoUrl ? <div className="absolute inset-0"><VideoEmbed url={l.videoUrl} title={`Le mot de Laura : ${l.title}`} /></div>
-              : <><span className="absolute top-3 right-4 text-[11px] pf-muted">[Vidéo à intégrer]</span><span className="pf-play"><Play size={20} fill="currentColor" /></span></>}
+        {/* « Le mot de Laura » : seulement quand une vidéo est renseignée */}
+        {l.videoUrl.trim() && (
+          <div className="flex flex-col gap-2">
+            <span className="pf-label pf-muted">Le mot de Laura</span>
+            <div className="pf-video"><div className="absolute inset-0"><VideoEmbed url={l.videoUrl} title={`Le mot de Laura : ${l.title}`} /></div></div>
           </div>
-        </div>
+        )}
         <dl className="m-0 grid gap-4 pf-surface p-6">
           {[
             ["Durée", l.durationMin ? `Environ ${minutes(l.durationMin)}` : "À votre rythme"],
