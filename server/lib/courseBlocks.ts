@@ -138,10 +138,10 @@ export const lineOfBlocks = (blocks: CourseBlock[]) => stepsOfBlocks(blocks).joi
 export const isQuestion = (b: CourseBlock) => b.type === "bullet" || b.type === "number";
 
 /**
- * Une question posée au fil du texte (Laura, 30 nov. 2026) : une puce ou un numéro qui finit par « ? », où qu'il soit.
- * Les autres listes du contenu restent des listes ; dans la rubrique Exercice, toute puce reste une question.
+ * Une question posée au fil du texte, dans toutes les expériences (Laura, 30 nov. 2026) : une puce qui finit par « ? ».
+ * Les listes numérotées (des étapes de méthode) et les autres puces restent des listes ; dans l'Exercice, toute puce reste une question.
  */
-export const isAskedQuestion = (b: CourseBlock) => isQuestion(b) && "html" in b && /\?[\s\u00a0»"”)]*$/.test(plainOf(b.html));
+export const isAskedQuestion = (b: CourseBlock) => b.type === "bullet" && /\?[\s\u00a0»"”)]*$/.test(plainOf(b.html));
 
 const flattenBlocks = (blocks: CourseBlock[]): CourseBlock[] => blocks.flatMap((b) => [b, ...("children" in b && b.children ? flattenBlocks(b.children) : [])]);
 /** Les questions d'une expérience, dans l'ordre de la page : celles du contenu, puis celles de l'Exercice. */

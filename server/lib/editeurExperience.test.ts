@@ -134,6 +134,8 @@ describe("questions posées au fil du texte", () => {
     expect(isAskedQuestion(bullet("c", "« Comment puis-je l’exprimer plus tôt ? »"))).toBe(true);
     expect(isAskedQuestion(bullet("d", "ce qui vous agace fortement chez quelqu'un d'autre ;"))).toBe(false);
     expect(isAskedQuestion({ id: "e", type: "paragraph", html: "Que ressentez-vous ?" } as CourseBlock)).toBe(false);
+    // Une étape numérotée d'une méthode reste une étape, même si elle finit par une question
+    expect(isAskedQuestion({ id: "f", type: "number", html: "Cherchez l'intention : que veut-on vous faire dire ?" } as CourseBlock)).toBe(false);
   });
 
   it("les questions de la page, dans l'ordre : celles du contenu, puis toutes les puces de l'Exercice", () => {
