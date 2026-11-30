@@ -59,7 +59,7 @@ export default function BrickPage({ step: wanted }: { step: Step }) {
   const next = steps[index + 1];
 
   return (
-    <div className="p-read max-w-[1180px] mx-auto flex flex-col gap-8" style={readingStyle(x.font) as CSSProperties}>
+    <div className="p-read max-w-[1180px] mx-auto flex flex-col gap-8" style={readingStyle(x.font, x.textSize) as CSSProperties}>
       {back}
       {x.preview && <p className="m-0 p-soft px-4 py-3 text-[13.5px] flex items-center gap-2"><Eye size={15} className="flex-none" /> Aperçu de l’administration : cette expérience n’est pas ouverte dans votre parcours. Rien n’est enregistré.</p>}
 

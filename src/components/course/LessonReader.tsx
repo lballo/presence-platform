@@ -34,7 +34,7 @@ export function LessonReader({ m }: { m: Live | Preview }) {
   const live = m.preview ? null : (m as Live);
   const [tag, setTag] = useState<Tag | null>(null);
   return (
-    <article className="p-read max-w-[760px] mx-auto flex flex-col gap-8" style={readingStyle(m.font) as CSSProperties}>
+    <article className="p-read max-w-[760px] mx-auto flex flex-col gap-8" style={readingStyle(m.font, m.textSize) as CSSProperties}>
       <header className="flex flex-col gap-3">
         {m.module && <span className="p-eyebrow">{m.module.title}</span>}
         <h1 className="text-[clamp(34px,5vw,48px)] leading-[1.08] m-0">{m.title}</h1>

@@ -7,7 +7,7 @@ import { getBlocks, getPage, listPages, notionMessage, notionReady, type NotionP
 import { courseContentFromBlocks, courseIssues, lessonContentFromBlocks, lessonIssues, lessonTypeOf, normalizeTag, richTextToPlain, themeIntroFromBlocks } from "./notionBlocks";
 import { storageReady, uploadBuffer, type UploadKind } from "./storage";
 import { moduleTitle, testUrlProblem } from "./courseAccess";
-import { exerciseKeyIn, fontOfLabel, LESSON_RUBRICS, type CourseBlock, type PageContent, type Rubric } from "./courseBlocks";
+import { exerciseKeyIn, fontOfLabel, LESSON_RUBRICS, sizeOfLabel, type CourseBlock, type PageContent, type Rubric } from "./courseBlocks";
 import { exerciseKeyOfTitle } from "./exerciseList";
 import { hasResultBlock, looksLikeHtml } from "./testHost";
 
@@ -152,7 +152,7 @@ export async function syncLessonPage(page: NotionPage, module: Pick<MethodModule
     type: lessonTypeOf(content, { challenge, exerciseKey, linkedTest: testPages.length > 0 }), intention: "", videoUrl: "", takeaway: "",
     durationMin: num(page, "Durée estimée (min)"), testUrl, content, experiencePart: PART_OF[choice(page, "Partie de l'expérience")] ?? "", exerciseKey,
     // La fiche de l'expérience : la page 1 côté membre et son encadré, le défi, la police, « Pour aller plus loin »
-    presentation: text(page, "Présentation"), steps: text(page, "Ce que vous allez vivre"), challenge, font: fontOfLabel(choice(page, "Police")), further: relations(page, "Pour aller plus loin"),
+    presentation: text(page, "Présentation"), steps: text(page, "Ce que vous allez vivre"), challenge, font: fontOfLabel(choice(page, "Police")), textSize: sizeOfLabel(choice(page, "Taille du texte")), further: relations(page, "Pour aller plus loin"),
     issues: [...lessonIssues(content, { challenge, testProblem: testUrlProblem(testUrl, env.appUrl) }), ...copyIssues],
     notionEditedAt: new Date(page.last_edited_time), archivedAt: null, updatedAt: new Date(),
   };

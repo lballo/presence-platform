@@ -12,7 +12,7 @@ const EXPECTED = {
   [env.notionFormations]: { Formation: "title", Accroche: "rich_text", Couverture: "files", Hashtags: "multi_select", "Ordre d'affichage": "number", Public: "select", Rythme: "select", Statut: "status", Modules: "relation" },
   [env.notionModules]: { "Nom affiché": "rich_text", Intention: "rich_text", "Ce que vous allez vivre": "rich_text", "Vous repartez avec": "rich_text", "Durée (min)": "number", "Expériences": "relation" },
   // La fiche d'une expérience (Laura, 30 nov. 2026) : plus de Type, Intention, Vidéo ni Vous repartez avec
-  [env.notionLecons]: { Module: "relation", "Partie de l'expérience": "select", Ordre: "number", Statut: "status", "Durée estimée (min)": "number", Hashtags: "multi_select", "Présentation": "rich_text", "Ce que vous allez vivre": "rich_text", "Défi": "rich_text", Police: "select", "Pour aller plus loin": "relation", "Exercice intégré": "select", "Tests liés": "relation" },
+  [env.notionLecons]: { Module: "relation", "Partie de l'expérience": "select", Ordre: "number", Statut: "status", "Durée estimée (min)": "number", Hashtags: "multi_select", "Présentation": "rich_text", "Ce que vous allez vivre": "rich_text", "Défi": "rich_text", Police: "select", "Taille du texte": "select", "Pour aller plus loin": "relation", "Exercice intégré": "select", "Tests liés": "relation" },
 };
 
 async function main() {

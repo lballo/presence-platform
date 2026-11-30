@@ -317,7 +317,7 @@ html.creator-mode h1, html.creator-mode h2, html.creator-mode h3 { font-family: 
 html.creator-mode .cr-doc-h { margin: 0; font-family: var(--p-doc-head); font-size: 28px; line-height: 1.25; font-weight: 500; color: var(--p-ink); }
 .cr-prop { width: 100%; border: 0; outline: none; padding: 6px 0; resize: none; overflow: hidden; background: transparent; font-size: 14px; line-height: 1.45; color: var(--p-ink-warm); }
 .cr-prop::placeholder, .cr-doc-title::placeholder { color: var(--p-ink-3); }
-.cr-text { outline: none; font-size: 18px; line-height: 1.5; overflow-wrap: anywhere; }
+.cr-text { outline: none; font-size: calc(18px * var(--cr-size, 1)); line-height: 1.5; overflow-wrap: anywhere; } /* --cr-size : la « Taille du texte » de l’expérience */
 .cr-text p { margin: 0; }
 .cr-text a { color: var(--p-accent); text-decoration: underline; text-underline-offset: 3px; }
 .cr-text p.is-editor-empty::before { content: attr(data-placeholder); float: left; height: 0; pointer-events: none; color: var(--p-ink-3); display: none; }

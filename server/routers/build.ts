@@ -10,7 +10,7 @@ import {
 import { ACTIVITY_LABEL, logActivity } from "../lib/activity";
 import { logAdmin } from "../lib/adminLog";
 import { notionKey, testUrlProblem } from "../lib/courseAccess";
-import { LESSON_FONT_KEYS, memberBlocks, plainOf, WRITTEN_RUBRICS, type CourseBlock, type LessonFont, type PageContent, type Rubric, type Rubrics } from "../lib/courseBlocks";
+import { LESSON_FONT_KEYS, LESSON_SIZE_KEYS, memberBlocks, plainOf, WRITTEN_RUBRICS, type CourseBlock, type LessonFont, type LessonSize, type PageContent, type Rubric, type Rubrics } from "../lib/courseBlocks";
 import { brickName, brickOrder, PARTS } from "../lib/experiencePath";
 import { furtherFor, lessonView } from "../lib/courseState";
 import { EMAIL_CATEGORIES, emailReady, fillTemplate, memberPreferences } from "../lib/email";
@@ -511,7 +511,7 @@ export const buildRouter = createRouter({
       testId: catalog.find((t) => linked.some((x) => x.testId === t.id))?.id ?? null, tests: catalog,
       // Les formations qui contiennent son module : une modification ici vaut pour toutes
       formations: m ? formations.filter((f) => f.moduleNotionIds.some((id) => notionKey(id) === notionKey(m.notionPageId))).map((f) => ({ id: f.id, title: f.title, public: f.public })) : [], title: l.title, position: l.position, type: l.type, status: l.status, durationMin: l.durationMin, testUrl: l.testUrl,
-      presentation: l.presentation, steps: l.steps, challenge: l.challenge || legacyChallenge, font: l.font as LessonFont, furtherIds,
+      presentation: l.presentation, steps: l.steps, challenge: l.challenge || legacyChallenge, font: l.font as LessonFont, textSize: l.textSize as LessonSize, furtherIds,
       furtherChoices: others.filter((x) => x.id !== l.id).map((x) => ({ id: x.id, title: x.title, module: x.moduleId ? moduleName.get(x.moduleId) ?? "" : "", published: x.status === "publie" })),
       rubrics: { contenu: r.contenu ?? [], exercice: r.exercice ?? [] }, headings: l.content.headings ?? {}, before: l.content.before ?? [], hashtagIds: tags.map((t) => t.id), issues: l.issues, notionPageId: l.notionPageId, notionEditedAt: l.notionEditedAt, archived: !!l.archivedAt,
     };
@@ -520,7 +520,7 @@ export const buildRouter = createRouter({
   /** Enregistrer une leçon : Notion d'abord, relecture ensuite. Refusé si la page a changé dans Notion entre-temps. */
   saveLesson: buildProc
     .input(z.object({ id: z.number().int(), title: z.string().trim().min(1, "Indiquez un titre.").max(200), position: z.number().int().min(0), status: statusSchema, durationMin: z.number().int().min(0).max(1000).nullable(), testUrl: z.string().trim().max(1000), hashtagIds: z.array(z.number().int()).max(10), rubrics: lessonRubrics, exerciseKey: z.string().max(40).optional(), part: partSchema.optional(), testId: z.number().int().nullable().optional(),
-      presentation: z.string().max(4000).optional(), steps: z.string().max(2000).optional(), challenge: z.string().max(2000).optional(), font: z.enum(LESSON_FONT_KEYS).optional(), furtherIds: z.array(z.number().int()).max(20).optional() }))
+      presentation: z.string().max(4000).optional(), steps: z.string().max(2000).optional(), challenge: z.string().max(2000).optional(), font: z.enum(LESSON_FONT_KEYS).optional(), textSize: z.enum(LESSON_SIZE_KEYS).optional(), furtherIds: z.array(z.number().int()).max(20).optional() }))
     .mutation(async ({ ctx, input }) => {
       assertNotionReady();
       const l = await requireLesson(input.id);
@@ -611,7 +611,7 @@ export const buildRouter = createRouter({
     const [{ n }] = await db.select({ n: sql<number>`coalesce(max(${courseLessons.position}), 0)::int` }).from(courseLessons).where(and(eq(courseLessons.moduleId, m.id), eq(courseLessons.experiencePart, l.experiencePart), isNull(courseLessons.archivedAt)));
     const tags = await db.select({ id: courseLessonHashtags.hashtagId }).from(courseLessonHashtags).where(eq(courseLessonHashtags.lessonId, l.id));
     try {
-      const page = await createLessonPage({ title: `Copie de ${l.title}`.slice(0, 200), position: n + 1, status: "brouillon", durationMin: l.durationMin, hashtags: await tagNames(tags.map((t) => t.id)), modulePageId: m.notionPageId, part: (l.experiencePart || "") as PartKey | "", presentation: l.presentation, steps: l.steps, challenge: l.challenge, font: l.font, furtherPageIds: l.further }, { kind: "copie", content: l.content });
+      const page = await createLessonPage({ title: `Copie de ${l.title}`.slice(0, 200), position: n + 1, status: "brouillon", durationMin: l.durationMin, hashtags: await tagNames(tags.map((t) => t.id)), modulePageId: m.notionPageId, part: (l.experiencePart || "") as PartKey | "", presentation: l.presentation, steps: l.steps, challenge: l.challenge, font: l.font, textSize: l.textSize, furtherPageIds: l.further }, { kind: "copie", content: l.content });
       const row = await syncLessonPage(await getPage(page.id), m);
       await logAdmin(ctx.member, { action: "Expérience dupliquée", targetType: "lecon", targetId: row.id, label: l.title });
       return { id: row.id };

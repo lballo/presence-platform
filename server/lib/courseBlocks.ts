@@ -53,10 +53,24 @@ export type LessonFont = (typeof LESSON_FONTS)[number]["key"];
 export const LESSON_FONT_KEYS = LESSON_FONTS.map((f) => f.key) as [LessonFont, ...LessonFont[]];
 export const fontOfLabel = (label: string): LessonFont => LESSON_FONTS.find((f) => f.label === label.trim())?.key ?? "";
 export const fontLabel = (key: string) => (LESSON_FONTS.find((f) => f.key === key) ?? LESSON_FONTS[0]).label;
+/** « Taille du texte » d'une expérience : Notion ne garde pas de taille par mot, elle vaut pour tout le texte (Laura, 30 nov. 2026). */
+export const LESSON_SIZES = [
+  { key: "", label: "Normale", scale: 1 },
+  { key: "grande", label: "Grande", scale: 1.14 },
+] as const;
+export type LessonSize = (typeof LESSON_SIZES)[number]["key"];
+export const LESSON_SIZE_KEYS = LESSON_SIZES.map((s) => s.key) as [LessonSize, ...LessonSize[]];
+export const sizeOfLabel = (label: string): LessonSize => LESSON_SIZES.find((s) => s.label === label.trim())?.key ?? "";
+export const sizeLabel = (key: string) => (LESSON_SIZES.find((s) => s.key === key) ?? LESSON_SIZES[0]).label;
+const sizeScale = (key: string | null | undefined) => LESSON_SIZES.find((s) => s.key === key)?.scale ?? 1;
 /** La famille CSS d'une police ; undefined pour celle du site. */
 export const fontFamily = (key: string | null | undefined) => LESSON_FONTS.find((f) => f.key === key)?.family || undefined;
-/** Le style d'une page d'expérience côté membre : sa police, et l'échelle qui garde une taille de lecture égale d'une police à l'autre. */
-export const readingStyle = (key: string | null | undefined): Record<string, string | number | undefined> => ({ fontFamily: fontFamily(key), "--p-read-scale": LESSON_FONTS.find((f) => f.key === key)?.scale ?? 1 });
+/**
+ * Le style d'une page d'expérience côté membre : sa police, et une échelle de lecture. L'échelle garde une taille égale
+ * d'une police à l'autre (Cormorant Garamond paraît plus petite), puis applique la « Taille du texte » choisie.
+ */
+export const readingStyle = (key: string | null | undefined, size?: string | null): Record<string, string | number | undefined> =>
+  ({ fontFamily: fontFamily(key), "--p-read-scale": Math.round((LESSON_FONTS.find((f) => f.key === key)?.scale ?? 1) * sizeScale(size) * 1000) / 1000 });
 export type Rubrics = Partial<Record<RubricKey, CourseBlock[]>>;
 
 export type PageContent = {

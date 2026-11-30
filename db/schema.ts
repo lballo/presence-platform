@@ -730,7 +730,8 @@ export const courseLessons = pgTable(
     steps: text("steps").notNull().default(""), // « Ce que vous allez vivre », une étape par ligne
     takeaway: text("takeaway").notNull().default(""), // « Vous repartez avec » (retiré de Notion le 30 nov. 2026)
     challenge: text("challenge").notNull().default(""), // « Défi » : le défi dans le réseau, en un champ de la fiche
-    font: varchar("font", { length: 16 }).notNull().default(""), // « Police » : moderne (vide), litteraire, douce
+    font: varchar("font", { length: 16 }).notNull().default(""), // « Police » : celle du site (vide), cormorant, open-sans, playfair, abhaya
+    textSize: varchar("text_size", { length: 16 }).notNull().default(""), // « Taille du texte » : normale (vide) ou grande
     further: jsonb("further").$type<string[]>().notNull().default([]), // « Pour aller plus loin » : pages Notion d'autres expériences
     content: jsonb("content").$type<PageContent>().notNull().default({}),
     issues: jsonb("issues").$type<string[]>().notNull().default([]),

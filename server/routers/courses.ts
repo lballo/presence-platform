@@ -7,7 +7,7 @@ import { courseEnrollments, courseLessonHashtags, courseLessons, journalEntries,
 import { logActivity, touchEnrollment } from "../lib/activity";
 import { answerMemory, challengeMemory, testMemory } from "../lib/coach";
 import { consentNeeded, forget, memoryLabel, memoryOrigin, memorySettings, remember } from "../lib/coachMemory";
-import { challengeBlocks, exerciseKeyIn, isQuestion, paragraphsOf, plainOf, type CourseBlock, type LessonFont } from "../lib/courseBlocks";
+import { challengeBlocks, exerciseKeyIn, isQuestion, paragraphsOf, plainOf, type CourseBlock, type LessonFont, type LessonSize } from "../lib/courseBlocks";
 import { brickFor, brickName, brickOrder, brickSummary, memberPaths, type Brick, type MemberPath } from "../lib/experiencePath";
 import { furtherFor, lessonView, readableLesson } from "../lib/courseState";
 import { isCoachingClient } from "../lib/coachingClient";
@@ -131,6 +131,7 @@ export const coursesRouter = createRouter({
       presentation,
       // La police et « Pour aller plus loin » de l'expérience principale (la première qui en a)
       font: (pieces.find((l) => l.font)?.font ?? "") as LessonFont,
+      textSize: (pieces.find((l) => l.textSize)?.textSize ?? "") as LessonSize,
       further,
       experience: pieces.map(row),
       prolonger: of("prolonger").map(row),

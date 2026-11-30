@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { lessonContentFromBlocks, lessonIssues, sameBlock, toCourseBlock, toNotionBlock } from "./notionBlocks";
-import { challengeBlocks, exerciseKeyIn, paragraphsOf, type CourseBlock } from "./courseBlocks";
+import { challengeBlocks, exerciseKeyIn, paragraphsOf, readingStyle, sizeLabel, sizeOfLabel, type CourseBlock } from "./courseBlocks";
 import { exerciseKeyOfTitle, exerciseTitleOf } from "./exerciseList";
 import { brickSummary } from "./experiencePath";
 import type { NotionBlock, RichText } from "./notion";
@@ -78,5 +78,24 @@ describe("Défi", () => {
     ]);
     // Tant que le champ est vide, l'ancien défi de la page reste lu
     expect(challengeBlocks({ id: 7, challenge: "", content })).toHaveLength(1);
+  });
+});
+
+describe("taille du texte d'une expérience", () => {
+  it("lit et écrit le champ Notion « Taille du texte »", () => {
+    expect(sizeOfLabel("Grande")).toBe("grande");
+    expect(sizeOfLabel(" Normale ")).toBe("");
+    expect(sizeOfLabel("")).toBe("");
+    expect(sizeOfLabel("Énorme")).toBe(""); // une option inconnue : la taille normale
+    expect(sizeLabel("grande")).toBe("Grande");
+    expect(sizeLabel("")).toBe("Normale");
+  });
+
+  it("l'échelle de lecture combine la police et la taille", () => {
+    expect(readingStyle("", "")["--p-read-scale"]).toBe(1);
+    expect(readingStyle("", "grande")["--p-read-scale"]).toBe(1.14);
+    expect(readingStyle("cormorant", "")["--p-read-scale"]).toBe(1.16);
+    expect(readingStyle("cormorant", "grande")["--p-read-scale"]).toBe(1.322);
+    expect(readingStyle("cormorant")["fontFamily"]).toMatch(/Cormorant Garamond/);
   });
 });

@@ -4,7 +4,7 @@ import { Link, useNavigate, useParams } from "react-router";
 import { ArrowLeft, ArrowRight, ArrowUpRight, BookOpenText, Check, CircleCheck, CircleHelp, Copy, Eye, ExternalLink, Flag, ListOrdered, PanelLeftOpen, Sparkles, Trash2, Type, X } from "lucide-react";
 import { toast } from "sonner";
 import { trpc, type RouterOutputs } from "@/providers/trpc";
-import { fontFamily, LESSON_FONTS, WRITTEN_RUBRICS, type CourseBlock, type LessonFont } from "../../../../server/lib/courseBlocks";
+import { fontFamily, LESSON_FONTS, LESSON_SIZES, WRITTEN_RUBRICS, type CourseBlock, type LessonFont, type LessonSize } from "../../../../server/lib/courseBlocks";
 import { ConfirmButton } from "../shared";
 import { BlockEditor, DocProvider, DocToolbar, focusBlock, HashtagPicker, makeText, PageAdd, remapIds, sendableBlocks, type PageItem } from "./BlockEditor";
 import { ModulePanel, lessonPlace } from "./CoursePanel";
@@ -94,7 +94,7 @@ function Editor({ l, module, crumbs, reload, refetch }: { l: Lesson; module: Rou
   const utils = trpc.useUtils();
   const navigate = useNavigate();
   const tags = trpc.hashtags.list.useQuery();
-  const [f, setF] = useState({ title: l.title, position: l.position, status: l.status, durationMin: l.durationMin, testUrl: l.testUrl, testId: l.testId, hashtagIds: l.hashtagIds, exerciseKey: l.exerciseKey, part: l.part as Part, presentation: l.presentation, steps: l.steps, challenge: l.challenge, font: l.font as LessonFont, furtherIds: l.furtherIds });
+  const [f, setF] = useState({ title: l.title, position: l.position, status: l.status, durationMin: l.durationMin, testUrl: l.testUrl, testId: l.testId, hashtagIds: l.hashtagIds, exerciseKey: l.exerciseKey, part: l.part as Part, presentation: l.presentation, steps: l.steps, challenge: l.challenge, font: l.font as LessonFont, textSize: l.textSize as LessonSize, furtherIds: l.furtherIds });
   const [rubrics, setRubrics] = useState<LessonRubrics>(l.rubrics);
   const [issues, setIssues] = useState(l.issues);
   const [conflict, setConflict] = useState(false);
@@ -218,7 +218,7 @@ function Editor({ l, module, crumbs, reload, refetch }: { l: Lesson; module: Rou
       {leave}
       <main className="w-full max-w-[1250px] mx-auto px-3 sm:px-6 lg:px-10 pt-7 pb-14 flex flex-wrap gap-7 items-start">
         <DocProvider className="flex-[999_1_560px] min-w-0">
-          <article className="cr-doc p-card px-4 py-6 sm:px-8 sm:py-9 lg:pl-[88px] lg:pr-16 lg:pt-12 lg:pb-11 flex flex-col" style={{ fontFamily: fontFamily(f.font) }}>
+          <article className="cr-doc p-card px-4 py-6 sm:px-8 sm:py-9 lg:pl-[88px] lg:pr-16 lg:pt-12 lg:pb-11 flex flex-col" style={{ fontFamily: fontFamily(f.font), ["--cr-size" as string]: LESSON_SIZES.find((x) => x.key === f.textSize)?.scale ?? 1 }}>
             {conflict && <div className="mb-5"><NotionConflict onResolved={() => { setConflict(false); void refetch().then(reload); }} /></div>}
             <div className="flex flex-wrap justify-between gap-4 mb-5 px-2">
               <p className="m-0 text-[11px] tracking-[0.22em]" style={{ color: "var(--p-accent)" }}>{place?.part ?? (l.moduleTitle ? l.moduleTitle.toUpperCase() : "SANS MODULE")}</p>
@@ -323,6 +323,13 @@ function Editor({ l, module, crumbs, reload, refetch }: { l: Lesson; module: Rou
                 {LESSON_FONTS.map((x) => <button key={x.key || "site"} type="button" role="radio" aria-checked={f.font === x.key} className="text-left rounded-[7px] px-2.5 py-2 text-[15px]" style={{ fontFamily: fontFamily(x.key), ...(f.font === x.key ? { background: "var(--p-accent-soft)", color: "var(--p-accent)", fontWeight: 600 } : { color: "var(--p-ink-2)" }) }} onClick={() => { if (f.font !== x.key) set({ font: x.key }); }}>{x.label}{!x.key && <span className="text-[11px] font-normal p-muted" style={{ fontFamily: "var(--p-sans)" }}> · celle du site</span>}</button>)}
               </div>
               <span className="text-[11px] p-muted leading-snug">Pour tout le texte de l’expérience, chez le membre. Les grands titres gardent le style du site.</span>
+            </div>
+            <div className="flex flex-col gap-2">
+              <span className="text-[12px] font-medium">Taille du texte</span>
+              <div role="radiogroup" aria-label="Taille du texte" className="flex gap-[3px] rounded-[10px] border p-[3px]" style={{ background: "var(--p-surface)", borderColor: "var(--p-line)" }}>
+                {LESSON_SIZES.map((x) => <button key={x.key || "normale"} type="button" role="radio" aria-checked={f.textSize === x.key} className="flex-1 rounded-[7px] px-2.5 py-2" style={{ fontSize: x.key ? 15.5 : 13, ...(f.textSize === x.key ? { background: "var(--p-accent-soft)", color: "var(--p-accent)", fontWeight: 600 } : { color: "var(--p-ink-2)" }) }} onClick={() => { if (f.textSize !== x.key) set({ textSize: x.key }); }}>{x.label}</button>)}
+              </div>
+              <span className="text-[11px] p-muted leading-snug">Pour tout le texte de l’expérience. Notion ne garde pas une taille par mot : elle se choisit ici, pour toute la page.</span>
             </div>
             <div className="grid grid-cols-2 gap-3">
               <label className="flex flex-col gap-2 text-[12px] font-medium">Durée (min)<input type="number" min={0} className="border rounded-md px-3 py-2.5 text-[14px] font-normal bg-[var(--p-surface)] w-full" style={{ borderColor: "var(--p-line)" }} value={f.durationMin ?? ""} onChange={(e) => set({ durationMin: e.target.value === "" ? null : Number(e.target.value) })} /></label>

@@ -2,7 +2,7 @@ import { TRPCError } from "@trpc/server";
 import { env } from "./env";
 import { appendBlocks, createPage, deleteBlock, getDataSource, getPage, integrationId, notionMessage, notionReady, updateBlock, type NotionBlock, type NotionPage } from "./notion";
 import { blockPatch, heading2, labelFromTag, lessonSkeleton, normalizeTag, plainToRichText, sameBlock, sameKind, toNotionBlock } from "./notionBlocks";
-import { fontLabel, WRITTEN_RUBRICS, type CourseBlock, type PageContent, type Rubric, type Rubrics } from "./courseBlocks";
+import { fontLabel, sizeLabel, WRITTEN_RUBRICS, type CourseBlock, type PageContent, type Rubric, type Rubrics } from "./courseBlocks";
 import { exerciseTitleOf } from "./exerciseList";
 
 /** Chaque enregistrement de Construire écrit d'abord dans Notion, puis relit la page. */
@@ -52,7 +52,7 @@ export type PartKey = keyof typeof PART_LABEL;
  * La fiche d'une expérience dans Notion (Laura, 30 nov. 2026) : plus de « Type », « Intention », « Vidéo » ni « Vous repartez
  * avec ». Le défi, la police et « Pour aller plus loin » s'écrivent quand l'éditeur les envoie.
  */
-export type LessonProps = { title: string; position: number; status: Status; durationMin: number | null; hashtags: string[]; exerciseKey?: string; part?: PartKey | ""; presentation?: string; steps?: string; challenge?: string; font?: string; furtherPageIds?: string[] };
+export type LessonProps = { title: string; position: number; status: Status; durationMin: number | null; hashtags: string[]; exerciseKey?: string; part?: PartKey | ""; presentation?: string; steps?: string; challenge?: string; font?: string; textSize?: string; furtherPageIds?: string[] };
 
 export async function lessonProperties(p: LessonProps) {
   return {
@@ -70,6 +70,8 @@ export async function lessonProperties(p: LessonProps) {
     ...(p.challenge !== undefined ? { "Défi": richProp(p.challenge) } : {}),
     // La police du site (Plus Jakarta Sans) : le champ reste vide
     ...(p.font !== undefined ? { Police: { select: p.font ? { name: fontLabel(p.font) } : null } } : {}),
+    // La taille normale : le champ reste vide
+    ...(p.textSize !== undefined ? { "Taille du texte": { select: p.textSize ? { name: sizeLabel(p.textSize) } : null } } : {}),
     ...(p.furtherPageIds !== undefined ? { "Pour aller plus loin": { relation: p.furtherPageIds.map((id) => ({ id })) } } : {}),
   };
 }
