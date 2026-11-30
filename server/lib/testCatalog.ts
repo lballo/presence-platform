@@ -27,6 +27,8 @@ export function testIssues(t: Pick<Test, "htmlPath" | "linkUrl" | "savesResult" 
   if (!themeCount) out.push("Aucun thème : publié, ce test apparaît dans « Autres tests ».");
   if (t.htmlPath && t.savesResult && !t.htmlHasResultBlock) out.push("« Résultat enregistré » est coché dans Notion, mais le fichier n’envoie aucun résultat.");
   if (t.htmlPath && !t.savesResult && t.htmlHasResultBlock) out.push("Le fichier envoie son résultat : cochez « Résultat enregistré » dans Notion.");
+  // Sans ce bloc, le passage arrive vide : rien dans le tableau de bord ni dans le profil (constaté le 30 nov. 2026)
+  if (t.htmlPath && !t.savesResult && !t.htmlHasResultBlock) out.push("Le fichier n’envoie pas son résultat : les passages arrivent vides, rien ne s’affiche dans le tableau de bord. Ajoutez le bloc « presence:test-result » (docs/integrer-un-test.md).");
   return out;
 }
 

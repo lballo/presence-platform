@@ -101,6 +101,8 @@ describe("le catalogue", () => {
     expect(testIssues(base, 0).join()).toMatch(/Aucun thème/);
     expect(testIssues({ ...base, htmlHasResultBlock: false }, 1).join()).toMatch(/n’envoie aucun résultat/);
     expect(testIssues({ ...base, savesResult: false }, 1).join()).toMatch(/cochez « Résultat enregistré »/);
+    // Ni case ni bloc : le passage arriverait vide, Construire le dit
+    expect(testIssues({ ...base, savesResult: false, htmlHasResultBlock: false }, 1).join()).toMatch(/passages arrivent vides/);
   });
 
   it("un fichier déposé passe avant le lien, qui n'est alors plus contrôlé", async () => {
