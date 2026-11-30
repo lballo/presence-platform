@@ -10,6 +10,8 @@ export const env = {
   isProduction: process.env.NODE_ENV === "production",
   databaseUrl: required("DATABASE_URL"),
   geminiApiKey: process.env.GEMINI_API_KEY ?? "",
+  // Unsplash (banque de photos du Studio) : la clé d'accès d'une application Unsplash ; vide, la recherche est indiquée comme à configurer
+  unsplashAccessKey: process.env.UNSPLASH_ACCESS_KEY ?? "",
   // Adresse publique de l'application (liens d'invitation)
   appUrl: (process.env.APP_URL ?? "http://localhost:3000").replace(/\/$/, ""),
   // Page expliquant comment revenir, affichée quand un accès est terminé

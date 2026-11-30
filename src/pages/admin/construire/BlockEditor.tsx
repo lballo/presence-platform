@@ -200,7 +200,7 @@ type Insert = { kind: TextKind } | { question: true } | { media: "image" | "vide
  * La barre fixe d'une section du Studio (maquette) : B, I et Lien agissent sur le texte où l'on écrit ; Titre, Citation et
  * Image ajoutent un bloc à la fin de la section. La barre flottante (DocToolbar) reste pour le reste des styles.
  */
-export function SectionToolbar({ onInsert }: { onInsert: (b: CourseBlock) => void }) {
+export function SectionToolbar({ onInsert, onImage }: { onInsert: (b: CourseBlock) => void; onImage?: () => void }) {
   const doc = useContext(DocContext);
   const a = doc?.active && !doc.active.editor.isDestroyed ? doc.active : null;
   const img = useUpload("courseImage");
@@ -224,7 +224,10 @@ export function SectionToolbar({ onInsert }: { onInsert: (b: CourseBlock) => voi
       <button type="button" className={btn} onMouseDown={keep} onClick={() => onInsert(makeText("heading"))}>Titre</button>
       <button type="button" className={btn} onMouseDown={keep} onClick={() => onInsert(makeText("quote"))}>Citation</button>
       <button type="button" className={btn} onMouseDown={keep} onClick={link}>Lien</button>
-      <label className={`${btn} inline-flex items-center`}>{img.busy ? `Image… ${img.progress ?? 0} %` : "Image"}<input type="file" accept="image/jpeg,image/png,image/webp,image/gif" className="hidden" onChange={(e) => { void image(e.target.files?.[0]); e.target.value = ""; }} /></label>
+      {/* L'image : la fenêtre de choix (ordinateur, Unsplash, adresse) quand le Studio la fournit, sinon l'ordinateur */}
+      {onImage
+        ? <button type="button" className={btn} onMouseDown={keep} onClick={onImage}>Image</button>
+        : <label className={`${btn} inline-flex items-center`}>{img.busy ? `Image… ${img.progress ?? 0} %` : "Image"}<input type="file" accept="image/jpeg,image/png,image/webp,image/gif" className="hidden" onChange={(e) => { void image(e.target.files?.[0]); e.target.value = ""; }} /></label>}
     </div>
   );
 }

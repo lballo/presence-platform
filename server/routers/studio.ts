@@ -15,6 +15,7 @@ import { bullet, heading2 } from "../lib/notionBlocks";
 import { lastSync, linkLessonTests, refreshLesson, refreshModule, syncLessonPage } from "../lib/notionSync";
 import { asTrpcError, assertNotionReady, assertUnchanged, createLessonPage, lessonProperties, writeSections, type WantedSection } from "../lib/notionWrite";
 import { downloadBuffer, isOurImage } from "../lib/storage";
+import { copyImageFromUrl, unsplashChosen, unsplashReady, unsplashSearch } from "../lib/imageSources";
 import { badRequest, blockList, cleanList, refreshAfterFailure, requireLesson, requireModule, statusSchema, tagNames } from "./build";
 
 /**
@@ -182,6 +183,23 @@ export const studioRouter = createRouter({
     await loadExercises(true);
     await logAdmin(ctx.member, { action: "Exercice importé (Studio)", targetType: "exercice", targetId: 0, label: input.title, detail: input.name });
     return { key, title: input.title };
+  }),
+
+  /** La banque de photos : une recherche Unsplash (photos sûres seulement). Sans clé, le Studio l'indique. */
+  unsplash: proc.input(z.object({ query: z.string().trim().min(1).max(100), page: z.number().int().min(1).max(50).default(1) })).query(async ({ input }) => {
+    if (!unsplashReady()) return { configured: false as const, photos: [], totalPages: 0 };
+    try { return { configured: true as const, ...(await unsplashSearch(input.query, input.page)) }; } catch (e) { throw badRequest(e instanceof Error ? e.message : "Unsplash ne répond pas."); }
+  }),
+
+  /** Une photo Unsplash choisie : Unsplash en est prévenu (règle de son API). */
+  unsplashChosen: proc.input(z.object({ downloadLocation: z.string().url().max(500) })).mutation(async ({ input }) => {
+    if (unsplashReady()) await unsplashChosen(input.downloadLocation).catch(() => undefined);
+    return { ok: true };
+  }),
+
+  /** Une image par son adresse (GitHub public, un site) : recopiée dans notre stockage. */
+  imageFromUrl: proc.input(z.object({ url: z.string().trim().min(8).max(1000) })).mutation(async ({ ctx, input }) => {
+    try { return { url: await copyImageFromUrl(input.url, ctx.memberId) }; } catch (e) { throw badRequest(e instanceof Error ? e.message : "L’image n’a pas pu être récupérée."); }
   }),
 
   /** Les commentaires d'une leçon, ouverts ou fermés : réglé dans Présence seulement. */

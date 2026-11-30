@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, Navigate, useNavigate, useParams, useSearchParams } from "react-router";
 import { toast } from "sonner";
 import { GripVertical } from "lucide-react";
+import { ImagePicker } from "./ImagePicker";
 import { trpc, type RouterOutputs } from "@/providers/trpc";
 import { useUpload } from "@/lib/upload";
 import { lessonUrl, PILLARS, pillarBg } from "@/lib/formation";
@@ -79,6 +80,8 @@ function StudioPage({ m, lessonId, onPick }: { m: Mod; lessonId: number; onPick:
 
   // Les sections du corps de la page, glissées par leur poignée ⋮⋮ (maquette) ; une rubrique d'avant se déplace sans se modifier
   const [dragUid, setDragUid] = useState<string | null>(null);
+  // La fenêtre « Choisir une image » : la section qui recevra l'image
+  const [pickingFor, setPickingFor] = useState<string | null>(null);
   const bodySections = form?.sections ?? [];
   const dropOn = (target: string) => {
     if (!form || !dragUid || dragUid === target) return;
@@ -118,7 +121,7 @@ function StudioPage({ m, lessonId, onPick }: { m: Mod; lessonId: number; onPick:
         : sec.key === "ressources" ? <ResourcesEditor blocks={sec.blocks} onChange={(blocks) => setSection(sec.uid, { blocks })} tests={lq.data?.tests ?? []} testId={form!.testId} onTest={(testId) => set({ testId })} />
         : (
           <>
-            <div className="mt-3.5 pb-2.5" style={{ borderBottom: "1px solid var(--pf-line)" }}><SectionToolbar onInsert={(b) => setSection(sec.uid, { blocks: [...sec.blocks, b] })} /></div>
+            <div className="mt-3.5 pb-2.5" style={{ borderBottom: "1px solid var(--pf-line)" }}><SectionToolbar onInsert={(b) => setSection(sec.uid, { blocks: [...sec.blocks, b] })} onImage={() => setPickingFor(sec.uid)} /></div>
             <div className="pt-4"><BlockEditor label={sec.title} emptyHeight blocks={sec.blocks} onChange={(b) => setSection(sec.uid, { blocks: b })} /></div>
           </>
         )}
@@ -240,6 +243,10 @@ function StudioPage({ m, lessonId, onPick }: { m: Mod; lessonId: number; onPick:
                 </div>
               )}
 
+              <ImagePicker open={!!pickingFor} onClose={() => setPickingFor(null)} onPick={(img) => {
+                const sec = form.sections.find((x) => x.uid === pickingFor);
+                if (sec) setSection(sec.uid, { blocks: [...sec.blocks, { id: `tmp-img-${uid()}`, type: "image", url: img.url, caption: img.caption } as CourseBlock] });
+              }} />
               <AddSection keys={form.format === "experience" ? ["contenu", "ressources"] : undefined} onAdd={(key) => set({ sections: [...form.sections, { uid: uid(), key, title: ADDABLE.find((a) => a.key === key)!.title, heading: null, blocks: [], editable: true }] })} />
             </DocProvider>
           )}

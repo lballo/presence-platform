@@ -23,7 +23,7 @@ function One({ b }: { b: CourseBlock }) {
     case "toggle": return <details className="p-3 rounded-2xl border" style={{ borderColor: "var(--p-line)" }}><summary className="cursor-pointer font-medium"><span dangerouslySetInnerHTML={{ __html: b.html }} /></summary><div className="mt-2"><Kids block={b} /></div></details>;
     case "divider": return <hr />;
     case "table": return <Table b={b} />;
-    case "image": return <figure className="m-0"><img src={b.url} alt={b.caption} loading="lazy" />{b.caption && <figcaption className="text-[13.5px] p-muted mt-1.5">{b.caption}</figcaption>}</figure>;
+    case "image": return <figure className="m-0"><img src={b.url} alt={b.caption} loading="lazy" />{b.caption && <figcaption className="text-[13.5px] p-muted mt-1.5"><Caption text={b.caption} /></figcaption>}</figure>;
     case "video": return <figure className="m-0"><VideoEmbed url={b.url} title={b.caption || "Vidéo"} />{b.caption && <figcaption className="text-[13.5px] p-muted mt-1.5">{b.caption}</figcaption>}</figure>;
     case "audio": return <AudioPlayer url={b.url} title={b.title} caption={b.caption} />;
     case "file":
@@ -87,4 +87,12 @@ export function BlockList({ blocks, nested, question }: { blocks: CourseBlock[];
     } else out.push(<One key={b.id} b={b} />);
   }
   return nested ? <div className="p-rich mt-2">{out}</div> : <div className="p-rich">{out}</div>;
+}
+
+/** « Photo : Nom sur Unsplash (@profil) » : le crédit demandé par Unsplash, avec ses liens ; toute autre légende reste du texte. */
+function Caption({ text }: { text: string }) {
+  const m = text.match(/^Photo : (.+) sur Unsplash \(@([\w-]+)\)$/);
+  if (!m) return <>{text}</>;
+  const utm = "utm_source=presence&utm_medium=referral";
+  return <>Photo : <a href={`https://unsplash.com/@${m[2]}?${utm}`} target="_blank" rel="noopener noreferrer">{m[1]}</a> sur <a href={`https://unsplash.com/?${utm}`} target="_blank" rel="noopener noreferrer">Unsplash</a></>;
 }
