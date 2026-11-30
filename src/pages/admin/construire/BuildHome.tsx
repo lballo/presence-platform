@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link, useNavigate } from "react-router";
-import { ArrowRight, Eye, Leaf, Plus, RefreshCw, Search } from "lucide-react";
+import { ArrowRight, Eye, Leaf, Pencil, Plus, RefreshCw, Search, Trash2 } from "lucide-react";
 import { AXES, axisColor } from "@/lib/experiences";
 import { toast } from "sonner";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
@@ -11,6 +11,7 @@ import { dateTime } from "../labels";
 import { HashtagPicker } from "./BlockEditor";
 import { CreatorShell } from "./CreatorShell";
 import { useFreshNotion } from "./useFreshNotion";
+import { DeleteCourse, DeleteModule, RenameCourse, RenameModule } from "./ManageDialogs";
 import { COURSE_STATUS_LABEL, PUBLIC_LABEL, RHYTHM_LABEL } from "./labels";
 
 type Flow = RouterOutputs["build"]["workflows"][number];
@@ -22,6 +23,8 @@ export default function BuildHome() {
   const list = trpc.build.courses.useQuery();
   const status = trpc.build.status.useQuery();
   const [creating, setCreating] = useState(false);
+  // Renommer ou supprimer une formation depuis sa carte
+  const [managing, setManaging] = useState<{ kind: "rename" | "delete"; c: { id: number; title: string; participants: number } } | null>(null);
   const [filter, setFilter] = useState<Filter>("tous");
   const [search, setSearch] = useState("");
   useFreshNotion(status.data);
@@ -60,6 +63,8 @@ export default function BuildHome() {
                 <div className="mt-auto pt-3 flex items-center gap-1 border-t" style={{ borderColor: "var(--p-surface-2)" }}>
                   <Link to={`/admin/createur/${c.id}`} className="flex-1 flex items-center gap-1.5 text-[13px] font-medium no-underline" style={{ color: "var(--p-accent)" }}>Ouvrir l’éditeur <ArrowRight size={14} /></Link>
                   {c.firstModuleId && <Link to={`/parcours/experiences/${c.firstModuleId}`} aria-label={`Aperçu de la première brique de ${c.title}`} title="Aperçu de la première brique" className="cr-icon w-8 h-8"><Eye size={16} /></Link>}
+                  <button type="button" aria-label={`Renommer ${c.title}`} title="Renommer" className="cr-icon w-8 h-8" disabled={!canCreate} onClick={() => setManaging({ kind: "rename", c })}><Pencil size={15} /></button>
+                  <button type="button" aria-label={`Supprimer ${c.title}`} title="Supprimer" className="cr-icon w-8 h-8 p-muted" disabled={!canCreate} onClick={() => setManaging({ kind: "delete", c })}><Trash2 size={15} /></button>
                 </div>
               </div>
             </article>
@@ -74,6 +79,8 @@ export default function BuildHome() {
         <Library canCreate={canCreate} />
       </main>
       <CreateCourse open={creating} onClose={() => setCreating(false)} />
+      {managing && <RenameCourse key={`r${managing.c.id}`} c={managing.c} open={managing.kind === "rename"} onClose={() => setManaging(null)} />}
+      {managing && <DeleteCourse key={`d${managing.c.id}`} c={managing.c} open={managing.kind === "delete"} onClose={() => setManaging(null)} />}
     </CreatorShell>
   );
 }
@@ -84,6 +91,8 @@ type Axis = "Enracinement" | "Souveraineté" | "Singularité" | "Expression";
 function Library({ canCreate }: { canCreate: boolean }) {
   const lib = trpc.build.modules.useQuery();
   const [creating, setCreating] = useState<Axis | null>(null);
+  // Renommer ou supprimer un module depuis sa carte
+  const [managing, setManaging] = useState<{ kind: "rename" | "delete"; m: NonNullable<typeof lib.data>[number] } | null>(null);
   const axes = [...AXES, ...new Set((lib.data ?? []).map((m) => m.axis).filter((a) => !AXES.includes(a)))];
   return (
     <section aria-labelledby="bibliotheque" className="mt-14 flex flex-col gap-6">
@@ -99,7 +108,8 @@ function Library({ canCreate }: { canCreate: boolean }) {
             </div>
             <div className="grid gap-3" style={{ gridTemplateColumns: "repeat(auto-fill, minmax(min(280px, 100%), 1fr))" }}>
               {list.map((m) => (
-                <Link key={m.id} to={`/admin/createur/modules/${m.id}`} className="rounded-2xl border bg-[var(--p-surface)] p-4 flex flex-col gap-1.5 no-underline" style={{ borderColor: "var(--p-line)", color: "var(--p-ink)", borderTop: `3px solid ${axisColor(m.axis)}` }}>
+                <div key={m.id} className="rounded-2xl border bg-[var(--p-surface)] flex flex-col" style={{ borderColor: "var(--p-line)", borderTop: `3px solid ${axisColor(m.axis)}` }}>
+                <Link to={`/admin/createur/modules/${m.id}`} className="flex-1 p-4 pb-2 flex flex-col gap-1.5 no-underline" style={{ color: "var(--p-ink)" }}>
                   <span className="text-[11px] font-semibold p-muted">{m.code}</span>
                   <span className="text-[15px] font-semibold leading-snug">{m.name}</span>
                   {m.name !== m.title && <span className="text-[12px] p-muted leading-snug">{m.title}</span>}
@@ -119,6 +129,11 @@ function Library({ canCreate }: { canCreate: boolean }) {
                   <span className="mt-1 text-[11.5px] p-muted">{m.lessonCount} expérience{m.lessonCount > 1 ? "s" : ""} · {m.publishedCount} publiée{m.publishedCount > 1 ? "s" : ""}{!m.hasMain && m.lessonCount > 0 ? " · pas d’expérience principale publiée" : ""}</span>
                   <span className="text-[11.5px] p-muted">{m.formations.length ? m.formations.map((f) => f.title).join(", ") : "Dans aucune formation"}</span>
                 </Link>
+                <span className="px-3 pb-2 flex justify-end gap-0.5">
+                  <button type="button" aria-label={`Renommer ${m.name}`} title="Renommer" className="cr-icon w-8 h-8" disabled={!canCreate} onClick={() => setManaging({ kind: "rename", m })}><Pencil size={15} /></button>
+                  <button type="button" aria-label={`Supprimer ${m.name}`} title="Supprimer" className="cr-icon w-8 h-8 p-muted" disabled={!canCreate} onClick={() => setManaging({ kind: "delete", m })}><Trash2 size={15} /></button>
+                </span>
+                </div>
               ))}
               {!list.length && <p className="m-0 text-[13px] p-muted">Aucun module dans cet axe.</p>}
             </div>
@@ -126,6 +141,8 @@ function Library({ canCreate }: { canCreate: boolean }) {
         );
       })}
       <CreateModule axis={creating} onClose={() => setCreating(null)} />
+      {managing && <RenameModule key={`r${managing.m.id}`} m={managing.m} open={managing.kind === "rename"} onClose={() => setManaging(null)} />}
+      {managing && <DeleteModule key={`d${managing.m.id}`} m={managing.m} open={managing.kind === "delete"} onClose={() => setManaging(null)} />}
     </section>
   );
 }

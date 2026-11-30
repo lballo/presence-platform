@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link, useParams } from "react-router";
-import { Check, ExternalLink, Eye } from "lucide-react";
+import { Check, ExternalLink, Eye, Pencil, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { AXES, axisColor } from "@/lib/experiences";
 import { trpc, type RouterOutputs } from "@/providers/trpc";
@@ -8,6 +8,7 @@ import { Select } from "../shared";
 import { CreatorShell } from "./CreatorShell";
 import { NotionConflict, useLeaveWarning } from "./EditorParts";
 import { notionUrl } from "./labels";
+import { DeleteModule, RenameModule } from "./ManageDialogs";
 import { Outline } from "./Outline";
 
 type Module = RouterOutputs["build"]["module"];
@@ -18,6 +19,7 @@ export default function BuildModule() {
   const id = Number(useParams().moduleId);
   const q = trpc.build.module.useQuery({ id }, { retry: false, refetchOnWindowFocus: false });
   const [revision, setRevision] = useState(0);
+  const [managing, setManaging] = useState<"rename" | "delete" | null>(null);
   const crumbs = [{ label: "Formations et modules", to: "/admin/createur" }];
   if (!q.data) return <CreatorShell crumbs={crumbs}><p className="p-muted text-center py-16 m-0">{q.isLoading ? "Chargement…" : (q.error?.message ?? "Module introuvable")}</p></CreatorShell>;
   const m = q.data;
@@ -41,7 +43,15 @@ export default function BuildModule() {
           </div>
           <p className="m-0 text-[12px] p-muted leading-snug">La personne ne voit jamais le code du module : seulement l’axe et le nom affiché.</p>
           <a href={notionUrl(m.notionPageId)} target="_blank" rel="noopener noreferrer" className="flex items-center gap-1.5 no-underline p-muted"><ExternalLink size={14} /> Ouvrir dans Notion</a>
+          <button type="button" className="self-start flex items-center gap-1.5 p-muted" onClick={() => setManaging("rename")}><Pencil size={14} /> Renommer le module</button>
+          <button type="button" className="self-start flex items-center gap-1.5" style={{ color: "var(--p-accent-text)" }} onClick={() => setManaging("delete")}><Trash2 size={14} /> Supprimer le module</button>
         </aside>
+        {managing && (() => {
+          const ref = { id: m.id, title: m.title, name: m.name, displayName: m.displayName, lessonCount: Object.values(m.parts).flat().length, formations: m.formations };
+          return managing === "rename"
+            ? <RenameModule key={`r${revision}`} m={ref} open onClose={() => { setManaging(null); setRevision((r) => r + 1); }} />
+            : <DeleteModule m={ref} open home onClose={() => setManaging(null)} />;
+        })()}
       </main>
     </CreatorShell>
   );

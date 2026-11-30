@@ -3,6 +3,7 @@ import { flushSync } from "react-dom";
 import { Link, useNavigate, useParams } from "react-router";
 import { ArrowLeft, ArrowRight, ArrowUpRight, BookOpenText, Check, CircleCheck, CircleHelp, Copy, Eye, ExternalLink, Flag, ListOrdered, PanelLeftOpen, Sparkles, Trash2, Type, X } from "lucide-react";
 import { toast } from "sonner";
+import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { trpc, type RouterOutputs } from "@/providers/trpc";
 import { fontFamily, LESSON_FONTS, LESSON_SIZES, WRITTEN_RUBRICS, type CourseBlock, type LessonFont, type LessonSize } from "../../../../server/lib/courseBlocks";
 import { ConfirmButton } from "../shared";
@@ -187,6 +188,7 @@ function Editor({ l, module, crumbs, reload, refetch }: { l: Lesson; module: Rou
 
   const home = l.moduleId ? `/admin/createur/modules/${l.moduleId}` : "/admin/createur";
   const archive = trpc.build.archiveLesson.useMutation({ onSuccess: () => { utils.build.invalidate(); toast.success("Expérience supprimée, à la corbeille de Notion"); navigate(home); }, onError: (e) => toast.error(e.message) });
+  const [deleting, setDeleting] = useState(false);
   const duplicate = trpc.build.duplicateLesson.useMutation({ onSuccess: (r) => { utils.build.invalidate(); toast.success("Expérience copiée dans Notion, en brouillon"); navigate(`/admin/createur/experiences/${r.id}`); }, onError: (e) => toast.error(e.message, { duration: 8000 }) });
   useLeaveWarning(saver.state !== "saved");
   const leave = useLeaveGuard({ pending: saver.pending, auto, save: saver.saveNow });
@@ -212,10 +214,19 @@ function Editor({ l, module, crumbs, reload, refetch }: { l: Lesson; module: Rou
       <>
         <SaveStatus state={saver.state} auto={auto} />
         <Link to={`/admin/createur/experiences/${l.id}/apercu`} className="cr-btn"><Eye size={16} /> Aperçu</Link>
+        {/* Supprimer se voit d'emblée, en haut de l'éditeur (Laura, 30 nov. 2026) */}
+        <button type="button" className="cr-btn" aria-label="Supprimer l’expérience" title="Supprimer l’expérience" disabled={archive.isPending} onClick={() => setDeleting(true)}><Trash2 size={16} /></button>
         <button type="button" className="cr-btn cr-btn-primary" disabled={!f.title.trim() || saver.state === "saving" || conflict} title="Ctrl ou Cmd + S" onClick={() => void saver.saveNow()}><Check size={16} /> Enregistrer</button>
       </>
     }>
       {leave}
+      <Dialog open={deleting} onOpenChange={setDeleting}>
+        <DialogContent className="sm:max-w-[480px]" aria-describedby={undefined}>
+          <DialogTitle className="serif text-[28px] font-normal">Supprimer l’expérience</DialogTitle>
+          <p className="m-0 text-[14.5px] leading-relaxed">« {f.title || "Sans titre"} » part à la corbeille de Notion et disparaît pour les membres. Leurs réponses restent dans leur journal.</p>
+          <span className="flex flex-wrap justify-end gap-2 pt-1"><button type="button" className="p-btn-outline p-btn-sm" onClick={() => setDeleting(false)}>Annuler</button><button type="button" className="p-btn-primary p-btn-sm" disabled={archive.isPending} onClick={() => archive.mutate({ id: l.id })}>{archive.isPending ? "Suppression…" : "Supprimer"}</button></span>
+        </DialogContent>
+      </Dialog>
       <main className="w-full max-w-[1250px] mx-auto px-3 sm:px-6 lg:px-10 pt-7 pb-14 flex flex-wrap gap-7 items-start">
         <DocProvider className="flex-[999_1_560px] min-w-0">
           <article className="cr-doc p-card px-4 py-6 sm:px-8 sm:py-9 lg:pl-[88px] lg:pr-16 lg:pt-12 lg:pb-11 flex flex-col" style={{ fontFamily: fontFamily(f.font), ["--cr-size" as string]: LESSON_SIZES.find((x) => x.key === f.textSize)?.scale ?? 1 }}>

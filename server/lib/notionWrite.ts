@@ -29,7 +29,7 @@ export async function assertUnchanged(pageId: string, knownEditedAt: Date | null
 
 /* ───────────── Propriétés ───────────── */
 
-const richProp = (text: string) => ({ rich_text: plainToRichText(text) });
+export const richProp = (text: string) => ({ rich_text: plainToRichText(text) });
 
 /** Les noms des hashtags tels qu'ils existent dans la base Notion (« Prise de parole »). */
 async function notionLabels(dataSourceId: string, names: string[]): Promise<{ name: string }[]> {

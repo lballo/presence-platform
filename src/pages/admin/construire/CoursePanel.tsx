@@ -1,10 +1,12 @@
 import { useState } from "react";
-import { Link } from "react-router";
-import { ArrowLeft, PanelLeftClose, Plus } from "lucide-react";
+import { Link, useNavigate } from "react-router";
+import { ArrowLeft, PanelLeftClose, Plus, Trash2 } from "lucide-react";
 import { Avatar } from "@/components/Avatar";
 import { Brand } from "@/components/Layout";
 import { axisColor } from "@/lib/experiences";
 import { trpc, type RouterOutputs } from "@/providers/trpc";
+import { toast } from "sonner";
+import { ConfirmButton } from "../shared";
 import { AddLesson, shownType, TypeTile } from "./Outline";
 import { PART_GROUPS, shownPart, type PartKey } from "./labels";
 
@@ -18,6 +20,13 @@ const groups = (m: Module) => PART_GROUPS.map((g) => ({ ...g, lessons: m.parts[g
 export function ModulePanel({ m, currentLesson, onHide }: { m: Module | undefined; currentLesson?: number; onHide?: () => void }) {
   const me = trpc.members.me.useQuery();
   const [adding, setAdding] = useState<PartKey | null>(null);
+  const utils = trpc.useUtils();
+  const navigate = useNavigate();
+  // Supprimer une expérience du module depuis le panneau ; celle qu'on éditait renvoie à la page du module
+  const archive = trpc.build.archiveLesson.useMutation({
+    onSuccess: (_r, v) => { void utils.build.invalidate(); toast.success("Expérience à la corbeille de Notion"); if (m && v.id === currentLesson) navigate(`/admin/createur/modules/${m.id}`); },
+    onError: (e) => toast.error(e.message, { duration: 8000 }),
+  });
   const all = m ? groups(m).flatMap((g) => g.lessons) : [];
   const totalMin = all.reduce((n, l) => n + (l.durationMin ?? 0), 0);
   return (
@@ -41,10 +50,13 @@ export function ModulePanel({ m, currentLesson, onHide }: { m: Module | undefine
                   {g.lessons.map((l) => {
                     const on = l.id === currentLesson;
                     return (
-                      <Link key={l.id} to={`/admin/createur/experiences/${l.id}`} aria-current={on ? "page" : undefined} className="flex items-center gap-2.5 rounded-[10px] p-2 no-underline" style={on ? { background: "var(--p-accent-soft)", color: "var(--p-accent)" } : { color: "var(--p-ink)" }}>
+                      <div key={l.id} className="group flex flex-wrap items-center gap-0.5">
+                      <Link to={`/admin/createur/experiences/${l.id}`} aria-current={on ? "page" : undefined} className="flex-1 min-w-0 flex items-center gap-2.5 rounded-[10px] p-2 no-underline" style={on ? { background: "var(--p-accent-soft)", color: "var(--p-accent)" } : { color: "var(--p-ink)" }}>
                         <TypeTile type={shownType(l)} size={28} />
                         <span className="flex-1 min-w-0"><span className={`block text-[12px] leading-[1.35] ${on ? "font-semibold" : "font-medium"}`}>{l.title}</span><span className="block mt-px text-[10px] p-muted">{[l.durationMin ? `${l.durationMin} min` : "", l.status === "publie" ? "" : l.status === "relecture" ? "En relecture" : "Brouillon"].filter(Boolean).join(" · ")}</span></span>
                       </Link>
+                      <ConfirmButton label={<><Trash2 size={14} /><span className="sr-only">Supprimer « {l.title} »</span></>} className="cr-icon w-7 h-7 p-muted opacity-60 group-hover:opacity-100" question={`Supprimer « ${l.title} » ? Elle part à la corbeille de Notion ; les réponses des membres restent dans leur journal.`} confirm="Supprimer" disabled={archive.isPending} onConfirm={() => archive.mutate({ id: l.id })} />
+                      </div>
                     );
                   })}
                   {(g.key === "experience" || g.key === "") && <button type="button" className="self-start flex items-center gap-1.5 p-2 text-[12px] p-muted" onClick={() => setAdding(g.key)}><Plus size={13} /> Ajouter</button>}

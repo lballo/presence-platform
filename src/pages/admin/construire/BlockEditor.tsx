@@ -3,14 +3,14 @@ import { createPortal, flushSync } from "react-dom";
 import { EditorContent, getHTMLFromFragment, Mark, mergeAttributes, Node as TiptapNode, useEditor, useEditorState, type Editor } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
 import Placeholder from "@tiptap/extension-placeholder";
-import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, Copy, FileUp, GripVertical, Headphones, Heading3, Image as ImageIcon, Link2, List, ListOrdered, Megaphone, Minus, Plus, Quote, Smile, Trash2, Type, Upload, Video } from "lucide-react";
+import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, CircleHelp, Copy, FileUp, GripVertical, Headphones, Heading3, Image as ImageIcon, Link2, List, ListOrdered, Megaphone, Minus, Plus, Quote, Smile, Trash2, Type, Upload, Video } from "lucide-react";
 import { toast } from "sonner";
 import { EmojiGrid } from "@/components/forum/EmojiGrid";
 import { VideoEmbed } from "@/components/VideoEmbed";
 import { isAudio } from "@/lib/audio";
 import { AudioPlayer } from "@/components/course/AudioPlayer";
 import { useUpload } from "@/lib/upload";
-import { plainOf, type CourseBlock } from "../../../../server/lib/courseBlocks";
+import { isAskedQuestion, plainOf, type CourseBlock } from "../../../../server/lib/courseBlocks";
 import { HIGHLIGHTS, isChartClass, TEXT_COLORS } from "../../../../server/lib/textColors";
 
 let counter = 0;
@@ -194,13 +194,15 @@ export function DocToolbar() {
 
 /* ───────────── Le menu d'insertion ───────────── */
 
-type Insert = { kind: TextKind } | { media: "image" | "video" | "audio" | "file" | "link" | "divider" };
+// question : une « question clé », une puce qui finit par « ? » ; le membre y répond, où qu’elle soit dans la page
+type Insert = { kind: TextKind } | { question: true } | { media: "image" | "video" | "audio" | "file" | "link" | "divider" };
 const MENU: { title: string; items: { id: string; label: string; desc: string; icon: ReactNode; insert: Insert }[] }[] = [
   { title: "TEXTE", items: [
     { id: "texte", label: "Texte", desc: "Un paragraphe", icon: <Type size={14} />, insert: { kind: "paragraph" } },
     { id: "titre", label: "Titre", desc: "Un titre de partie", icon: <Heading3 size={14} />, insert: { kind: "heading" } },
     { id: "puce", label: "Puce", desc: "Une liste simple", icon: <List size={14} />, insert: { kind: "bullet" } },
     { id: "numero", label: "Numéro", desc: "Une liste d’étapes", icon: <ListOrdered size={14} />, insert: { kind: "number" } },
+    { id: "question", label: "Question clé", desc: "Le membre y répond, ici même dans la page", icon: <CircleHelp size={14} />, insert: { question: true } },
     { id: "citation", label: "Citation", desc: "Une phrase-clé mise en avant", icon: <Quote size={14} />, insert: { kind: "quote" } },
     { id: "encadre", label: "Encadré", desc: "Un conseil, un point d’attention", icon: <Megaphone size={14} />, insert: { kind: "callout" } },
     { id: "repli", label: "Repli", desc: "Un titre qui s’ouvre", icon: <ChevronRight size={14} />, insert: { kind: "toggle" } },
@@ -219,6 +221,7 @@ const matches = (query: string) => MENU.flatMap((g) => g.items).filter((i) => !q
 
 export function makeFrom(insert: Insert): CourseBlock {
   if ("kind" in insert) return makeText(insert.kind);
+  if ("question" in insert) return makeText("bullet", "?");
   const id = newId();
   switch (insert.media) {
     case "image": case "video": return { id, type: insert.media, url: "", caption: "" };
@@ -462,6 +465,8 @@ const Row = memo(function Row({ b, index, total, number, marker, variant, placeh
           {(b.type === "bullet" || b.type === "number" || b.type === "toggle") && (
             marker
               ? <span aria-hidden="true" className="w-5 h-5 flex-none mt-[5px] rounded-full flex items-center justify-center text-[11px] font-bold" style={{ background: "var(--p-accent-soft)", color: "var(--p-accent)" }}>{marker}</span>
+              // Une puce qui finit par « ? » : un champ de réponse pour le membre, marqué comme les questions de l'Exercice
+              : isAskedQuestion(b) ? <span role="img" aria-label="Question clé : le membre y répond" title="Question clé : le membre y répond dans la page" className="w-5 h-5 flex-none mt-[5px] rounded-full flex items-center justify-center text-[11px] font-bold" style={{ background: "var(--p-accent-soft)", color: "var(--p-accent)" }}>?</span>
               : <span aria-hidden="true" className="flex-none min-w-[18px] text-right mt-[1px] p-muted">{b.type === "number" ? `${number}.` : b.type === "toggle" ? <ChevronRight size={16} className="inline mt-1" /> : "•"}</span>
           )}
           {/* Le style suit le type du bloc : il peut changer pendant qu'on écrit, sans perdre le curseur */}
@@ -513,6 +518,16 @@ export function BlockEditor({ blocks, onChange, label, marker, addLabel, addKind
     setMenu(null);
     if (!m) return;
     const key = m.key;
+    // Une question clé : toujours une nouvelle ligne « ? », le curseur juste devant (à la place de la ligne si on tapait « / »)
+    if ("question" in insert) {
+      const made = makeFrom(insert);
+      if (m.slash && key) {
+        editorOf(key)?.commands.clearContent(true);
+        wantFocus.current = { key: keyOf(made), at: "start" };
+        flushSync(() => apply((list) => list.map((b) => (keyOf(b) === key ? made : b))));
+      } else insertAfter(key, [made]);
+      return;
+    }
     if (m.slash && key) {
       const ed = editorOf(key);
       ed?.commands.clearContent(true);

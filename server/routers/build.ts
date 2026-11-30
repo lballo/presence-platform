@@ -4,7 +4,7 @@ import { TRPCError } from "@trpc/server";
 import { createRouter, procFor } from "../middleware";
 import { getDb } from "../queries/connection";
 import {
-  coachMemory, courseAssignments, courseEnrollments, courseHashtags, courseLessonHashtags, courseLessons, courses, emailSends, hashtags, journalEntries, lessonProgress, memberActivity, memberTagLinks, memberTags,
+  coachingEngagements, coachMemory, courseAssignments, courseEnrollments, courseHashtags, courseLessonHashtags, courseLessons, courses, emailSends, hashtags, journalEntries, lessonProgress, memberActivity, memberTagLinks, memberTags,
   members, methodModules, testLessonLinks, testResults, testThemeLinks, testThemes, tests, workflows, type Course, type CourseLesson, type Member, type MethodModule,
 } from "../../db/schema";
 import { ACTIVITY_LABEL, logActivity } from "../lib/activity";
@@ -16,9 +16,9 @@ import { furtherFor, lessonView } from "../lib/courseState";
 import { EMAIL_CATEGORIES, emailReady, fillTemplate, memberPreferences } from "../lib/email";
 import { env } from "../lib/env";
 import { appendBlocks, getPage, listTemplates, notionReady, updatePage } from "../lib/notion";
-import { cleanInline, heading2 } from "../lib/notionBlocks";
+import { cleanInline, heading2, plainToRichText } from "../lib/notionBlocks";
 import { lastSync, linkLessonTests, refreshCourse, refreshLesson, refreshModule, syncAll, syncCoursePage, syncLessonPage, syncModulePage, syncRunning } from "../lib/notionSync";
-import { asTrpcError, assertNotionReady, assertUnchanged, COURSE_STATUS, courseProperties, createCoursePage, createLessonPage, createModulePage, LESSON_STATUS, lessonProperties, moduleProperties, PART_LABEL, writeList, writeRubrics, type PartKey } from "../lib/notionWrite";
+import { asTrpcError, assertNotionReady, assertUnchanged, COURSE_STATUS, courseProperties, createCoursePage, createLessonPage, createModulePage, LESSON_STATUS, lessonProperties, moduleProperties, PART_LABEL, richProp, writeList, writeRubrics, type PartKey } from "../lib/notionWrite";
 import { notify } from "../lib/notify";
 import { open, privateBoxReady } from "../lib/privateBox";
 import { reminderPlan, sendCourseReminder, sendMemberEmail, SKIP_LABEL } from "../lib/reminders";
@@ -411,7 +411,7 @@ export const buildRouter = createRouter({
     return list.map((m) => {
       const own = brickOrder(lessons.filter((l) => l.moduleId === m.id));
       return {
-        id: m.id, code: m.code, axis: m.axis, title: m.title, name: brickName(m), intention: m.intention,
+        id: m.id, code: m.code, axis: m.axis, title: m.title, displayName: m.displayName, name: brickName(m), intention: m.intention,
         lessonCount: own.length, publishedCount: own.filter((l) => l.status === "publie").length, hasMain: own.some((l) => l.experiencePart === "experience" && l.status === "publie"),
         // Les expériences du module, dans l'ordre où la personne les vit : leur nom se lit sur la carte de la bibliothèque
         lessons: own.map((l) => ({ id: l.id, title: l.title, part: l.experiencePart, published: l.status === "publie" })),
@@ -471,6 +471,56 @@ export const buildRouter = createRouter({
       await logAdmin(ctx.member, { action: "Module modifié", targetType: "module", targetId: row.id, label: row.title });
       return { ok: true };
     }),
+
+  /** Renommer un module : son nom dans Notion (le code reste devant) et, s'il le faut, le nom affiché aux membres. */
+  renameModule: buildProc
+    .input(z.object({ id: z.number().int(), title: z.string().trim().min(1, "Indiquez un nom.").max(280), displayName: z.string().trim().max(300) }))
+    .mutation(async ({ ctx, input }) => {
+      assertNotionReady();
+      const m = await requireModule(input.id);
+      try {
+        await assertUnchanged(m.notionPageId, m.notionEditedAt);
+        await updatePage(m.notionPageId, { properties: { title: { title: plainToRichText(m.code ? `${m.code} · ${input.title}` : input.title) }, "Nom affiché": richProp(input.displayName) } });
+      } catch (e) {
+        await refreshAfterFailure(e, () => refreshModule(m));
+        throw asTrpcError(e);
+      }
+      const row = await refreshModule(m);
+      await logAdmin(ctx.member, { action: "Module renommé", targetType: "module", targetId: row.id, label: row.title, detail: m.title });
+      return { ok: true };
+    }),
+
+  /**
+   * Supprimer un module : sa page et celles de ses expériences vont à la corbeille de Notion. Refusé tant qu'une formation
+   * ou le parcours d'un coaché l'utilise : son retrait décalerait le calendrier des membres sans prévenir.
+   */
+  archiveModule: buildProc.input(z.object({ id: z.number().int() })).mutation(async ({ ctx, input }) => {
+    assertNotionReady();
+    const db = getDb();
+    const m = await requireModule(input.id);
+    const key = notionKey(m.notionPageId);
+    const [formations, paths, lessons] = await Promise.all([
+      db.select({ title: courses.title, moduleNotionIds: courses.moduleNotionIds }).from(courses).where(isNull(courses.archivedAt)),
+      db.select({ title: coachingEngagements.title, moduleNotionIds: coachingEngagements.moduleNotionIds }).from(coachingEngagements),
+      db.select().from(courseLessons).where(and(eq(courseLessons.moduleId, m.id), isNull(courseLessons.archivedAt))),
+    ]);
+    const uses = (ids: string[]) => ids.some((id) => notionKey(id) === key);
+    const inFormations = formations.filter((f) => uses(f.moduleNotionIds)).map((f) => `« ${f.title} »`);
+    const inPaths = paths.filter((p) => uses(p.moduleNotionIds)).length;
+    if (inFormations.length || inPaths) {
+      const where = [inFormations.length ? `de ${inFormations.length > 1 ? "ces formations" : "la formation"} ${inFormations.join(", ")}` : "", inPaths ? `du parcours de ${inPaths} coaché${inPaths > 1 ? "s" : ""} (Suivi coaching, « Modules du parcours »)` : ""].filter(Boolean).join(" et ");
+      throw badRequest(`Ce module est encore utilisé : retirez-le d’abord ${where}. Son retrait décale le calendrier des membres.`);
+    }
+    try {
+      for (const l of lessons) await updatePage(l.notionPageId, { in_trash: true });
+      await updatePage(m.notionPageId, { in_trash: true });
+    } catch (e) { throw asTrpcError(e); }
+    const now = new Date();
+    if (lessons.length) await db.update(courseLessons).set({ archivedAt: now, updatedAt: now }).where(inArray(courseLessons.id, lessons.map((l) => l.id)));
+    await db.update(methodModules).set({ archivedAt: now, updatedAt: now }).where(eq(methodModules.id, m.id));
+    await logAdmin(ctx.member, { action: "Module supprimé", targetType: "module", targetId: m.id, label: m.title, detail: `${lessons.length} expérience${lessons.length > 1 ? "s" : ""} à la corbeille de Notion` });
+    return { ok: true, lessons: lessons.length };
+  }),
 
   /* ───────────── Leçons ───────────── */
 
@@ -647,6 +697,22 @@ export const buildRouter = createRouter({
       await refreshCourse(c);
     } catch (e) { throw asTrpcError(e); }
     await logAdmin(ctx.member, { action: input.status === "publie" ? "Formation publiée" : "Formation dépubliée", targetType: "formation", targetId: c.id, label: c.title });
+    return { ok: true };
+  }),
+
+  /** Renommer une formation : son titre dans Notion, puis relu ici. */
+  renameCourse: buildProc.input(z.object({ id: z.number().int(), title: z.string().trim().min(1, "Indiquez un titre.").max(280) })).mutation(async ({ ctx, input }) => {
+    assertNotionReady();
+    const c = await requireCourse(input.id);
+    try {
+      await assertUnchanged(c.notionPageId, c.notionEditedAt);
+      await updatePage(c.notionPageId, { properties: { Formation: { title: plainToRichText(input.title) } } });
+    } catch (e) {
+      await refreshAfterFailure(e, () => refreshCourse(c));
+      throw asTrpcError(e);
+    }
+    const row = await refreshCourse(c);
+    await logAdmin(ctx.member, { action: "Formation renommée", targetType: "formation", targetId: row.id, label: row.title, detail: c.title });
     return { ok: true };
   }),
 
