@@ -402,14 +402,16 @@ export const buildRouter = createRouter({
     const db = getDb();
     const [list, lessons, formations] = await Promise.all([
       db.select().from(methodModules).where(isNull(methodModules.archivedAt)).orderBy(asc(methodModules.code)),
-      db.select({ moduleId: courseLessons.moduleId, status: courseLessons.status, part: courseLessons.experiencePart }).from(courseLessons).where(isNull(courseLessons.archivedAt)),
+      db.select({ id: courseLessons.id, moduleId: courseLessons.moduleId, title: courseLessons.title, position: courseLessons.position, status: courseLessons.status, experiencePart: courseLessons.experiencePart }).from(courseLessons).where(isNull(courseLessons.archivedAt)),
       db.select({ id: courses.id, title: courses.title, moduleNotionIds: courses.moduleNotionIds }).from(courses).where(isNull(courses.archivedAt)),
     ]);
     return list.map((m) => {
-      const own = lessons.filter((l) => l.moduleId === m.id);
+      const own = brickOrder(lessons.filter((l) => l.moduleId === m.id));
       return {
         id: m.id, code: m.code, axis: m.axis, title: m.title, name: brickName(m), intention: m.intention,
-        lessonCount: own.length, publishedCount: own.filter((l) => l.status === "publie").length, hasMain: own.some((l) => l.part === "experience" && l.status === "publie"),
+        lessonCount: own.length, publishedCount: own.filter((l) => l.status === "publie").length, hasMain: own.some((l) => l.experiencePart === "experience" && l.status === "publie"),
+        // Les expériences du module, dans l'ordre où la personne les vit : leur nom se lit sur la carte de la bibliothèque
+        lessons: own.map((l) => ({ id: l.id, title: l.title, part: l.experiencePart, published: l.status === "publie" })),
         formations: formations.filter((f) => f.moduleNotionIds.some((id) => notionKey(id) === notionKey(m.notionPageId))).map((f) => ({ id: f.id, title: f.title })),
       };
     });

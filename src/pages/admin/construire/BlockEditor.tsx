@@ -3,7 +3,7 @@ import { createPortal, flushSync } from "react-dom";
 import { EditorContent, getHTMLFromFragment, Mark, mergeAttributes, Node as TiptapNode, useEditor, useEditorState, type Editor } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
 import Placeholder from "@tiptap/extension-placeholder";
-import { ArrowDown, ArrowUp, ChevronRight, Copy, FileUp, GripVertical, Headphones, Heading3, Image as ImageIcon, Link2, List, ListOrdered, Megaphone, Minus, Plus, Quote, Smile, Trash2, Type, Upload, Video } from "lucide-react";
+import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, Copy, FileUp, GripVertical, Headphones, Heading3, Image as ImageIcon, Link2, List, ListOrdered, Megaphone, Minus, Plus, Quote, Smile, Trash2, Type, Upload, Video } from "lucide-react";
 import { toast } from "sonner";
 import { EmojiGrid } from "@/components/forum/EmojiGrid";
 import { VideoEmbed } from "@/components/VideoEmbed";
@@ -99,7 +99,7 @@ export function DocToolbar() {
   const doc = useContext(DocContext);
   // Le bloc où l'on écrivait a pu être supprimé : son éditeur n'existe plus
   const a = doc?.active && !doc.active.editor.isDestroyed ? doc.active : null;
-  const [open, setOpen] = useState<"color" | "link" | "emoji" | null>(null);
+  const [open, setOpen] = useState<"kind" | "color" | "link" | "emoji" | null>(null);
   const [link, setLink] = useState("");
   const state = useEditorState({
     editor: a?.editor ?? null,
@@ -148,16 +148,15 @@ export function DocToolbar() {
   };
   const current = [...TEXT_COLORS, ...HIGHLIGHTS].find((c) => c.cls === (state?.color ?? ""));
   const toggleKind = (k: TextKind) => { if (a) a.setKind(a.type === k ? "paragraph" : k); };
+  const kindOk = KIND_OPTIONS.some(([k]) => k === a?.type);
+  const kindLabel = KIND_OPTIONS.find(([k]) => k === (kindOk ? a?.type : "paragraph"))?.[1] ?? "Paragraphe";
   if (!shown) return null;
   return createPortal(
     <div ref={bar} className="cr-toolbar-wrap" data-doc-toolbar style={{ top: -9999, left: 0 }}
       onFocus={() => setInside(true)} onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget as globalThis.Node | null)) setInside(false); }}>
       <div role="toolbar" aria-label="Mise en forme du texte" className="cr-toolbar">
-        <label className="flex"><span className="sr-only">Style du texte</span>
-          <select className="rounded-md px-1.5 py-1 text-[12px] font-medium bg-transparent cursor-pointer disabled:cursor-default" disabled={off || !KIND_OPTIONS.some(([k]) => k === a?.type)} value={a && KIND_OPTIONS.some(([k]) => k === a.type) ? a.type : "paragraph"} onChange={(e) => a?.setKind(e.target.value as TextKind)}>
-            {KIND_OPTIONS.map(([k, label]) => <option key={k} value={k}>{label}</option>)}
-          </select>
-        </label>
+        {/* Un menu, pas une liste déroulante du navigateur : celle-ci prenait le focus au texte et la barre se refermait au clic */}
+        <button type="button" aria-label={`Style du texte : ${kindLabel}`} aria-haspopup="menu" aria-expanded={open === "kind"} disabled={off || !kindOk} className="h-7 flex items-center gap-1 rounded-md px-1.5 text-[12px] font-medium disabled:opacity-40 hover:bg-[var(--p-accent-soft)]" onMouseDown={keep} onClick={() => setOpen(open === "kind" ? null : "kind")}>{kindLabel}<ChevronDown size={12} /></button>
         <span className="w-px h-[18px] mx-0.5" style={{ background: "var(--p-line)" }} />
         <button type="button" aria-label="Gras" aria-pressed={!!state?.bold} disabled={off} className={tool} style={state?.bold ? { background: "var(--p-accent-soft)", color: "var(--p-accent)" } : undefined} onMouseDown={keep} onClick={() => a?.editor.chain().focus().toggleBold().run()}><b>B</b></button>
         <button type="button" aria-label="Italique" aria-pressed={!!state?.italic} disabled={off} className={tool} style={state?.italic ? { background: "var(--p-accent-soft)", color: "var(--p-accent)" } : undefined} onMouseDown={keep} onClick={() => a?.editor.chain().focus().toggleItalic().run()}><i>I</i></button>
@@ -168,6 +167,11 @@ export function DocToolbar() {
         <button type="button" aria-label="Citation" aria-pressed={a?.type === "quote"} disabled={off} className={tool} onMouseDown={keep} onClick={() => toggleKind("quote")}><Quote size={13} /></button>
         <button type="button" aria-label="Emoji" aria-expanded={open === "emoji"} disabled={off} className={tool} onMouseDown={keep} onClick={() => setOpen(open === "emoji" ? null : "emoji")}><Smile size={14} /></button>
       </div>
+      {open === "kind" && (
+        <div role="menu" aria-label="Style du texte" className="cr-popover w-[180px] flex flex-col gap-0.5" onMouseDown={keep}>
+          {KIND_OPTIONS.map(([k, label]) => <button key={k} type="button" role="menuitemradio" aria-checked={a?.type === k} className="text-left rounded-md px-2.5 py-1.5 text-[13px] hover:bg-[var(--p-accent-soft)]" style={a?.type === k ? { color: "var(--p-accent)", fontWeight: 600 } : undefined} onClick={() => { setOpen(null); if (a && a.type !== k) a.setKind(k); }}>{label}</button>)}
+        </div>
+      )}
       {open === "color" && (
         <div role="dialog" aria-label="Couleur du texte" className="cr-popover w-[252px]" onMouseDown={keep}>
           <p className="m-0 mb-2 text-[10px] font-semibold tracking-[0.12em] p-muted">COULEUR DU TEXTE</p>

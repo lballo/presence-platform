@@ -1,3 +1,5 @@
+@import "@fontsource/cormorant-garamond/400.css";
+@import "@fontsource/cormorant-garamond/400-italic.css";
 @import "@fontsource/cormorant-garamond/500.css";
 @import "@fontsource/cormorant-garamond/600.css";
 @import "@fontsource/cormorant-garamond/500-italic.css";
@@ -11,7 +13,16 @@
 /* Le gras des polices « Littéraire » et « Douce » d'une expérience (choisies dans l'éditeur) */
 @import "@fontsource/newsreader/600.css";
 @import "@fontsource/figtree/700.css";
+@import "@fontsource/abhaya-libre/400.css";
 @import "@fontsource/abhaya-libre/500.css";
+@import "@fontsource/abhaya-libre/700.css";
+@import "@fontsource/open-sans/400.css";
+@import "@fontsource/open-sans/400-italic.css";
+@import "@fontsource/open-sans/600.css";
+@import "@fontsource/open-sans/700.css";
+@import "@fontsource/playfair-display/400.css";
+@import "@fontsource/playfair-display/400-italic.css";
+@import "@fontsource/playfair-display/700.css";
 @import "@fontsource/figtree/400.css";
 @import "@fontsource/figtree/500.css";
 @import "@fontsource/figtree/600.css";

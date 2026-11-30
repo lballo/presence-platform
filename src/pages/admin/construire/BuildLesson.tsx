@@ -324,7 +324,7 @@ function Editor({ l, module, crumbs, reload, refetch }: { l: Lesson; module: Rou
             <div className="flex flex-col gap-2">
               <span className="text-[12px] font-medium">Police</span>
               <div role="radiogroup" aria-label="Police" className="flex flex-col gap-[3px] rounded-[10px] border p-[3px]" style={{ background: "var(--p-surface)", borderColor: "var(--p-line)" }}>
-                {LESSON_FONTS.map((x) => <button key={x.key || "moderne"} type="button" role="radio" aria-checked={f.font === x.key} className="text-left rounded-[7px] px-2.5 py-2 text-[15px]" style={{ fontFamily: fontFamily(x.key), ...(f.font === x.key ? { background: "var(--p-accent-soft)", color: "var(--p-accent)", fontWeight: 600 } : { color: "var(--p-ink-2)" }) }} onClick={() => { if (f.font !== x.key) set({ font: x.key }); }}>{x.label}</button>)}
+                {LESSON_FONTS.map((x) => <button key={x.key || "site"} type="button" role="radio" aria-checked={f.font === x.key} className="text-left rounded-[7px] px-2.5 py-2 text-[15px]" style={{ fontFamily: fontFamily(x.key), ...(f.font === x.key ? { background: "var(--p-accent-soft)", color: "var(--p-accent)", fontWeight: 600 } : { color: "var(--p-ink-2)" }) }} onClick={() => { if (f.font !== x.key) set({ font: x.key }); }}>{x.label}{!x.key && <span className="text-[11px] font-normal p-muted" style={{ fontFamily: "var(--p-sans)" }}> · celle du site</span>}</button>)}
               </div>
               <span className="text-[11px] p-muted leading-snug">Pour tout le texte de l’expérience, chez le membre. Les grands titres gardent le style du site.</span>
             </div>

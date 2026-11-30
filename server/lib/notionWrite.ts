@@ -68,7 +68,7 @@ export async function lessonProperties(p: LessonProps) {
     ...(p.presentation !== undefined ? { "Présentation": richProp(p.presentation) } : {}),
     ...(p.steps !== undefined ? { "Ce que vous allez vivre": richProp(p.steps) } : {}),
     ...(p.challenge !== undefined ? { "Défi": richProp(p.challenge) } : {}),
-    // « Moderne » est la police du site : le champ reste vide
+    // La police du site (Plus Jakarta Sans) : le champ reste vide
     ...(p.font !== undefined ? { Police: { select: p.font ? { name: fontLabel(p.font) } : null } } : {}),
     ...(p.furtherPageIds !== undefined ? { "Pour aller plus loin": { relation: p.furtherPageIds.map((id) => ({ id })) } } : {}),
   };

@@ -38,10 +38,16 @@ export type Rubric = { key: RubricKey; title: string };
 export const WRITTEN_RUBRICS: readonly Rubric[] = LESSON_RUBRICS.filter((r) => r.key === "contenu" || r.key === "exercice");
 
 /** « Police » d'une expérience : tout son texte (les grands titres gardent le style du site). Vide : celle du site. */
+/**
+ * Les polices du texte d'une expérience : celle du site, puis celles de la charte de Laura (30 nov. 2026).
+ * Le libellé est l'option du champ « Police » dans Notion. Afrah et Mistrully, de la charte aussi, n'existent pas en police web libre.
+ */
 export const LESSON_FONTS = [
-  { key: "", label: "Moderne", family: "" },
-  { key: "litteraire", label: "Littéraire", family: "\"Newsreader\", Georgia, serif" },
-  { key: "douce", label: "Douce", family: "\"Figtree\", \"Plus Jakarta Sans\", sans-serif" },
+  { key: "", label: "Plus Jakarta Sans", family: "" },
+  { key: "cormorant", label: "Cormorant Garamond", family: "\"Cormorant Garamond\", Georgia, serif" },
+  { key: "open-sans", label: "Open Sans", family: "\"Open Sans\", Arial, sans-serif" },
+  { key: "playfair", label: "Playfair Display", family: "\"Playfair Display\", Georgia, serif" },
+  { key: "abhaya", label: "Abhaya Libre", family: "\"Abhaya Libre\", Georgia, serif" },
 ] as const;
 export type LessonFont = (typeof LESSON_FONTS)[number]["key"];
 export const LESSON_FONT_KEYS = LESSON_FONTS.map((f) => f.key) as [LessonFont, ...LessonFont[]];

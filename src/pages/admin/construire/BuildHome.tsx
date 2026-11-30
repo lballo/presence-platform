@@ -103,6 +103,19 @@ function Library({ canCreate }: { canCreate: boolean }) {
                   <span className="text-[11px] font-semibold p-muted">{m.code}</span>
                   <span className="text-[15px] font-semibold leading-snug">{m.name}</span>
                   {m.name !== m.title && <span className="text-[12px] p-muted leading-snug">{m.title}</span>}
+                  {m.lessons.length > 0 && (
+                    <ul aria-label={`Expériences de ${m.name}`} className="m-0 mt-1.5 p-0 list-none flex flex-col gap-1 border-t pt-2" style={{ borderColor: "var(--p-surface-2)" }}>
+                      {m.lessons.map((l) => (
+                        <li key={l.id} className="flex items-start gap-2 text-[12.5px] leading-snug" style={{ color: l.published ? "var(--p-ink)" : "var(--p-ink-2)" }}>
+                          <span aria-hidden="true" className="mt-[5px] w-1.5 h-1.5 flex-none rounded-full" style={l.published ? { background: "var(--p-ok)" } : { border: "1px solid var(--p-line-2)" }} />
+                          <span className="min-w-0">
+                            <span className={l.part === "experience" ? "font-semibold" : undefined}>{l.title}</span>
+                            {(l.part === "experience" || !l.published) && <span className="p-muted text-[11px]">{[l.part === "experience" ? "principale" : "", l.published ? "" : "brouillon"].filter(Boolean).map((x) => ` · ${x}`).join("")}</span>}
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
                   <span className="mt-1 text-[11.5px] p-muted">{m.lessonCount} expérience{m.lessonCount > 1 ? "s" : ""} · {m.publishedCount} publiée{m.publishedCount > 1 ? "s" : ""}{!m.hasMain && m.lessonCount > 0 ? " · pas d’expérience principale publiée" : ""}</span>
                   <span className="text-[11.5px] p-muted">{m.formations.length ? m.formations.map((f) => f.title).join(", ") : "Dans aucune formation"}</span>
                 </Link>
