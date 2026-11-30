@@ -92,10 +92,10 @@ function Formation({ p, starting, onStart }: { p: Path; starting: boolean; onSta
   );
 }
 
-function Hero({ axis, eyebrow, title, line, children, side }: { axis?: string | null; eyebrow: string; title: string; line: string; children: React.ReactNode; side?: React.ReactNode }) {
+function Hero({ axis, cover, eyebrow, title, line, children, side }: { axis?: string | null; cover?: string | null; eyebrow: string; title: string; line: string; children: React.ReactNode; side?: React.ReactNode }) {
   return (
     <div className="relative overflow-hidden" style={{ minHeight: 420 }}>
-      <Cover axis={axis} className="!absolute inset-0 !aspect-auto" />
+      <Cover axis={axis} url={cover} className="!absolute inset-0 !aspect-auto" />
       <div className="absolute inset-0" style={{ background: "linear-gradient(90deg, rgba(20,18,17,.82) 0%, rgba(20,18,17,.55) 60%, rgba(20,18,17,.35) 100%)" }} />
       <div className="relative grid gap-10 lg:grid-cols-[minmax(0,1fr)_300px] p-8 sm:p-12 text-white pf-dark">
         <div className="flex flex-col gap-4 max-w-[560px]">
@@ -115,7 +115,7 @@ function Current({ b }: { b: Brick }) {
   const at = b.lessons.findIndex((l) => l.id === resume?.id);
   const after = b.lessons.slice(at + 1, at + 4);
   return (
-    <Hero axis={b.module?.axis} eyebrow={`En cours${b.module?.axis ? ` · ${b.module.axis}` : ""}`} title={b.name}
+    <Hero axis={b.module?.axis} cover={b.module?.coverUrl} eyebrow={`En cours${b.module?.axis ? ` · ${b.module.axis}` : ""}`} title={b.name}
       line={resume ? [`Leçon ${at + 1} sur ${b.lessons.length}`, resume.title, minutes(resume.minutes)].filter(Boolean).join(" · ") : ""}
       side={after.length > 0 && (
         <div className="flex flex-col gap-3 self-end">
@@ -146,7 +146,7 @@ function Card({ b }: { b: Brick }) {
   const action = done ? "Revoir →" : b.open ? (b.doneLessons ? "Reprendre →" : "Commencer →") : "";
   const inner = (
     <>
-      <Cover axis={b.module?.axis} label={b.module?.axis} />
+      <Cover axis={b.module?.axis} url={b.module?.coverUrl} label={b.module?.axis} />
       <div className="flex flex-col gap-2 pt-4">
         <span className="pf-serif text-[24px] leading-tight">{b.name}</span>
         <span className="text-[12.5px] pf-muted">{[classics ? plural(classics, "leçon", "leçons") : "", experiences ? plural(experiences, "expérience", "expériences") : ""].filter(Boolean).join(" · ")}</span>

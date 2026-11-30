@@ -2,7 +2,7 @@ import { TRPCError } from "@trpc/server";
 import { env } from "./env";
 import { appendBlocks, createPage, deleteBlock, getDataSource, getPage, integrationId, notionMessage, notionReady, updateBlock, type NotionBlock, type NotionPage } from "./notion";
 import { blockPatch, heading2, labelFromTag, lessonSkeleton, normalizeTag, plainToRichText, sameBlock, sameKind, toNotionBlock } from "./notionBlocks";
-import { fontLabel, sizeLabel, WRITTEN_RUBRICS, type CourseBlock, type PageContent, type Rubric, type Rubrics } from "./courseBlocks";
+import { fontLabel, LESSON_RUBRICS, sizeLabel, WRITTEN_RUBRICS, type CourseBlock, type PageContent, type Rubric, type RubricKey, type Rubrics } from "./courseBlocks";
 import { exerciseTitleOf } from "./exerciseList";
 
 /** Chaque enregistrement de Construire écrit d'abord dans Notion, puis relit la page. */
@@ -52,7 +52,7 @@ export type PartKey = keyof typeof PART_LABEL;
  * La fiche d'une expérience dans Notion (Laura, 30 nov. 2026) : plus de « Type », « Intention », « Vidéo » ni « Vous repartez
  * avec ». Le défi, la police et « Pour aller plus loin » s'écrivent quand l'éditeur les envoie.
  */
-export type LessonProps = { title: string; position: number; status: Status; durationMin: number | null; hashtags: string[]; exerciseKey?: string; part?: PartKey | ""; presentation?: string; steps?: string; challenge?: string; font?: string; textSize?: string; furtherPageIds?: string[] };
+export type LessonProps = { title: string; position: number; status: Status; durationMin: number | null; hashtags: string[]; format?: "classique" | "experience"; videoUrl?: string; exerciseKey?: string; part?: PartKey | ""; presentation?: string; steps?: string; challenge?: string; font?: string; textSize?: string; furtherPageIds?: string[] };
 
 export async function lessonProperties(p: LessonProps) {
   return {
@@ -63,6 +63,9 @@ export async function lessonProperties(p: LessonProps) {
     "Durée estimée (min)": { number: p.durationMin },
     // « Test intégré » (un lien) n'est plus écrit : le test se choisit dans le catalogue, par « Tests liés »
     Hashtags: { multi_select: await notionLabels(env.notionLecons, p.hashtags) },
+    // « Type de leçon » (vide = Expérience) et « Vidéo » : la vidéo principale d'une leçon classique, ou « Le mot de Laura »
+    ...(p.format !== undefined ? { "Type de leçon": { select: { name: p.format === "classique" ? "Leçon classique" : "Expérience" } } } : {}),
+    ...(p.videoUrl !== undefined ? { "Vidéo": { url: p.videoUrl.trim() || null } } : {}),
     ...(p.exerciseKey !== undefined ? { "Exercice intégré": { select: exerciseTitleOf(p.exerciseKey) ? { name: exerciseTitleOf(p.exerciseKey) } : null } } : {}),
     ...(p.part !== undefined ? { "Partie de l'expérience": { select: p.part ? { name: PART_LABEL[p.part] } : null } } : {}),
     ...(p.presentation !== undefined ? { "Présentation": richProp(p.presentation) } : {}),
@@ -159,6 +162,23 @@ export async function writeRubrics(pageId: string, old: PageContent, wanted: Rub
     if (!heading) heading = (await appendBlocks(pageId, [heading2(title)], cursor))[0].id;
     cursor = (await writeList(pageId, oldList, list, heading)) ?? heading;
   }
+}
+
+/**
+ * Studio : les sections d'une leçon (Contenu, Questions clés, Ressources…), libres et répétables, dans l'ordre voulu.
+ * Toute la partie rédigée de la page est réécrite comme une seule suite (titre de section, ses blocs, titre suivant…) :
+ * ce qui ne bouge pas reste en place dans Notion, le reste est déplacé, ajouté ou retiré. Ce qui précède le premier titre ne bouge jamais.
+ */
+export type WantedSection = { key: RubricKey; heading: string | null; blocks: CourseBlock[] };
+export async function writeSections(pageId: string, old: PageContent, wanted: WantedSection[]) {
+  const titleOf = (key: RubricKey) => LESSON_RUBRICS.find((r) => r.key === key)?.title ?? key;
+  let n = 0;
+  const headingBlock = (key: RubricKey, id: string | null): CourseBlock => ({ id: id ?? `nouveau-titre-${n++}`, type: "heading", level: 2, html: titleOf(key) });
+  const oldFlat = (old.sections ?? []).flatMap((sec) => [headingBlock(sec.key, sec.heading), ...sec.blocks]);
+  const known = new Set((old.sections ?? []).map((sec) => sec.heading));
+  const newFlat = wanted.flatMap((sec) => [headingBlock(sec.key, sec.heading && known.has(sec.heading) ? sec.heading : null), ...sec.blocks]);
+  const start = old.before?.[old.before.length - 1]?.id ?? "start";
+  await writeList(pageId, oldFlat, newFlat, start);
 }
 
 /** Ajoute des blocs à une page neuve, par paquets. */

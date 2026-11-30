@@ -30,9 +30,9 @@ import { parseResult } from "./courses";
 import { EXERCISE_LIST, exerciseTitleOf } from "../lib/exerciseList";
 
 const buildProc = procFor("course.build");
-const badRequest = (message: string) => new TRPCError({ code: "BAD_REQUEST", message });
+export const badRequest = (message: string) => new TRPCError({ code: "BAD_REQUEST", message });
 const fullName = (m: { firstName: string; lastName: string }) => `${m.firstName} ${m.lastName}`.trim();
-const statusSchema = z.enum(["brouillon", "relecture", "publie"]);
+export const statusSchema = z.enum(["brouillon", "relecture", "publie"]);
 const DAY = 86400000;
 
 /* ───────────── Blocs reçus de l'éditeur ───────────── */
@@ -87,12 +87,12 @@ function cleanBlock(input: BlockInput, old: Map<string, CourseBlock>): CourseBlo
   }
 }
 
-const cleanList = (inputs: BlockInput[], oldList: CourseBlock[]) => {
+export const cleanList = (inputs: BlockInput[], oldList: CourseBlock[]) => {
   const old = new Map(oldList.map((b) => [b.id, b]));
   return inputs.flatMap((b) => cleanBlock(b, old) ?? []);
 };
 
-const blockList = z.array(blockInput).max(300);
+export const blockList = z.array(blockInput).max(300);
 // Ce que l'éditeur écrit dans la page : Contenu et Exercice (le défi est le champ « Défi » de la fiche)
 const lessonRubrics = z.object({ contenu: blockList, exercice: blockList });
 const partSchema = z.enum(["presentation", "experience", "prolonger", ""]);
@@ -105,7 +105,7 @@ function cleanRubrics(input: Partial<Record<keyof Rubrics, BlockInput[]>>, old: 
 }
 
 /** Après un échec d'écriture, la copie reflète ce qui a vraiment été écrit. Pas après un conflit : elle doit rester en retard, pour qu'un second clic n'écrase rien. */
-const refreshAfterFailure = async (e: unknown, refresh: () => Promise<unknown>) => {
+export const refreshAfterFailure = async (e: unknown, refresh: () => Promise<unknown>) => {
   if (!(e instanceof TRPCError && e.code === "CONFLICT")) await refresh().catch(() => undefined);
 };
 
@@ -125,13 +125,13 @@ async function requireCourse(id: number): Promise<Course> {
   return c;
 }
 
-async function requireModule(id: number): Promise<MethodModule> {
+export async function requireModule(id: number): Promise<MethodModule> {
   const [m] = await getDb().select().from(methodModules).where(eq(methodModules.id, id)).limit(1);
   if (!m) throw new TRPCError({ code: "NOT_FOUND", message: "Module introuvable." });
   return m;
 }
 
-async function requireLesson(id: number): Promise<CourseLesson> {
+export async function requireLesson(id: number): Promise<CourseLesson> {
   const [l] = await getDb().select().from(courseLessons).where(eq(courseLessons.id, id)).limit(1);
   if (!l) throw new TRPCError({ code: "NOT_FOUND", message: "Expérience introuvable." });
   return l;
@@ -182,7 +182,7 @@ async function courseStats(courseId: number) {
 
 const lessonSummary = (l: CourseLesson) => ({ id: l.id, moduleId: l.moduleId, part: l.experiencePart, format: l.format, title: l.title, position: l.position, type: l.type, status: l.status, intention: l.intention, durationMin: l.durationMin, hasTest: !!l.testUrl, hasVideo: !!l.videoUrl, issues: l.issues, updatedAt: l.updatedAt });
 
-async function tagNames(ids: number[]): Promise<string[]> {
+export async function tagNames(ids: number[]): Promise<string[]> {
   if (!ids.length) return [];
   const rows = await getDb().select({ name: hashtags.name }).from(hashtags).where(inArray(hashtags.id, ids));
   return rows.map((r) => r.name);

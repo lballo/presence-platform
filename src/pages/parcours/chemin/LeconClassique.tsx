@@ -11,7 +11,7 @@ import { ChallengeBlock } from "@/components/formation/Challenge";
 import { KeyQuestions } from "@/components/formation/KeyQuestions";
 import { Bar } from "@/components/formation/ui";
 import { formatLabel, lessonUrl, minutes } from "@/lib/formation";
-import { isAskedQuestion, type CourseBlock } from "../../../../server/lib/courseBlocks";
+import { isAskedQuestion, isKeyQuestion, type CourseBlock } from "../../../../server/lib/courseBlocks";
 
 type L = RouterOutputs["courses"]["lesson"];
 type M = RouterOutputs["chemin"]["module"];
@@ -84,10 +84,23 @@ export function LeconClassique({ l, m }: { l: L; m: M }) {
     },
     onError: (e) => toast.error(e.message),
   });
-  const content = l.rubrics.contenu ?? [];
-  const questions = content.filter(isAskedQuestion).map((b) => ({ id: b.id, html: "html" in b ? b.html : "" }));
-  const text = content.filter((b) => !isAskedQuestion(b) && !isResource(b));
-  const resources = content.filter(isResource);
+  // Les sections du Studio, dans l'ordre de la page : du texte, des questions, encore du texte… Les ressources vont à droite.
+  // Une page d'avant (sans sections) : le contenu, puis ses questions en « ? ».
+  const asQuestion = (b: CourseBlock) => ({ id: b.id, html: "html" in b ? b.html : "" });
+  const sections = l.sections?.length ? l.sections : [{ key: "contenu" as const, id: "contenu", blocks: l.rubrics.contenu ?? [] }];
+  const pieces = sections.flatMap((sec) => {
+    if (sec.key === "ressources") return [];
+    if (sec.key === "questions") {
+      const qs = sec.blocks.filter(isKeyQuestion).map(asQuestion);
+      const intro = sec.blocks.filter((b) => !isKeyQuestion(b) && !isResource(b));
+      return qs.length || intro.length ? [{ kind: "questions" as const, id: sec.id, qs, intro }] : [];
+    }
+    const text = sec.blocks.filter((b) => !isAskedQuestion(b) && !isResource(b));
+    const qs = sec.blocks.filter(isAskedQuestion).map(asQuestion);
+    return [...(text.length ? [{ kind: "text" as const, id: sec.id, text }] : []), ...(qs.length ? [{ kind: "questions" as const, id: `${sec.id}-q`, qs, intro: [] as CourseBlock[] }] : [])];
+  });
+  const resources = sections.flatMap((sec) => sec.blocks.filter(isResource));
+  const resourceText = sections.filter((sec) => sec.key === "ressources").flatMap((sec) => sec.blocks.filter((b) => !isResource(b)));
   const defiHoney = honey.data?.rules.find((r) => r.action === "defi_releve")?.amount ?? 0;
   const number = index + 1;
 
@@ -112,8 +125,14 @@ export function LeconClassique({ l, m }: { l: L; m: M }) {
               <a href="#commentaires" className="no-underline">{m.lessons[index]?.comments ?? 0} commentaires</a>
             </div>
           </header>
-          {text.length > 0 && <div className="pf-prose"><BlockList blocks={text} /></div>}
-          {questions.length > 0 && <KeyQuestions lessonId={l.id} questions={questions} answers={l.answers} title="Questions clés" button="Enregistrer mes réponses" preview={l.preview} />}
+          {pieces.map((p, i) => p.kind === "text"
+            ? <div key={p.id} className="pf-prose"><BlockList blocks={p.text} /></div>
+            : (
+              <div key={p.id} className="flex flex-col gap-4">
+                {p.intro.length > 0 && <div className="pf-prose"><BlockList blocks={p.intro} /></div>}
+                {p.qs.length > 0 && <KeyQuestions lessonId={l.id} questions={p.qs} answers={l.answers} title={pieces.slice(0, i).some((x) => x.kind === "questions") ? "Encore une question" : "Questions clés"} button="Enregistrer mes réponses" preview={l.preview} />}
+              </div>
+            ))}
           {l.challenge.trim() && <ChallengeBlock lessonId={l.id} text={l.challenge} title="Défi de la semaine" doneAt={l.challengeDoneAt} note={l.challengeNote} honey={defiHoney} preview={l.preview} />}
 
           <nav className="grid gap-3 sm:grid-cols-[1fr_auto_1fr] items-center py-6" style={{ borderTop: "1px solid var(--pf-line)", borderBottom: "1px solid var(--pf-line)" }} aria-label="Leçons voisines">
@@ -124,13 +143,14 @@ export function LeconClassique({ l, m }: { l: L; m: M }) {
             {next ? <Link to={lessonUrl(m.id, next.id)} className="no-underline text-[13px] sm:text-right">{next.title} →</Link> : <span />}
           </nav>
 
-          <Comments lessonId={l.id} />
+          {l.commentsEnabled === false ? <p className="text-[13px] pf-muted pf-light" id="commentaires">Les commentaires sont fermés pour cette leçon.</p> : <Comments lessonId={l.id} />}
         </article>
 
         <aside className="flex flex-col gap-8 lg:sticky lg:top-6">
-          {(resources.length > 0 || l.test) && (
+          {(resources.length > 0 || resourceText.length > 0 || l.test) && (
             <section className="flex flex-col gap-1" aria-label="Ressources">
               <span className="pf-label pf-muted pb-2">Ressources</span>
+              {resourceText.length > 0 && <div className="pf-prose text-[14px] pb-2"><BlockList blocks={resourceText} /></div>}
               {resources.map((b) => <Resource key={b.id} b={b} />)}
               {l.test && <ResourceRow href={`/parcours/tests/${l.test.id}`} title={l.test.title} sub={`Test${l.test.durationMin ? ` · ${l.test.durationMin} min` : ""}`} icon={<ArrowRight size={15} />} internal />}
             </section>

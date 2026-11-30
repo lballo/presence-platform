@@ -73,6 +73,12 @@ function knownFiles(content: PageContent | undefined, rubrics: readonly Rubric[]
 async function copyPageFiles(content: PageContent, existing: PageContent | undefined, rubrics: readonly Rubric[]): Promise<string[]> {
   const issues: string[] = [];
   const known = knownFiles(existing, rubrics);
+  if (content.sections) {
+    // Les sections portent les blocs dans l'ordre de la page : on les copie une fois, puis les rubriques se recomposent
+    for (const sec of content.sections) sec.blocks = await copyBlockFiles(sec.blocks, known, issues);
+    for (const { key } of rubrics) content.rubrics![key] = content.sections.filter((x) => x.key === key).flatMap((x) => x.blocks);
+    return issues;
+  }
   for (const { key } of rubrics) content.rubrics![key] = await copyBlockFiles(content.rubrics![key] ?? [], known, issues);
   return issues;
 }
@@ -287,7 +293,19 @@ async function syncCatalog(since: Date | null, full: boolean | undefined, notes:
 export async function syncModulePage(page: NotionPage): Promise<MethodModule> {
   const code = text(page, "Code").slice(0, 16);
   const minutes = num(page, "Durée (min)");
+  // « Couverture » (ajoutée le 30 nov. 2026) : un fichier Notion est recopié chez nous une fois ; un lien externe (notre stockage, posé par le Studio) reste tel quel
+  const [existing] = await getDb().select({ coverUrl: methodModules.coverUrl, coverKey: methodModules.coverKey }).from(methodModules).where(eq(methodModules.notionPageId, page.id)).limit(1);
+  const file = prop(page, "Couverture")?.files?.[0] ?? null;
+  const source = file?.file?.url ?? file?.external?.url ?? "";
+  const key = file?.file?.url ? file.file.url.split("?")[0] : "";
+  let coverUrl = source;
+  let coverKey = key;
+  if (key && existing?.coverKey === key) coverUrl = existing.coverUrl;
+  else if (key && storageReady()) {
+    try { coverUrl = await copyFile("courseImage", key, source); } catch { coverUrl = ""; coverKey = ""; }
+  } else if (key) { coverUrl = ""; coverKey = ""; }
   const values = {
+    coverUrl, coverKey,
     code, axis: choice(page, "Axe").slice(0, 40), title: moduleTitle(text(page, "Module"), code).slice(0, 300) || "Sans titre", objective: text(page, "Objectif"),
     displayName: text(page, "Nom affiché").slice(0, 300), intention: text(page, "Intention"), steps: text(page, "Ce que vous allez vivre"),
     takeaway: text(page, "Vous repartez avec"), minutes: minutes === null ? null : Math.round(minutes), problems: labels(page, "Problématiques"),

@@ -24,6 +24,9 @@ export const LESSON_RUBRICS = [
   { key: "intention", title: "Intention" },
   // « Présentation », « Ce que vous allez vivre » et « Vous repartez avec » sont des champs de la base Expériences, pas des rubriques
   { key: "contenu", title: "Contenu" },
+  // Studio (Laura, 30 nov. 2026) : une leçon classique s'écrit en sections libres, répétables, dans l'ordre de la page
+  { key: "questions", title: "Questions clés" },
+  { key: "ressources", title: "Ressources" },
   { key: "exercice", title: "Exercice" },
   { key: "defi", title: "Défi dans le réseau" },
   { key: "plusLoin", title: "Pour aller plus loin" },
@@ -75,8 +78,18 @@ export const readingStyle = (key: string | null | undefined, size?: string | nul
   ({ fontFamily: fontFamily(key), "--p-read-scale": Math.round((LESSON_FONTS.find((f) => f.key === key)?.scale ?? 1) * sizeScale(size) * 1000) / 1000 });
 export type Rubrics = Partial<Record<RubricKey, CourseBlock[]>>;
 
+/**
+ * Une section de la page, dans l'ordre de Notion : un titre de rubrique puis ses blocs. Une même rubrique peut revenir
+ * (du texte, des questions, encore du texte) : `rubrics` les rassemble par clé, `sections` garde l'ordre exact.
+ */
+export type PageSection = { key: RubricKey; heading: string; blocks: CourseBlock[] };
+/** Ce que le Studio écrit et déplace librement dans une leçon classique. */
+export const STUDIO_SECTIONS = ["contenu", "questions", "ressources"] as const satisfies readonly RubricKey[];
+export type StudioSectionKey = (typeof STUDIO_SECTIONS)[number];
+
 export type PageContent = {
   rubrics?: Rubrics;
+  sections?: PageSection[];
   headings?: Partial<Record<RubricKey, string>>; // identifiant Notion de chaque titre de rubrique
   before?: CourseBlock[]; // ce qui précède le premier titre : conservé, jamais réécrit
 };
@@ -146,4 +159,6 @@ export const isAskedQuestion = (b: CourseBlock) => b.type === "bullet" && /\?[\s
 const flattenBlocks = (blocks: CourseBlock[]): CourseBlock[] => blocks.flatMap((b) => [b, ...("children" in b && b.children ? flattenBlocks(b.children) : [])]);
 /** Les questions d'une expérience, dans l'ordre de la page : celles du contenu, puis celles de l'Exercice. */
 export const lessonQuestions = (rubrics: Partial<Record<string, CourseBlock[]>> | undefined): CourseBlock[] =>
-  [...flattenBlocks(rubrics?.contenu ?? []).filter(isAskedQuestion), ...flattenBlocks(rubrics?.exercice ?? []).filter(isQuestion)];
+  [...flattenBlocks(rubrics?.contenu ?? []).filter(isAskedQuestion), ...flattenBlocks(rubrics?.questions ?? []).filter(isKeyQuestion), ...flattenBlocks(rubrics?.exercice ?? []).filter(isQuestion)];
+/** Sous « Questions clés », chaque ligne de texte est une question, même sans point d'interrogation. */
+export const isKeyQuestion = (b: CourseBlock) => (b.type === "bullet" || b.type === "number" || b.type === "paragraph") && !!plainOf(b.html).trim();

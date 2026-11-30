@@ -1,5 +1,5 @@
 import sanitizeHtml from "sanitize-html";
-import { isQuestion, LESSON_RUBRICS, memberBlocks, plainOf, WRITTEN_RUBRICS, type CourseBlock, type CourseContent, type LessonType, type PageContent, type Rubric, type RubricKey, type Rubrics } from "./courseBlocks";
+import { isQuestion, LESSON_RUBRICS, memberBlocks, plainOf, STUDIO_SECTIONS, WRITTEN_RUBRICS, type CourseBlock, type CourseContent, type LessonType, type PageContent, type PageSection, type Rubric, type RubricKey, type Rubrics } from "./courseBlocks";
 import type { NotionBlock, RichText } from "./notion";
 import { CHART_CLASSES, classOfNotionColor, isChartClass, notionColorOfClass } from "./textColors";
 
@@ -147,22 +147,32 @@ function markDraft(b: CourseBlock): CourseBlock {
   return b;
 }
 
-/** Les titres de niveau 2 reconnus ouvrent une rubrique. Un autre titre reste du contenu de la rubrique en cours. */
+/**
+ * Les titres de niveau 2 reconnus ouvrent une rubrique. Un autre titre reste du contenu de la rubrique en cours.
+ * Une rubrique qui revient plus bas (Contenu, Questions clés, Contenu…) ouvre une nouvelle section : `sections` garde
+ * l'ordre de la page, `rubrics` rassemble les blocs de chaque rubrique (pour ce qui ne regarde pas l'ordre).
+ */
 export function pageContentFromBlocks(raw: NotionBlock[], rubrics: readonly Rubric[]): PageContent {
   const names = new Map<string, RubricKey>(rubrics.map((r) => [norm(r.title), r.key]));
   for (const [alias, key] of Object.entries(ALIASES)) if (rubrics.some((r) => r.key === key)) names.set(alias, key);
   const out: Rubrics = Object.fromEntries(rubrics.map((r) => [r.key, []]));
   const headings: PageContent["headings"] = {};
+  const sections: PageSection[] = [];
   const before: CourseBlock[] = [];
-  let current: RubricKey | null = null;
+  let current: PageSection | null = null;
   for (const r of raw) {
     const b = markDraft(toCourseBlock(r));
     const key = b.type === "heading" && b.level === 2 ? names.get(norm(plainOf(b.html))) : undefined;
-    if (key && !headings[key]) { current = key; headings[key] = r.id; continue; }
-    if (current) out[current]!.push(b);
+    if (key) {
+      current = { key, heading: r.id, blocks: [] };
+      sections.push(current);
+      if (!headings[key]) headings[key] = r.id;
+      continue;
+    }
+    if (current) { current.blocks.push(b); out[current.key]!.push(b); }
     else before.push(b);
   }
-  return { rubrics: out, headings, ...(before.length ? { before } : {}) };
+  return { rubrics: out, headings, sections, ...(before.length ? { before } : {}) };
 }
 
 export const lessonContentFromBlocks = (raw: NotionBlock[]) => pageContentFromBlocks(raw, LESSON_RUBRICS);
@@ -227,7 +237,8 @@ export function lessonIssues(content: PageContent, props: { challenge: string; t
   const legacyDefi = (content.rubrics?.defi ?? []).filter((b) => "html" in b && !("draft" in b && b.draft));
   if (props.challenge.trim() ? startsWithProposition(props.challenge) : legacyDefi.some((b) => "html" in b && startsWithProposition(plainOf(b.html)))) out.push("Défi : le texte commence encore par « Proposition ».");
   for (const { key, title } of LESSON_RUBRICS) {
-    if (WRITTEN_RUBRICS.some((r) => r.key === key) || !content.headings?.[key]) continue;
+    // Les sections du Studio (Questions clés, Ressources) ne sont pas d'anciens titres
+    if (WRITTEN_RUBRICS.some((r) => r.key === key) || (STUDIO_SECTIONS as readonly string[]).includes(key) || !content.headings?.[key]) continue;
     if (key === "defi" && !props.challenge.trim()) out.push("Défi : il est encore écrit dans la page Notion, sous « Défi dans le réseau ». Recopiez-le dans le champ « Défi » de la fiche.");
     else out.push(`Ancien titre « ${title} » dans la page Notion : son texte ne s’affiche plus, il peut être retiré.`);
   }

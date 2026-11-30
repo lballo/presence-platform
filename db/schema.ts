@@ -723,6 +723,7 @@ export const courseLessons = pgTable(
     durationMin: integer("duration_min"),
     videoUrl: text("video_url").notNull().default(""), // « Vidéo » : la vidéo principale (leçon classique) ou « Le mot de Laura »
     format: varchar("format", { length: 16 }).notNull().default("experience"), // « Type de leçon » : classique ou experience
+    commentsEnabled: boolean("comments_enabled").notNull().default(true), // Studio : commentaires ouverts ou non, réglé dans Présence seulement
     testUrl: text("test_url").notNull().default(""),
     experiencePart: varchar("experience_part", { length: 16 }).notNull().default(""), // « Partie de l'expérience » : presentation, experience, prolonger
     exerciseKey: varchar("exercise_key", { length: 40 }).notNull().default(""), // « Exercice intégré » : constellation…, vide = aucun
@@ -1100,6 +1101,8 @@ export const methodModules = pgTable("method_modules", {
   takeaway: text("takeaway").notNull().default(""), // « Vous repartez avec »
   minutes: integer("minutes"), // « Durée (min) »
   problems: jsonb("problems").$type<string[]>().notNull().default([]), // « Problématiques »
+  coverUrl: text("cover_url").notNull().default(""), // « Couverture » (4/3), recopiée dans notre stockage
+  coverKey: text("cover_key").notNull().default(""), // le fichier Notion déjà recopié
   notionEditedAt: timestamp("notion_edited_at", { withTimezone: true }),
   archivedAt: timestamp("archived_at", { withTimezone: true }),
   updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),

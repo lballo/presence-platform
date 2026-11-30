@@ -131,6 +131,8 @@ export const cheminRouter = createRouter({
   comment: proc.input(z.object({ lessonId: z.number().int(), parentId: z.number().int().nullable().default(null), body: z.string().trim().min(1).max(4000), privateToCoach: z.boolean().default(false) })).mutation(async ({ ctx, input }) => {
     const db = getDb();
     const lesson = await lessonFor(ctx.member, input.lessonId);
+    // Commentaires fermés dans le Studio : seule Laura peut encore écrire
+    if (!lesson.commentsEnabled && !isAdmin(ctx.member)) throw new TRPCError({ code: "FORBIDDEN", message: "Les commentaires sont fermés pour cette leçon." });
     let parentId: number | null = null;
     let parentAuthor: number | null = null;
     if (input.parentId) {

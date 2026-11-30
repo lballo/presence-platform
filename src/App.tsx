@@ -51,10 +51,10 @@ import EspaceDashboard from "@/pages/admin/creatrice/Dashboard";
 import EspaceContenus from "@/pages/admin/creatrice/Contenus";
 import EspaceCommentaires from "@/pages/admin/creatrice/Commentaires";
 import { EspaceBientot } from "@/pages/admin/creatrice/EspaceShell";
+import Studio, { StudioFromLesson } from "@/pages/admin/creatrice/Studio";
 import BuildTests from "@/pages/admin/construire/BuildTests";
 import BuildCourse from "@/pages/admin/construire/BuildCourse";
 import BuildModule from "@/pages/admin/construire/BuildModule";
-import BuildLesson from "@/pages/admin/construire/BuildLesson";
 import BuildPreview from "@/pages/admin/construire/BuildPreview";
 import Matching from "@/pages/Matching";
 import Membres from "@/pages/Membres";
@@ -120,8 +120,10 @@ export default function App() {
         <Route path="bibliotheque" element={<BuildHome />} />
         <Route path="tests" element={<BuildTests />} />
         <Route path="relances" element={<BuildWorkflows />} />
-        <Route path="modules/:moduleId" element={<BuildModule />} />
-        <Route path="experiences/:lessonId" element={<BuildLesson />} />
+        {/* Le Studio : un module et ses leçons ; la fiche du module garde son éditeur ; une ancienne adresse de leçon ouvre le Studio */}
+        <Route path="modules/:moduleId" element={<Studio />} />
+        <Route path="modules/:moduleId/fiche" element={<BuildModule />} />
+        <Route path="experiences/:lessonId" element={<StudioFromLesson />} />
         <Route path="experiences/:lessonId/apercu" element={<BuildPreview />} />
         <Route path=":id" element={<BuildCourse />} />
       </Route>

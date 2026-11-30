@@ -13,7 +13,7 @@ import { ChallengeBlock } from "@/components/formation/Challenge";
 import { KeyQuestions } from "@/components/formation/KeyQuestions";
 import { Bar, Segments } from "@/components/formation/ui";
 import { formatLabel, lessonUrl, minutes } from "@/lib/formation";
-import { isAskedQuestion, paragraphsOf } from "../../../../server/lib/courseBlocks";
+import { isAskedQuestion, isKeyQuestion, paragraphsOf } from "../../../../server/lib/courseBlocks";
 
 type L = RouterOutputs["courses"]["lesson"];
 type M = RouterOutputs["chemin"]["module"];
@@ -115,7 +115,8 @@ function Retenir({ l, m }: { l: L; m: M }) {
   const index = m.lessons.findIndex((x) => x.id === l.id);
   const next = m.lessons[index + 1];
   const left = m.lessons.length - m.done;
-  const asked = (l.rubrics.contenu ?? []).filter(isAskedQuestion).map((b) => ({ id: b.id, html: "html" in b ? b.html : "" }));
+  // La question à garder : celle écrite dans le Studio (« Questions clés »), sinon une question en « ? » du contenu
+  const asked = [...(l.rubrics.questions ?? []).filter(isKeyQuestion), ...(l.rubrics.contenu ?? []).filter(isAskedQuestion)].map((b) => ({ id: b.id, html: "html" in b ? b.html : "" }));
   // Sans question posée dans la page : un champ libre, rangé comme « Mes réflexions »
   const questions = asked.length ? asked.slice(0, 1) : [{ id: "note", html: "Qu’est-ce que vous retenez de cette expérience ?" }];
   const total = honey.data?.total ?? 0;
@@ -167,7 +168,7 @@ function Retenir({ l, m }: { l: L; m: M }) {
           </Link>}
       <Link to={lessonUrl(m.id, l.id, "experience")} className="text-[13px] pf-muted no-underline self-start">← Revoir l’expérience</Link>
 
-      <Comments lessonId={l.id} prompt="Qu’avez-vous découvert pendant cette expérience ?" />
+      {l.commentsEnabled === false ? <p className="text-[13px] pf-muted pf-light" id="commentaires">Les commentaires sont fermés pour cette expérience.</p> : <Comments lessonId={l.id} prompt="Qu’avez-vous découvert pendant cette expérience ?" />}
     </div>
   );
 }

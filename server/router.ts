@@ -20,6 +20,7 @@ import { reportsRouter } from "./routers/reports";
 import { coursesRouter } from "./routers/courses";
 import { cheminRouter } from "./routers/chemin";
 import { creatriceRouter } from "./routers/creatrice";
+import { studioRouter } from "./routers/studio";
 import { resourcesRouter } from "./routers/resources";
 import { coachingRouter } from "./routers/coaching";
 import { coachMemoryRouter } from "./routers/coachMemory";
@@ -51,6 +52,7 @@ export const appRouter = createRouter({
   courses: coursesRouter,
   chemin: cheminRouter,
   creatrice: creatriceRouter,
+  studio: studioRouter,
   resources: resourcesRouter,
   coaching: coachingRouter,
   coachMemory: coachMemoryRouter,

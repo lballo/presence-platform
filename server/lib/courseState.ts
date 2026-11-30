@@ -3,7 +3,7 @@ import { TRPCError } from "@trpc/server";
 import { getDb } from "../queries/connection";
 import { courseLessonHashtags, courseLessons, courses, hashtags, methodModules, testLessonLinks, tests, type Course, type CourseLesson, type Member, type MethodModule } from "../../db/schema";
 import { testOpens } from "./testCatalog";
-import { challengeBlocks, memberBlocks, WRITTEN_RUBRICS, type LessonFont, type LessonSize, type Rubrics } from "./courseBlocks";
+import { challengeBlocks, memberBlocks, STUDIO_SECTIONS, WRITTEN_RUBRICS, type LessonFont, type LessonSize, type Rubrics, type StudioSectionKey } from "./courseBlocks";
 import { brickFor, brickName, brickOrder, memberPaths, stepsOf } from "./experiencePath";
 
 const parisDay = (d: Date) => d.toLocaleDateString("fr-FR", { dateStyle: "long", timeZone: "Europe/Paris" });
@@ -21,6 +21,12 @@ export async function lessonView(lesson: CourseLesson, module: Pick<MethodModule
   const rubrics: Rubrics = {};
   for (const { key } of WRITTEN_RUBRICS) rubrics[key] = memberBlocks(lesson.content.rubrics?.[key] ?? []);
   rubrics.defi = memberBlocks(challengeBlocks(lesson));
+  // Studio : Questions clés et Ressources, puis toutes les sections dans l'ordre exact de la page (texte, questions, texte…)
+  rubrics.questions = memberBlocks(lesson.content.rubrics?.questions ?? []);
+  rubrics.ressources = memberBlocks(lesson.content.rubrics?.ressources ?? []);
+  const sections = (lesson.content.sections ?? [])
+    .filter((x): x is typeof x & { key: StudioSectionKey } => (STUDIO_SECTIONS as readonly string[]).includes(x.key))
+    .map((x) => ({ key: x.key, id: x.heading, blocks: memberBlocks(x.blocks) }));
   return {
     id: lesson.id, title: lesson.title, position: lesson.position, type: lesson.type, intention: lesson.intention, durationMin: lesson.durationMin, videoUrl: lesson.videoUrl, testUrl: lesson.testUrl,
     format: lesson.format === "classique" ? ("classique" as const) : ("experience" as const), presentation: lesson.presentation, challenge: lesson.challenge,
@@ -29,7 +35,7 @@ export async function lessonView(lesson: CourseLesson, module: Pick<MethodModule
     steps: stepsOf(lesson.steps), takeaway: lesson.takeaway.trim(),
     module: module ? { id: module.id, title: brickName(module) } : null,
     course: course ? { id: course.id, title: course.title, emoji: course.emoji } : null,
-    hashtags: tags, rubrics,
+    hashtags: tags, rubrics, sections, commentsEnabled: lesson.commentsEnabled,
     test: t ? { id: t.id, title: t.title, description: t.description, durationMin: t.durationMin } : null,
   };
 }
