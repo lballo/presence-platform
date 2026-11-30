@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, type CSSProperties } from "react";
 import { Link, Navigate, useLocation, useNavigate, useParams } from "react-router";
 import { ArrowLeft, ArrowRight, Check, Clock, Eye, Lock } from "lucide-react";
 import { toast } from "sonner";
@@ -10,7 +10,7 @@ import { FurtherList } from "@/components/course/FurtherList";
 import { exercisePath } from "@/lib/exercises";
 import { axisColor, opensLine, splitTitle } from "@/lib/experiences";
 import type { CourseBlock } from "../../../server/lib/courseBlocks";
-import { fontFamily, LESSON_TYPE_LABEL } from "../../../server/lib/courseBlocks";
+import { LESSON_TYPE_LABEL, readingStyle } from "../../../server/lib/courseBlocks";
 
 type X = RouterOutputs["courses"]["brick"];
 type Row = X["prolonger"][number];
@@ -59,7 +59,7 @@ export default function BrickPage({ step: wanted }: { step: Step }) {
   const next = steps[index + 1];
 
   return (
-    <div className="max-w-[1180px] mx-auto flex flex-col gap-8" style={{ fontFamily: fontFamily(x.font) }}>
+    <div className="p-read max-w-[1180px] mx-auto flex flex-col gap-8" style={readingStyle(x.font) as CSSProperties}>
       {back}
       {x.preview && <p className="m-0 p-soft px-4 py-3 text-[13.5px] flex items-center gap-2"><Eye size={15} className="flex-none" /> Aperçu de l’administration : cette expérience n’est pas ouverte dans votre parcours. Rien n’est enregistré.</p>}
 
@@ -93,7 +93,7 @@ export default function BrickPage({ step: wanted }: { step: Step }) {
           <section aria-labelledby="t-presentation" className="flex flex-wrap gap-7">
             <div className="flex-[1_1_460px] min-w-0 flex flex-col gap-4">
               <h2 id="t-presentation" className={h2}>Présentation de l’expérience</h2>
-              {x.presentation.map((p) => <div key={p.id} className="max-w-[640px] text-[15.5px] leading-[1.65]"><BlockList blocks={p.blocks} /></div>)}
+              {x.presentation.map((p) => <div key={p.id} className="max-w-[680px]"><BlockList blocks={p.blocks} /></div>)}
             </div>
             {(x.steps.length > 0 || x.takeaway) && (
               <aside className="flex-[1_1_300px] self-start p-6 flex flex-col gap-[18px]" style={frame}>

@@ -1,29 +1,52 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ExternalLink } from "lucide-react";
-import { readTestHeight, readTestResult, type TestResult } from "@/lib/courseTest";
+import { isResultShown, readTestHeight, readTestResult, type TestResult } from "@/lib/courseTest";
+
+export type Replay = { result: TestResult; passedAt: Date | string };
 
 /**
  * Un test déposé sur le réseau, servi par /api/test-html dans un cadre isolé.
+ * `replay` : un résultat déjà enregistré, que le test réaffiche avec sa propre page de résultat s'il le sait
+ * (il répond « presence:test-result-shown ») ; sinon `onReplay(false)`, et la page montre le résultat à sa façon.
  */
-export function HostedTest({ src, title, onResult }: { src: string; title: string; onResult: (r: TestResult) => void }) {
+export function HostedTest({ src, title, onResult, replay, onReplay }: { src: string; title: string; onResult: (r: TestResult) => void; replay?: Replay; onReplay?: (shown: boolean) => void }) {
   const frame = useRef<HTMLIFrameElement>(null);
   const [height, setHeight] = useState(640);
+  // Le lien signé change à chaque relecture de la page : le cadre garde le premier, sinon le test repartirait de zéro
+  // au moment même où il affiche son résultat (constaté le 30 nov. 2026). Un nouveau passage remonte le composant.
+  const [stableSrc] = useState(src);
   const handler = useRef(onResult);
   useEffect(() => { handler.current = onResult; }, [onResult]);
+  const replayed = useRef(onReplay);
+  useEffect(() => { replayed.current = onReplay; }, [onReplay]);
+  const answered = useRef(false);
+  const waiting = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => {
     const onMessage = (e: MessageEvent) => {
       // Un cadre isolé n'a pas d'origine : c'est « null ». Seul ce cadre-là est écouté.
       if (e.source !== frame.current?.contentWindow || e.origin !== "null") return;
       const h = readTestHeight(e.data);
       if (h) { setHeight(h); return; }
+      if (isResultShown(e.data)) {
+        if (!answered.current) { answered.current = true; if (waiting.current) clearTimeout(waiting.current); replayed.current?.(true); }
+        return;
+      }
+      // En relecture, le cadre montre un ancien résultat : rien n'est enregistré
+      if (replay) return;
       const result = readTestResult(e.data);
       if (result) handler.current(result);
     };
     window.addEventListener("message", onMessage);
-    return () => window.removeEventListener("message", onMessage);
-  }, []);
+    return () => { window.removeEventListener("message", onMessage); if (waiting.current) clearTimeout(waiting.current); };
+  }, [replay]);
+  // Le test est chargé : on lui confie le résultat à réafficher. Sans réponse, la page prend le relais.
+  const onLoad = () => {
+    if (!replay || answered.current) return;
+    frame.current?.contentWindow?.postMessage({ type: "presence:test-show-result", version: 1, result: replay.result, passedAt: new Date(replay.passedAt).toISOString() }, "*");
+    waiting.current = setTimeout(() => { if (!answered.current) { answered.current = true; replayed.current?.(false); } }, 2500);
+  };
   // Sans allow-same-origin : le test ne peut lire ni la session, ni le stockage, ni la page de l'application.
-  return <iframe ref={frame} src={src} title={title} sandbox="allow-scripts allow-forms allow-modals allow-downloads" referrerPolicy="no-referrer" className="w-full rounded-2xl border" style={{ height, borderColor: "var(--p-line)", background: "#fff" }} />;
+  return <iframe ref={frame} src={stableSrc} title={title} onLoad={onLoad} sandbox="allow-scripts allow-forms allow-modals allow-downloads" referrerPolicy="no-referrer" className="w-full rounded-2xl border" style={{ height, borderColor: "var(--p-line)", background: "#fff" }} />;
 }
 
 /**

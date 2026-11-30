@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { Link } from "react-router";
 import { ArrowLeft, ArrowRight, Check, Clock, Lock, Share2 } from "lucide-react";
 import { toast } from "sonner";
@@ -6,7 +6,7 @@ import { trpc, type RouterOutputs } from "@/providers/trpc";
 import { VideoEmbed } from "@/components/VideoEmbed";
 import type { TestResult } from "@/lib/courseTest";
 import { lessonBackHref } from "@/lib/experiences";
-import { exerciseKeyIn, fontFamily, LESSON_TYPE_LABEL, type CourseBlock } from "../../../server/lib/courseBlocks";
+import { exerciseKeyIn, LESSON_TYPE_LABEL, readingStyle, type CourseBlock } from "../../../server/lib/courseBlocks";
 import { FurtherList } from "./FurtherList";
 import { ExerciseFrame } from "./ExerciseFrame";
 import { BlockList } from "./Blocks";
@@ -20,7 +20,7 @@ type Tag = Live["hashtags"][number];
 
 export function Rubric({ title, children, id }: { title: string; children: ReactNode; id?: string }) {
   return (
-    <section id={id} className="flex flex-col gap-3" aria-label={title}>
+    <section id={id} className="flex flex-col gap-5" aria-label={title}>
       <h2 className="m-0 text-[clamp(25px,3vw,30px)] leading-tight">{title}</h2>
       {children}
     </section>
@@ -34,7 +34,7 @@ export function LessonReader({ m }: { m: Live | Preview }) {
   const live = m.preview ? null : (m as Live);
   const [tag, setTag] = useState<Tag | null>(null);
   return (
-    <article className="max-w-[760px] mx-auto flex flex-col gap-8" style={{ fontFamily: fontFamily(m.font) }}>
+    <article className="p-read max-w-[760px] mx-auto flex flex-col gap-8" style={readingStyle(m.font) as CSSProperties}>
       <header className="flex flex-col gap-3">
         {m.module && <span className="p-eyebrow">{m.module.title}</span>}
         <h1 className="text-[clamp(34px,5vw,48px)] leading-[1.08] m-0">{m.title}</h1>

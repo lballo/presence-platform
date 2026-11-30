@@ -118,12 +118,12 @@ export const resourcesRouter = createRouter({
     const passed = new Set(passages.map((p) => p.testId));
     const all = new Set([...catalog.themes.flatMap((c) => c.tests.map((t) => t.id)), ...catalog.others.map((t) => t.id)]);
     // Les tests sans thème publié : leur dernier résultat, privé (seul un thème se montre sur le profil)
-    const others = catalog.others.length ? await db.select({ testId: testResults.testId, enc: testResults.resultEnc, passedAt: testResults.passedAt })
+    const others = catalog.others.length ? await db.select({ id: testResults.id, testId: testResults.testId, enc: testResults.resultEnc, passedAt: testResults.passedAt })
       .from(testResults).where(and(eq(testResults.memberId, ctx.memberId), inArray(testResults.testId, catalog.others.map((t) => t.id)))).orderBy(desc(testResults.passedAt), desc(testResults.id)) : [];
     const otherResults = catalog.others.flatMap((t) => {
       const r = others.find((o) => o.testId === t.id && o.enc);
       const outcome = r ? parseOutcome(open(ctx.memberId, r.enc)) : null;
-      return r && outcome ? [{ testId: t.id, testTitle: t.title, title: outcomeTitle(outcome), summary: outcome.summary ?? "", passedAt: r.passedAt }] : [];
+      return r && outcome ? [{ testId: t.id, resultId: r.id, testTitle: t.title, title: outcomeTitle(outcome), summary: outcome.summary ?? "", passedAt: r.passedAt }] : [];
     });
     return {
       untaken: [...all].filter((id) => !passed.has(id)).length,
@@ -132,7 +132,8 @@ export const resourcesRouter = createRouter({
         const r = latest.get(theme.id);
         return {
           id: theme.id, name: theme.name, title: theme.title || theme.name, emoji: theme.emoji, profileLabel: theme.profileLabel || theme.name, testCount: list.length,
-          result: r ? { title: outcomeTitle(r.outcome), summary: r.outcome.summary ?? "", passedAt: r.passedAt, testTitle: r.testTitle } : null,
+          // testId et resultId : le tableau de bord ouvre ce passage dans la page du test
+          result: r ? { title: outcomeTitle(r.outcome), summary: r.outcome.summary ?? "", passedAt: r.passedAt, testTitle: r.testTitle, testId: r.testId, resultId: r.resultId } : null,
           public: shared.has(theme.id),
         };
       }),

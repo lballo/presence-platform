@@ -233,6 +233,23 @@
   .p-rich a { @apply underline; color: var(--p-accent-text); }
   .p-rich img { @apply max-w-full h-auto rounded-2xl; }
   .p-rich hr { border-color: var(--p-line); }
+  /*
+   * Lire une expérience (Laura, 30 nov. 2026) : un texte aéré qui donne envie d'être lu.
+   * Des interlignes larges, de l'air entre les paragraphes, et toujours un espace entre un titre et le texte qui le suit.
+   * --p-read-scale compense la taille apparente de la police choisie (Cormorant Garamond paraît plus petite).
+   */
+  .p-read .p-rich { font-size: calc(17.5px * var(--p-read-scale, 1)); line-height: 1.85; color: var(--p-ink); text-wrap: pretty; }
+  .p-read .p-rich > * + * { margin-top: 1.15em; }
+  .p-read .p-rich h2, .p-read .p-rich h3 { line-height: 1.25; margin-top: 2em; letter-spacing: -0.01em; }
+  .p-read .p-rich h3 { font-size: 1.4em; }
+  .p-read .p-rich > :first-child { margin-top: 0; }
+  .p-read .p-rich h2 + *, .p-read .p-rich h3 + * { margin-top: 0.9em; }
+  .p-read .p-rich ul, .p-read .p-rich ol { padding-left: 1.5em; }
+  .p-read .p-rich li + li { margin-top: 0.6em; }
+  .p-read .p-rich li::marker { color: var(--p-gold); }
+  .p-read .p-rich strong, .p-read .p-rich b { font-weight: 600; }
+  .p-read .p-rich blockquote { padding: 0.15em 0 0.15em 1.2em; font-style: italic; }
+  .p-read .p-rich figure + *, .p-read .p-rich * + figure { margin-top: 1.6em; }
   .p-editor { @apply min-h-[170px] px-3 py-3 outline-none; }
   .p-editor p.is-editor-empty:first-child::before { content: attr(data-placeholder); float: left; height: 0; pointer-events: none; color: var(--p-ink-3); }
   .p-editor img.ProseMirror-selectednode { outline: 2px solid var(--p-accent); }

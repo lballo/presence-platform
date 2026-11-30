@@ -43,11 +43,11 @@ export const WRITTEN_RUBRICS: readonly Rubric[] = LESSON_RUBRICS.filter((r) => r
  * Le libellé est l'option du champ « Police » dans Notion. Afrah et Mistrully, de la charte aussi, n'existent pas en police web libre.
  */
 export const LESSON_FONTS = [
-  { key: "", label: "Plus Jakarta Sans", family: "" },
-  { key: "cormorant", label: "Cormorant Garamond", family: "\"Cormorant Garamond\", Georgia, serif" },
-  { key: "open-sans", label: "Open Sans", family: "\"Open Sans\", Arial, sans-serif" },
-  { key: "playfair", label: "Playfair Display", family: "\"Playfair Display\", Georgia, serif" },
-  { key: "abhaya", label: "Abhaya Libre", family: "\"Abhaya Libre\", Georgia, serif" },
+  { key: "", label: "Plus Jakarta Sans", family: "", scale: 1 },
+  { key: "cormorant", label: "Cormorant Garamond", family: "\"Cormorant Garamond\", Georgia, serif", scale: 1.16 },
+  { key: "open-sans", label: "Open Sans", family: "\"Open Sans\", Arial, sans-serif", scale: 0.98 },
+  { key: "playfair", label: "Playfair Display", family: "\"Playfair Display\", Georgia, serif", scale: 1 },
+  { key: "abhaya", label: "Abhaya Libre", family: "\"Abhaya Libre\", Georgia, serif", scale: 1.08 },
 ] as const;
 export type LessonFont = (typeof LESSON_FONTS)[number]["key"];
 export const LESSON_FONT_KEYS = LESSON_FONTS.map((f) => f.key) as [LessonFont, ...LessonFont[]];
@@ -55,6 +55,8 @@ export const fontOfLabel = (label: string): LessonFont => LESSON_FONTS.find((f) 
 export const fontLabel = (key: string) => (LESSON_FONTS.find((f) => f.key === key) ?? LESSON_FONTS[0]).label;
 /** La famille CSS d'une police ; undefined pour celle du site. */
 export const fontFamily = (key: string | null | undefined) => LESSON_FONTS.find((f) => f.key === key)?.family || undefined;
+/** Le style d'une page d'expérience côté membre : sa police, et l'échelle qui garde une taille de lecture égale d'une police à l'autre. */
+export const readingStyle = (key: string | null | undefined): Record<string, string | number | undefined> => ({ fontFamily: fontFamily(key), "--p-read-scale": LESSON_FONTS.find((f) => f.key === key)?.scale ?? 1 });
 export type Rubrics = Partial<Record<RubricKey, CourseBlock[]>>;
 
 export type PageContent = {

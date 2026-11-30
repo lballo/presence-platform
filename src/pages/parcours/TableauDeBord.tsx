@@ -21,8 +21,8 @@ export default function TableauDeBord() {
   const wait = (failed: boolean) => (failed ? <p className="m-0 text-[14px] p-muted">Indisponible pour l’instant. Rechargez la page dans quelques minutes.</p> : <Loading />);
   // Un résultat par thème publié, puis ceux des tests publiés sans thème publié
   const results = [
-    ...(profile.data?.themes ?? []).flatMap((t) => (t.result ? [{ key: `t${t.id}`, label: `${t.emoji ? `${t.emoji} ` : ""}${t.profileLabel}`, title: t.result.title, summary: t.result.summary }] : [])),
-    ...(profile.data?.otherResults ?? []).map((r) => ({ key: `x${r.testId}`, label: r.testTitle, title: r.title, summary: r.summary })),
+    ...(profile.data?.themes ?? []).flatMap((t) => (t.result ? [{ key: `t${t.id}`, label: `${t.emoji ? `${t.emoji} ` : ""}${t.profileLabel}`, title: t.result.title, summary: t.result.summary, href: `/parcours/tests/${t.result.testId}?resultat=${t.result.resultId}` }] : [])),
+    ...(profile.data?.otherResults ?? []).map((r) => ({ key: `x${r.testId}`, label: r.testTitle, title: r.title, summary: r.summary, href: `/parcours/tests/${r.testId}?resultat=${r.resultId}` })),
   ];
 
   return (
@@ -99,11 +99,14 @@ export default function TableauDeBord() {
           {!profile.data ? wait(profile.isError) : results.length ? (
             <div className="grid gap-3" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(min(240px, 100%), 1fr))" }}>
               {results.map((r) => (
-                <article key={r.key} className="p-soft p-4 flex flex-col gap-1">
+                // Le détail se lit dans la page du test : la même page de résultat qu'à la fin du test
+                <Link key={r.key} to={r.href} className="p-soft p-4 flex flex-col gap-1.5 no-underline hover:brightness-[.98]" style={{ color: "var(--p-ink)" }}>
                   <span className="text-[12.5px] p-muted">{r.label}</span>
-                  <span className="serif text-[21px] leading-tight">{r.title || "Test passé"}</span>
-                  {r.summary && <p className="m-0 text-[13.5px] p-muted leading-relaxed line-clamp-3">{r.summary}</p>}
-                </article>
+                  <span className="serif text-[21px] leading-tight line-clamp-2">{r.title || "Test passé"}</span>
+                  {/* Une ligne par information, comme le test l'envoie ; les trois premières suffisent ici */}
+                  {r.summary && <p className="m-0 text-[13.5px] p-muted leading-relaxed whitespace-pre-line line-clamp-3">{r.summary.split(/\n\s*\n/)[0]}</p>}
+                  <span className="mt-auto pt-1 text-[13px] font-medium flex items-center gap-1" style={{ color: "var(--p-accent-text)" }}>Voir le détail <ArrowRight size={13} /></span>
+                </Link>
               ))}
             </div>
           ) : <p className="m-0 text-[14.5px] p-muted">Pas encore de résultat. Les tests vous aident à mieux vous connaître : vos résultats restent privés.</p>}

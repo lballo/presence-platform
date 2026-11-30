@@ -23,6 +23,9 @@ export function readTestResult(data: unknown): TestResult | null {
   return { label, summary, score, details };
 }
 
+/** Un test qui sait réafficher sa page de résultat répond à « presence:test-show-result » par ce message. */
+export const isResultShown = (data: unknown) => !!data && typeof data === "object" && (data as { type?: unknown }).type === "presence:test-result-shown";
+
 export function readTestHeight(data: unknown): number | null {
   if (!data || typeof data !== "object") return null;
   const d = data as { type?: unknown; height?: unknown };

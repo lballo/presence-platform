@@ -54,12 +54,12 @@ export async function publishedCatalog(): Promise<{ themes: { theme: TestTheme; 
 
 export const isStressTheme = (t: Pick<TestTheme, "name">) => /stress/i.test(t.name);
 
-type LatestResult = { outcome: TestOutcome; passedAt: Date; testTitle: string };
+type LatestResult = { outcome: TestOutcome; passedAt: Date; testTitle: string; testId: number; resultId: number };
 
 /** Pour un membre : le résultat le plus récent de chaque thème. Un test à deux thèmes compte pour les deux. */
 export async function latestResultByTheme(memberId: number): Promise<Map<number, LatestResult>> {
   const rows = await getDb()
-    .select({ themeId: testThemeLinks.themeId, enc: testResults.resultEnc, passedAt: testResults.passedAt, testTitle: tests.title })
+    .select({ themeId: testThemeLinks.themeId, id: testResults.id, testId: tests.id, enc: testResults.resultEnc, passedAt: testResults.passedAt, testTitle: tests.title })
     .from(testResults)
     .innerJoin(tests, eq(tests.id, testResults.testId))
     .innerJoin(testThemeLinks, eq(testThemeLinks.testId, testResults.testId))
@@ -69,7 +69,7 @@ export async function latestResultByTheme(memberId: number): Promise<Map<number,
   for (const r of rows) {
     if (out.has(r.themeId) || !r.enc) continue;
     const outcome = parseOutcome(open(memberId, r.enc));
-    if (outcome) out.set(r.themeId, { outcome, passedAt: r.passedAt, testTitle: r.testTitle });
+    if (outcome) out.set(r.themeId, { outcome, passedAt: r.passedAt, testTitle: r.testTitle, testId: r.testId, resultId: r.id });
   }
   return out;
 }
