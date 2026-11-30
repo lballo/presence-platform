@@ -24,7 +24,7 @@ export function Crumbs({ m, title }: { m: M; title: string }) {
   return (
     <nav aria-label="Fil d’Ariane" className="text-[12.5px] pf-muted flex flex-wrap gap-1.5">
       <Link to="/parcours/formations" className="no-underline">Mon chemin</Link><span>/</span>
-      <Link to={`/parcours/modules/${m.id}`} className="no-underline">{m.name}</Link><span>/</span>
+      <Link to={`/parcours/formations#module-${m.id}`} className="no-underline">{m.name}</Link><span>/</span>
       <span style={{ color: "var(--pf-ink)" }}>{title}</span>
     </nav>
   );
@@ -79,7 +79,9 @@ export function LeconClassique({ l, m }: { l: L; m: M }) {
   const complete = trpc.courses.complete.useMutation({
     onSuccess: (r, v) => {
       setDone(v.done); utils.chemin.module.invalidate({ moduleId: m.id }); utils.courses.paths.invalidate();
-      if (v.done) toast.success(r.honey ? `Leçon terminée · +${r.honey} miel` : "Leçon terminée");
+      // La dernière leçon du module : c'est le module qui est terminé
+      const last = v.done && m.lessons.every((x) => x.done || x.id === l.id);
+      if (v.done) toast.success(`${last ? "Module terminé" : "Leçon terminée"}${r.honey ? ` · +${r.honey} miel` : ""}`);
       if (v.done && next) navigate(lessonUrl(m.id, next.id));
     },
     onError: (e) => toast.error(e.message),

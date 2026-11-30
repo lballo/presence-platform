@@ -32,7 +32,7 @@ export function LeconExperience({ l, m, step }: { l: L; m: M; step: ExpStep }) {
   return (
     <div className="flex flex-col gap-10">
       <nav className="flex flex-wrap items-center justify-between gap-4 pb-4" style={{ borderBottom: "1px solid var(--pf-line)" }} aria-label="Étapes de l’expérience">
-        <Link to={`/parcours/modules/${m.id}`} className="no-underline text-[13px] pf-muted inline-flex items-center gap-1.5"><ArrowLeft size={14} /> {m.name}</Link>
+        <Link to={`/parcours/formations#module-${m.id}`} className="no-underline text-[13px] pf-muted inline-flex items-center gap-1.5"><ArrowLeft size={14} /> Mes modules · {m.name}</Link>
         <ol className="list-none m-0 p-0 flex flex-wrap gap-6">
           {STEPS.map((s, i) => {
             const on = s.key === step;
@@ -101,6 +101,15 @@ function Vivre({ l, m }: { l: L; m: M }) {
       {l.exerciseKey && <div className="pf-card p-3 sm:p-5"><ExerciseFrame exerciseKey={l.exerciseKey} inline /></div>}
       {content.length > 0 && <div className="pf-prose max-w-[760px]"><BlockList blocks={content} /></div>}
       {l.test && <IntegratedTest id={l.test.id} />}
+      {/* Une expérience sans exercice ni texte se vit hors écran : ses étapes servent de guide */}
+      {!l.exerciseKey && !content.length && !l.test && (
+        <div className="pf-surface p-8 sm:p-10 flex flex-col gap-4 max-w-[760px]">
+          <span className="pf-label pf-muted">Comment ça se passe</span>
+          {l.steps.length
+            ? <ol className="m-0 pl-5 flex flex-col gap-2 pf-light text-[16px] leading-relaxed">{l.steps.map((s, i) => <li key={i}>{s}</li>)}</ol>
+            : <p className="pf-light text-[16px]">Prenez le temps de vivre cette expérience, à votre rythme. Quand vous le sentez, passez à ce que vous retenez.</p>}
+        </div>
+      )}
       <div className="flex flex-wrap gap-3 justify-end">
         <Link to={lessonUrl(m.id, l.id)} className="pf-btn pf-btn-line">Revoir la présentation</Link>
         <button type="button" className="pf-btn pf-btn-red" disabled={complete.isPending} onClick={() => (l.completedAt || l.preview ? navigate(lessonUrl(m.id, l.id, "retenir")) : complete.mutate({ lessonId: l.id, done: true }))}>Voir ce que je retiens</button>
@@ -139,7 +148,7 @@ function Retenir({ l, m }: { l: L; m: M }) {
           <Bar value={level.pct} total={100} gold />
           <span className="text-[12px] pf-muted">{level.next ? `Encore ${level.toNext} miel avant ${level.next.name}` : `Vous êtes ${level.current.name}`}</span>
           <ul className="list-none m-0 p-0 flex flex-col gap-2 pt-2" style={{ borderTop: "1px solid rgba(255,255,255,.1)" }}>
-            {(honey.data?.rules ?? []).filter((r) => r.amount > 0).map((r) => (
+            {(honey.data?.rules ?? []).filter((r) => r.amount > 0 && (r.action !== "defi_releve" || !!l.challenge.trim())).map((r) => (
               <li key={r.action} className="flex justify-between gap-3 text-[13px]">
                 <span style={{ color: r.earned ? "#fff" : "#b9aea4" }}>{r.earned ? "✓" : "○"} {HONEY_LABEL[r.action]}{r.action === "module_termine" && !r.earned && left > 0 ? ` · encore ${left} leçon${left > 1 ? "s" : ""}` : ""}</span>
                 <span style={{ color: "var(--pf-gold)" }}>+{r.amount}</span>

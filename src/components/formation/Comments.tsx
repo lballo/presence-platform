@@ -102,7 +102,7 @@ function Item({ c, onChange, onReply }: { c: C | R; onChange: () => void; onRepl
         {c.deleted ? <p className="pf-muted italic text-[14px]">Commentaire retiré.</p> : <p className="pf-light text-[15px] whitespace-pre-line" style={{ lineHeight: 1.65 }}>{c.body}</p>}
         {!c.deleted && (
           <span className="flex items-center gap-4 text-[12.5px] pf-muted">
-            <button type="button" className="inline-flex items-center gap-1 bg-transparent border-0 p-0 cursor-pointer" style={{ color: c.liked ? "var(--pf-red)" : "var(--pf-muted)" }} aria-pressed={c.liked} disabled={like.isPending} onClick={() => like.mutate({ commentId: c.id, liked: !c.liked })}>
+            <button type="button" className="inline-flex items-center gap-1 bg-transparent border-0 p-0 cursor-pointer" style={{ color: c.liked ? "var(--pf-red)" : "var(--pf-muted)" }} aria-pressed={c.liked} aria-label={`J’aime ce commentaire (${c.likes})`} disabled={like.isPending} onClick={() => like.mutate({ commentId: c.id, liked: !c.liked })}>
               <Heart size={13} fill={c.liked ? "currentColor" : "none"} /> {c.likes}
             </button>
             {onReply && <button type="button" className="pf-link" style={{ textDecoration: "none" }} onClick={onReply}>Répondre</button>}

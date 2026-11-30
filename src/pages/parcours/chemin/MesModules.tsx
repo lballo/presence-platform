@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router";
 import { toast } from "sonner";
 import { trpc, type RouterOutputs } from "@/providers/trpc";
@@ -39,6 +39,12 @@ export default function MesModules() {
     onError: (e) => toast.error(e.message),
   });
   const paths = q.data?.paths ?? [];
+  // Retour depuis une leçon (« ← Mes modules ») : la page s'ouvre sur la carte du module quitté
+  const loaded = !!q.data;
+  useEffect(() => {
+    if (!loaded || !location.hash.startsWith("#module-")) return;
+    document.getElementById(location.hash.slice(1))?.scrollIntoView({ block: "center" });
+  }, [loaded]);
   const join = me?.accessType === "individuel" ? membershipUrl() : "";
   return (
     <PfPage>
@@ -72,7 +78,7 @@ function Formation({ p, starting, onStart }: { p: Path; starting: boolean; onSta
         ? <Hero axis={bricks[0]?.module?.axis} eyebrow="Votre parcours" title={p.title} line={p.tagline || `${plural(bricks.length, "module", "modules")}, un par semaine`}>
             <button type="button" className="pf-btn pf-btn-red self-start" disabled={starting} onClick={onStart}>Commencer mon parcours</button>
           </Hero>
-        : current && <Current b={current} />}
+        : current ? <Current b={current} /> : p.started && <Waiting bricks={bricks} />}
 
       <div className="flex flex-col gap-6">
         <div className="flex flex-wrap items-end justify-between gap-4">
@@ -110,6 +116,21 @@ function Hero({ axis, cover, eyebrow, title, line, children, side }: { axis?: st
   );
 }
 
+/** Tous les modules ouverts sont terminés : on dit simplement quand le suivant s'ouvre. */
+function Waiting({ bricks }: { bricks: Brick[] }) {
+  const next = bricks.find((b) => !b.open);
+  const allDone = bricks.every((b) => b.state === "vecue");
+  return (
+    <div className="pf-surface px-8 py-7 flex flex-wrap items-center justify-between gap-4">
+      <div className="flex flex-col gap-1">
+        <span className="pf-label pf-muted">{allDone ? "Parcours terminé" : "Module terminé"}</span>
+        <span className="pf-serif text-[26px] leading-tight">{allDone ? "Vous avez vécu tous les modules de ce parcours." : next ? `Prochain module : ${next.name}` : "Le prochain module arrive bientôt."}</span>
+        {!allDone && next && <span className="text-[13px] pf-muted pf-light">{opensLabel(next)}</span>}
+      </div>
+    </div>
+  );
+}
+
 function Current({ b }: { b: Brick }) {
   const resume = resumeOf(b);
   const at = b.lessons.findIndex((l) => l.id === resume?.id);
@@ -123,7 +144,7 @@ function Current({ b }: { b: Brick }) {
           {after.map((l, i) => (
             <div key={l.id} className="flex gap-3 py-2" style={{ borderTop: "1px solid rgba(255,255,255,.15)" }}>
               <span className="pf-serif text-[20px] leading-none">{at + i + 2}</span>
-              <span className="flex flex-col"><span className="text-[13.5px]">{l.title}</span><span className="text-[11.5px]" style={{ color: "#b9aea4" }}>{[formatLabel(l.format), minutes(l.minutes)].filter(Boolean).join(" · ")}</span></span>
+              <span className="flex flex-col"><span className="text-[13.5px]">{l.title}</span><span className="text-[11.5px]" style={{ color: "#b9aea4" }}>{[formatLabel(l.format), minutes(l.minutes), l.done ? "✓ terminée" : ""].filter(Boolean).join(" · ")}</span></span>
             </div>
           ))}
         </div>
@@ -158,6 +179,6 @@ function Card({ b }: { b: Brick }) {
     </>
   );
   return b.open && b.moduleId
-    ? <Link to={`/parcours/modules/${b.moduleId}`} className="no-underline flex flex-col group">{inner}</Link>
-    : <div className="flex flex-col opacity-80">{inner}</div>;
+    ? <Link id={`module-${b.moduleId}`} to={`/parcours/modules/${b.moduleId}`} className="no-underline flex flex-col group scroll-mt-6">{inner}</Link>
+    : <div id={b.moduleId ? `module-${b.moduleId}` : undefined} className="flex flex-col opacity-80 scroll-mt-6">{inner}</div>;
 }
