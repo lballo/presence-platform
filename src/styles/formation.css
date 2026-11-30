@@ -101,3 +101,7 @@ html.pf-on main { background: #ffffff; }
 /* L'Espace créatrice garde la charte : ses titres en Cormorant, même sous la règle générale de l'espace créateur */
 html.creator-mode .pf h1, html.creator-mode .pf h2, html.creator-mode .pf h3, html.creator-mode .pf .pf-serif { font-family: var(--pf-serif); font-weight: 400; }
 html.creator-mode .pf .pf-label { font-family: var(--pf-sans); }
+
+/* Un bouton rouge reste en texte blanc, même quand c'est un lien (la règle « .pf a » l'emporterait sinon) */
+.pf a.pf-btn-red, .pf a.pf-btn-red:hover, .pf a.pf-btn-red:visited, .pf button.pf-btn-red { color: #fff; }
+.pf a.pf-btn-white, .pf a.pf-btn-white:hover { color: #fff; }
