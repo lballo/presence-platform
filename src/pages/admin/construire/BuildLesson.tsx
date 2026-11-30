@@ -22,7 +22,8 @@ type Part = "presentation" | "experience" | "prolonger" | "";
  * La place d'une expérience dans sa brique. « Présentation » n'est plus une place : le texte d'ouverture est la rubrique
  * Présentation de l'expérience principale (il ne reste proposé qu'aux anciennes fiches « Présentation », pour en sortir).
  */
-const PLACES: [Exclude<Part, "">, string][] = [["presentation", "Présentation (ancienne fiche)"], ["experience", "L’expérience · principale"], ["prolonger", "Pour prolonger"]];
+// « Pour prolonger » et la Présentation ne sont plus des places à choisir : proposées seulement si l'expérience y est encore
+const PLACES: [Part, string][] = [["presentation", "Présentation (ancienne fiche)"], ["experience", "L’expérience · principale"], ["", "Autre expérience du module"], ["prolonger", "Pour prolonger (ancien rangement)"]];
 const PUBLIC_LABEL = { tous: "Tous les membres", attribution: "Sur attribution" } as const;
 
 /**
@@ -286,7 +287,7 @@ function Editor({ l, module, crumbs, reload, refetch }: { l: Lesson; module: Rou
               </section>
             )}
 
-            {/* Une seule liste d'expériences à proposer ensuite dans l'éditeur : « Pour aller plus loin » (Laura, 30 nov. 2026). « Pour prolonger » se range depuis le module. */}
+            {/* Une seule liste d'expériences à proposer ensuite : « Pour aller plus loin » (Laura, 30 nov. 2026). Il n'y a plus de « Pour prolonger » dans l'espace créateur. */}
             <FurtherSection value={f.furtherIds} choices={l.furtherChoices} onChange={(furtherIds) => set({ furtherIds })} />
 
             <PageAdd items={offered.filter((o) => !shown.has(o.block))} onInsert={insertInContent} />
@@ -305,9 +306,9 @@ function Editor({ l, module, crumbs, reload, refetch }: { l: Lesson; module: Rou
             <div className="flex flex-col gap-2">
               <span className="text-[12px] font-medium">Place dans la brique</span>
               <div role="radiogroup" aria-label="Place dans la brique" className="flex flex-col gap-[3px] rounded-[10px] border p-[3px]" style={{ background: "var(--p-surface)", borderColor: "var(--p-line)" }}>
-                {PLACES.filter(([key]) => key !== "presentation" || f.part === "presentation").map(([key, label]) => <button key={key} type="button" role="radio" aria-checked={f.part === key} disabled={saver.state === "saving" || !l.moduleId} className="text-left rounded-[7px] px-2.5 py-2 text-[12.5px]" style={f.part === key ? { background: "var(--p-accent-soft)", color: "var(--p-accent)", fontWeight: 600 } : { color: "var(--p-ink-2)" }} onClick={() => { if (f.part !== key) setPart(key); }}>{label}</button>)}
+                {PLACES.filter(([key]) => (key !== "presentation" && key !== "prolonger") || f.part === key).map(([key, label]) => <button key={key || "autre"} type="button" role="radio" aria-checked={f.part === key} disabled={saver.state === "saving" || !l.moduleId} className="text-left rounded-[7px] px-2.5 py-2 text-[12.5px]" style={f.part === key ? { background: "var(--p-accent-soft)", color: "var(--p-accent)", fontWeight: 600 } : { color: "var(--p-ink-2)" }} onClick={() => { if (f.part !== key) setPart(key); }}>{label}</button>)}
               </div>
-              <span className="text-[11px] p-muted leading-snug">{f.part ? "Une brique peut avoir plusieurs expériences principales : elles s’affichent l’une après l’autre au centre de la brique." : "Sans place pour l’instant : elle s’affiche en liste, à la fin de la brique."}</span>
+              <span className="text-[11px] p-muted leading-snug">{f.part === "experience" ? "Un module peut avoir plusieurs expériences principales : elles s’affichent l’une après l’autre." : "Proposez-la au membre depuis « Pour aller plus loin » d’une expérience principale."}</span>
             </div>
             <div className="flex flex-col gap-2">
               <span className="text-[12px] font-medium">Statut du contenu</span>
@@ -348,7 +349,7 @@ function Editor({ l, module, crumbs, reload, refetch }: { l: Lesson; module: Rou
 
 /**
  * « Pour aller plus loin » : d'autres expériences de la base, de n'importe quel module, choisies dans une liste.
- * Côté membre, elles s'affichent sous les exercices de « Pour prolonger » ; la relation est écrite dans Notion.
+ * Côté membre, elles s'affichent à la dernière étape du module ; la relation est écrite dans Notion.
  */
 function FurtherSection({ value, choices, onChange }: { value: number[]; choices: Lesson["furtherChoices"]; onChange: (ids: number[]) => void }) {
   const picked = value.flatMap((id) => choices.filter((c) => c.id === id));

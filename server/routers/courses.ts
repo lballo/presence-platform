@@ -112,6 +112,9 @@ export const coursesRouter = createRouter({
     ];
     const { path, brick } = found ?? {};
     const next = path && brick && brick.position > 0 ? path.bricks[brick.position] : undefined;
+    const further = await furtherFor(ctx.member, pieces.flatMap((l) => l.further));
+    // Une expérience du module déjà proposée dans « Pour aller plus loin » n'est pas répétée dans « Les autres exercices »
+    const linked = new Set(further.map((x) => x.id));
     return {
       preview: !live,
       moduleId: module.id,
@@ -128,10 +131,10 @@ export const coursesRouter = createRouter({
       presentation,
       // La police et « Pour aller plus loin » de l'expérience principale (la première qui en a)
       font: (pieces.find((l) => l.font)?.font ?? "") as LessonFont,
-      further: await furtherFor(ctx.member, pieces.flatMap((l) => l.further)),
+      further,
       experience: pieces.map(row),
       prolonger: of("prolonger").map(row),
-      others: lessons.filter((l) => !l.experiencePart).map(row),
+      others: lessons.filter((l) => !l.experiencePart && !linked.has(l.id)).map(row),
       constellation: pieces.some((l) => (l.exerciseKey || exerciseKeyIn(Object.values(l.content.rubrics ?? {}).flat() as CourseBlock[])) === "constellation"),
     };
   }),

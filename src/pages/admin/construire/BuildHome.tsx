@@ -87,7 +87,7 @@ function Library({ canCreate }: { canCreate: boolean }) {
   const axes = [...AXES, ...new Set((lib.data ?? []).map((m) => m.axis).filter((a) => !AXES.includes(a)))];
   return (
     <section aria-labelledby="bibliotheque" className="mt-14 flex flex-col gap-6">
-      <div><h2 id="bibliotheque" className="m-0 text-[24px] leading-8">La bibliothèque des modules</h2><p className="m-0 mt-1.5 text-[14px] p-muted">Chaque module est une brique : une fiche, puis ses expériences (présentation, l’expérience principale, pour prolonger).</p></div>
+      <div><h2 id="bibliotheque" className="m-0 text-[24px] leading-8">La bibliothèque des modules</h2><p className="m-0 mt-1.5 text-[14px] p-muted">Chaque module : une fiche, son expérience principale, puis les autres expériences, proposées depuis « Pour aller plus loin ».</p></div>
       {lib.isLoading && <p className="m-0 p-muted">Chargement…</p>}
       {axes.map((a) => {
         const list = (lib.data ?? []).filter((m) => m.axis === a);

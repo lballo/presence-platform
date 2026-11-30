@@ -6,14 +6,13 @@ import { Brand } from "@/components/Layout";
 import { axisColor } from "@/lib/experiences";
 import { trpc, type RouterOutputs } from "@/providers/trpc";
 import { AddLesson, shownType, TypeTile } from "./Outline";
-import { PART_GROUPS, type PartKey } from "./labels";
-import { ProlongerPicker } from "./Prolonger";
+import { PART_GROUPS, shownPart, type PartKey } from "./labels";
 
 type Module = RouterOutputs["build"]["module"];
 type Lesson = Module["parts"]["presentation"][number];
 
-// La Présentation est un champ de l'expérience principale : son groupe n'apparaît que pour une ancienne fiche qui y serait restée
-const groups = (m: Module) => PART_GROUPS.map((g) => ({ ...g, lessons: m.parts[g.key || "sans"] as Lesson[] })).filter((g) => (g.key && g.key !== "presentation") || g.lessons.length);
+// L'expérience principale et les autres ; une ancienne fiche Présentation ou un ancien « Pour prolonger » seulement s'il en reste
+const groups = (m: Module) => PART_GROUPS.map((g) => ({ ...g, lessons: m.parts[g.key || "sans"] as Lesson[] })).filter(shownPart);
 
 /** Le bandeau de la brique, à gauche de l'expérience : on passe d'une expérience à l'autre sans repasser par la fiche du module. */
 export function ModulePanel({ m, currentLesson, onHide }: { m: Module | undefined; currentLesson?: number; onHide?: () => void }) {
@@ -48,8 +47,7 @@ export function ModulePanel({ m, currentLesson, onHide }: { m: Module | undefine
                       </Link>
                     );
                   })}
-                  {g.key === "experience" && <button type="button" className="self-start flex items-center gap-1.5 p-2 text-[12px] p-muted" onClick={() => setAdding(g.key)}><Plus size={13} /> Ajouter</button>}
-                  {g.key === "prolonger" && <ProlongerPicker m={m} compact exclude={currentLesson} onCreate={() => setAdding("prolonger")} />}
+                  {(g.key === "experience" || g.key === "") && <button type="button" className="self-start flex items-center gap-1.5 p-2 text-[12px] p-muted" onClick={() => setAdding(g.key)}><Plus size={13} /> Ajouter</button>}
                 </div>
               </div>
             ))}
