@@ -11,8 +11,6 @@ import { ModulePanel, lessonPlace } from "./CoursePanel";
 import { CreatorShell } from "./CreatorShell";
 import { IssueList, NotionConflict, SaveStatus, useDocSaver, useLeaveGuard, useLeaveWarning } from "./EditorParts";
 import { LESSON_STATUS_LABEL, notionUrl } from "./labels";
-import { AddLesson } from "./Outline";
-import { ProlongerSection } from "./Prolonger";
 
 type Lesson = RouterOutputs["build"]["lesson"];
 // La page d'une expérience (Laura, 30 nov. 2026) : Contenu et Exercice ; le défi, la police et « Pour aller plus loin » sont des champs de la fiche
@@ -100,7 +98,6 @@ function Editor({ l, module, crumbs, reload, refetch }: { l: Lesson; module: Rou
   const [issues, setIssues] = useState(l.issues);
   const [conflict, setConflict] = useState(false);
   const [panel, setPanel] = useState(true);
-  const [adding, setAdding] = useState(false);
   const [shown, setShown] = useState<Set<PageBlock>>(() => {
     const removed = readRemoved(l.id);
     const out = new Set<PageBlock>();
@@ -218,7 +215,6 @@ function Editor({ l, module, crumbs, reload, refetch }: { l: Lesson; module: Rou
       </>
     }>
       {leave}
-      {module && <AddLesson module={module} part={adding ? "prolonger" : null} onClose={() => setAdding(false)} />}
       <main className="w-full max-w-[1250px] mx-auto px-3 sm:px-6 lg:px-10 pt-7 pb-14 flex flex-wrap gap-7 items-start">
         <DocProvider className="flex-[999_1_560px] min-w-0">
           <article className="cr-doc p-card px-4 py-6 sm:px-8 sm:py-9 lg:pl-[88px] lg:pr-16 lg:pt-12 lg:pb-11 flex flex-col" style={{ fontFamily: fontFamily(f.font) }}>
@@ -290,8 +286,7 @@ function Editor({ l, module, crumbs, reload, refetch }: { l: Lesson; module: Rou
               </section>
             )}
 
-            {f.part === "experience" && module && <ProlongerSection m={module} current={l.id} onCreate={() => setAdding(true)} />}
-
+            {/* Une seule liste d'expériences à proposer ensuite dans l'éditeur : « Pour aller plus loin » (Laura, 30 nov. 2026). « Pour prolonger » se range depuis le module. */}
             <FurtherSection value={f.furtherIds} choices={l.furtherChoices} onChange={(furtherIds) => set({ furtherIds })} />
 
             <PageAdd items={offered.filter((o) => !shown.has(o.block))} onInsert={insertInContent} />
