@@ -98,7 +98,7 @@ function TestCard({ t, onTry }: { t: Test; onTry: () => void }) {
 }
 
 /** Essayer un test comme un membre : le résultat s'affiche ici, rien n'est gardé. */
-function TryTest({ id, onClose }: { id: number; onClose: () => void }) {
+export function TryTest({ id, onClose }: { id: number; onClose: () => void }) {
   const q = trpc.build.testPreview.useQuery({ id }, { gcTime: 0 });
   const [result, setResult] = useState<TestResult | null>(null);
   const frame = q.data?.frame;

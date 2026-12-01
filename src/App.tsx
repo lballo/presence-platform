@@ -46,13 +46,14 @@ import CoachingLayout from "@/pages/coaching/CoachingLayout";
 import CoachingHome from "@/pages/coaching/CoachingHome";
 import CoachingClient from "@/pages/coaching/CoachingClient";
 import CreatorLayout from "@/pages/admin/construire/CreatorShell";
-import BuildHome, { BuildWorkflows } from "@/pages/admin/construire/BuildHome";
+import BuildHome from "@/pages/admin/construire/BuildHome";
 import EspaceDashboard from "@/pages/admin/creatrice/Dashboard";
 import EspaceContenus from "@/pages/admin/creatrice/Contenus";
 import EspaceCommentaires from "@/pages/admin/creatrice/Commentaires";
 import { EspaceBientot } from "@/pages/admin/creatrice/EspaceShell";
 import Studio, { StudioFromLesson } from "@/pages/admin/creatrice/Studio";
-import BuildTests from "@/pages/admin/construire/BuildTests";
+import EspaceTests from "@/pages/admin/creatrice/EspaceTests";
+import EspaceEmails from "@/pages/admin/creatrice/EspaceEmails";
 import BuildCourse from "@/pages/admin/construire/BuildCourse";
 import BuildModule from "@/pages/admin/construire/BuildModule";
 import BuildPreview from "@/pages/admin/construire/BuildPreview";
@@ -118,8 +119,9 @@ export default function App() {
         <Route path="reglages" element={<EspaceBientot title="Réglages" text="Les réglages de l’Espace créatrice arriveront ici." />} />
         {/* L'ancienne page d'accueil de l'espace créateur, gardée le temps de la transition */}
         <Route path="bibliotheque" element={<BuildHome />} />
-        <Route path="tests" element={<BuildTests />} />
-        <Route path="relances" element={<BuildWorkflows />} />
+        {/* Catalogue de tests et e-mails automatiques, au design de l'Espace créatrice (1er déc. 2026) */}
+        <Route path="tests" element={<EspaceTests />} />
+        <Route path="relances" element={<EspaceEmails />} />
         {/* Le Studio : un module et ses leçons ; la fiche du module garde son éditeur ; une ancienne adresse de leçon ouvre le Studio */}
         <Route path="modules/:moduleId" element={<Studio />} />
         <Route path="modules/:moduleId/fiche" element={<BuildModule />} />

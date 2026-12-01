@@ -8,6 +8,12 @@ import { brickName } from "../lib/experiencePath";
 import { salesSince, stripeReady } from "../lib/stripe";
 import { allExercises, loadExercises } from "../lib/exerciseList";
 import { initialsOf } from "../lib/format";
+import { workflowOverview } from "../lib/workflows";
+import { listMailTypes, MAIL_STATUSES, writeMailType } from "../lib/mailTypes";
+import { getPage, notionMessage } from "../lib/notion";
+import { logAdmin } from "../lib/adminLog";
+import { emailReady } from "../lib/email";
+import { TRPCError } from "@trpc/server";
 
 /**
  * L'Espace créatrice (maquette de Laura, 30 nov. 2026) : le tableau de bord et les commentaires à lire.
@@ -44,6 +50,32 @@ async function unreadComments(limit: number) {
 }
 
 export const creatriceRouter = createRouter({
+  /**
+   * E-mails automatiques : les relances de l'application (base Présence) et les mails du parcours d'entrée (Notion,
+   * « Mails types », envoyés par n8n). Une base Notion illisible n'empêche pas d'afficher les relances.
+   */
+  mails: proc.query(async () => {
+    const flows = await workflowOverview();
+    let notion: Awaited<ReturnType<typeof listMailTypes>> = [];
+    let notionError = "";
+    try { notion = await listMailTypes(); } catch (e) { notionError = notionMessage(e); }
+    return { flows, notion, notionError, emailReady: emailReady() };
+  }),
+
+  /** Un mail du parcours d'entrée : objet, corps et statut, dans sa page Notion. Refusé si la page a changé entre-temps. */
+  saveMailType: proc.input(z.object({ pageId: z.string().min(8).max(64), editedAt: z.string().max(40), subject: z.string().trim().min(1, "Indiquez l’objet de l’e-mail.").max(300), body: z.string().trim().min(1, "Écrivez le texte de l’e-mail.").max(6000), status: z.enum(MAIL_STATUSES) })).mutation(async ({ ctx, input }) => {
+    try {
+      const page = await getPage(input.pageId);
+      if (page.last_edited_time !== input.editedAt) throw new TRPCError({ code: "CONFLICT", message: "Ce mail a été modifié dans Notion entre-temps : rechargez la page." });
+      await writeMailType(input.pageId, input);
+    } catch (e) {
+      if (e instanceof TRPCError) throw e;
+      throw new TRPCError({ code: "BAD_GATEWAY", message: notionMessage(e) });
+    }
+    await logAdmin(ctx.member, { action: "Mail type modifié (Notion)", targetType: "relance", label: input.subject.slice(0, 120), detail: input.status });
+    return { ok: true };
+  }),
+
   /** Le tableau de bord : le contenu, les membres, ce qui attend Laura, la semaine, les piliers, les e-mails actifs. */
   dashboard: proc.query(async () => {
     const db = getDb();
