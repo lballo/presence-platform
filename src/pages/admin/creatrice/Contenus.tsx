@@ -7,6 +7,7 @@ import { PILLARS, pillarBg, plural } from "@/lib/formation";
 import { CreateCourse, CreateModule, type Axis } from "../construire/BuildHome";
 import { PUBLIC_LABEL, RHYTHM_LABEL } from "../construire/labels";
 import { EspaceShell, EspaceTitle } from "./EspaceShell";
+import { DeleteCourse, DeleteModule, RenameCourse, RenameModule } from "../construire/ManageDialogs";
 
 type Course = RouterOutputs["build"]["courses"][number];
 type Mod = RouterOutputs["build"]["modules"][number];
@@ -81,6 +82,8 @@ export default function EspaceContenus() {
 function FormationCard({ c, modules, startOpen, canWrite, onNewModule }: { c: Course; modules: Mod[]; startOpen: boolean; canWrite: boolean; onNewModule: (a: Axis) => void }) {
   const [open, setOpen] = useState(startOpen);
   const [adding, setAdding] = useState<Axis | null>(null);
+  const [manage, setManage] = useState<"" | "renommer" | "supprimer">("");
+  const [dropping, setDropping] = useState<Axis | null>(null);
   const detail = trpc.build.course.useQuery({ id: c.id }, { enabled: open });
   const own = detail.data?.modules ?? [];
   const sections = PILLARS.map((p) => ({ pillar: p, mods: own.filter((m) => m.axis === p) })).filter((s) => s.mods.length);
@@ -101,6 +104,8 @@ function FormationCard({ c, modules, startOpen, canWrite, onNewModule }: { c: Co
         </div>
         <div className="flex gap-4 items-center">
           <Link to={`/admin/createur/${c.id}`} className="text-[12px]">Réglages</Link>
+          <button type="button" className="p-0 border-0 bg-transparent text-[12px] cursor-pointer" disabled={!canWrite} onClick={() => setManage("renommer")}>Renommer</button>
+          <button type="button" className="p-0 border-0 bg-transparent text-[12px] cursor-pointer" style={{ color: "var(--pf-red)" }} disabled={!canWrite} onClick={() => setManage("supprimer")}>Supprimer</button>
           <button type="button" aria-expanded={open} className="pf-btn pf-btn-line pf-btn-sm" onClick={() => setOpen(!open)}>{open ? "Replier" : "Déplier"}</button>
         </div>
       </div>
@@ -112,7 +117,10 @@ function FormationCard({ c, modules, startOpen, canWrite, onNewModule }: { c: Co
             <div key={s.pillar} className="pt-[18px]">
               <div className="flex justify-between items-baseline gap-3 pb-2" style={{ borderBottom: "1px solid var(--pf-ink)" }}>
                 <span className="pf-label" style={{ fontSize: 11 }}><span className="pf-muted">Section {k + 1} · </span>{s.pillar}</span>
-                <button type="button" className="p-0 border-0 bg-transparent text-[12px] cursor-pointer" style={{ color: "var(--pf-red)" }} disabled={!canWrite} onClick={() => setAdding(s.pillar)}>+ Module</button>
+                <span className="flex gap-4">
+                  <button type="button" className="p-0 border-0 bg-transparent text-[12px] cursor-pointer pf-muted" disabled={!canWrite} onClick={() => setDropping(s.pillar)}>Retirer la section</button>
+                  <button type="button" className="p-0 border-0 bg-transparent text-[12px] cursor-pointer" style={{ color: "var(--pf-red)" }} disabled={!canWrite} onClick={() => setAdding(s.pillar)}>+ Module</button>
+                </span>
               </div>
               {s.mods.map((m) => {
                 const pub = m.lessons.some((l) => l.status === "publie");
@@ -137,8 +145,35 @@ function FormationCard({ c, modules, startOpen, canWrite, onNewModule }: { c: Co
           )}
         </div>
       )}
+      <RenameCourse c={c} open={manage === "renommer"} onClose={() => setManage("")} />
+      <DeleteCourse c={c} open={manage === "supprimer"} onClose={() => setManage("")} />
+      {dropping && detail.data && <DropSection course={c} pillar={dropping} keep={own.filter((m) => m.axis !== dropping).map((m) => m.id)} mods={own.filter((m) => m.axis === dropping).map((m) => m.name)} onClose={() => setDropping(null)} />}
       {adding && detail.data && <AddModule course={c} current={own.map((m) => m.id)} pillar={adding} modules={modules} onClose={() => setAdding(null)} onCreate={() => { const p = adding; setAdding(null); onNewModule(p); }} />}
     </article>
+  );
+}
+
+/**
+ * Retirer une section d'une formation : ses modules sortent de la formation (relation « Modules » dans Notion). Les modules
+ * eux-mêmes restent dans la bibliothèque, avec leurs leçons. Les sections suivent les piliers : une section vide disparaît.
+ */
+function DropSection({ course, pillar, keep, mods, onClose }: { course: Course; pillar: Axis; keep: number[]; mods: string[]; onClose: () => void }) {
+  const utils = trpc.useUtils();
+  const save = trpc.build.setCourseModules.useMutation({
+    onSuccess: () => { utils.build.invalidate(); utils.creatrice.invalidate(); toast.success(`Section ${pillar} retirée de la formation, dans Notion`); onClose(); },
+    onError: (e) => toast.error(e.message, { duration: 8000 }),
+  });
+  return (
+    <Dialog open onOpenChange={(o) => { if (!o) onClose(); }}>
+      <DialogContent className="sm:max-w-[500px] pf" aria-describedby={undefined}>
+        <DialogTitle style={{ fontFamily: "var(--pf-serif)", fontWeight: 400, fontSize: 30 }}>Retirer la section {pillar}</DialogTitle>
+        <p className="text-[14px] leading-relaxed">{mods.length > 1 ? `Ses ${mods.length} modules` : "Son module"} ({mods.map((n) => `« ${n} »`).join(", ")}) {mods.length > 1 ? "sortent" : "sort"} de « {course.title} ». {mods.length > 1 ? "Ils restent" : "Il reste"} dans la bibliothèque avec {mods.length > 1 ? "leurs" : "ses"} leçons. Le calendrier des membres de la formation se resserre d’autant.</p>
+        <div className="flex justify-end gap-2 pt-1">
+          <button type="button" className="pf-btn pf-btn-line pf-btn-sm" onClick={onClose}>Annuler</button>
+          <button type="button" className="pf-btn pf-btn-red pf-btn-sm" disabled={save.isPending} onClick={() => save.mutate({ courseId: course.id, moduleIds: keep })}>{save.isPending ? "Écriture dans Notion…" : "Retirer la section"}</button>
+        </div>
+      </DialogContent>
+    </Dialog>
   );
 }
 
@@ -176,6 +211,7 @@ function AddModule({ course, current, pillar, modules, onClose, onCreate }: { co
 /** Modules et briques : tous les modules, avec leur pilier, leurs leçons, leur prix et les formations qui les utilisent. */
 function ModulesTable({ mods, loading }: { mods: Mod[]; loading: boolean }) {
   const [pillar, setPillar] = useState<string>("");
+  const [manage, setManage] = useState<{ m: Mod; what: "renommer" | "supprimer" } | null>(null);
   const shown = mods.filter((m) => !pillar || m.axis === pillar);
   const th = "pf-label pf-muted text-left font-medium py-3 pr-4";
   return (
@@ -187,7 +223,7 @@ function ModulesTable({ mods, loading }: { mods: Mod[]; loading: boolean }) {
       {loading ? <p className="pf-muted">Chargement…</p> : (
         <div className="overflow-x-auto">
           <table className="w-full border-collapse text-[13px]">
-            <thead><tr style={{ borderBottom: "1px solid var(--pf-ink)" }}>{["Module", "Type", "Pilier", "Leçons", "Prix", "État", "Utilisé dans"].map((h) => <th key={h} className={th} style={{ fontSize: 10 }}>{h}</th>)}</tr></thead>
+            <thead><tr style={{ borderBottom: "1px solid var(--pf-ink)" }}>{["Module", "Type", "Pilier", "Leçons", "Prix", "État", "Utilisé dans", ""].map((h) => <th key={h} className={th} style={{ fontSize: 10 }}>{h}</th>)}</tr></thead>
             <tbody>
               {shown.map((m) => (
                 <tr key={m.id} style={{ borderBottom: "1px solid var(--pf-line)" }}>
@@ -198,10 +234,17 @@ function ModulesTable({ mods, loading }: { mods: Mod[]; loading: boolean }) {
                   <td className={`py-3 pr-4 ${small}`} title="Les offres (Notion) ne sont pas encore reliées">—</td>
                   <td className="py-3 pr-4 text-[12px]" style={{ color: modStatus(m) === "Publié" ? "var(--pf-muted)" : "var(--pf-red)" }}>{modStatus(m)}</td>
                   <td className={`py-3 pr-4 ${small}`}>{m.formations.map((f) => f.title).join(", ") || "—"}</td>
+                  <td className="py-3 text-[12px] whitespace-nowrap">
+                    <button type="button" className="p-0 border-0 bg-transparent cursor-pointer text-[12px]" onClick={() => setManage({ m, what: "renommer" })}>Renommer</button>
+                    <span className="pf-muted"> · </span>
+                    <button type="button" className="p-0 border-0 bg-transparent cursor-pointer text-[12px]" style={{ color: "var(--pf-red)" }} onClick={() => setManage({ m, what: "supprimer" })}>Supprimer</button>
+                  </td>
                 </tr>
               ))}
             </tbody>
           </table>
+          {manage && <RenameModule m={manage.m} open={manage.what === "renommer"} onClose={() => setManage(null)} />}
+          {manage && <DeleteModule m={manage.m} open={manage.what === "supprimer"} onClose={() => setManage(null)} />}
           <p className="mt-4 text-[12px] pf-light pf-muted">Type et prix viendront avec les offres : pour l’instant, aucun module n’est vendu seul.</p>
         </div>
       )}

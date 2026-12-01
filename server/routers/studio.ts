@@ -51,7 +51,7 @@ export const studioRouter = createRouter({
       lastSync(),
     ]);
     return {
-      id: m.id, code: m.code, axis: m.axis, name: brickName(m), title: m.title, coverUrl: m.coverUrl, coverCredit: m.coverCredit, notionUrl: notionUrl(m.notionPageId),
+      id: m.id, code: m.code, axis: m.axis, name: brickName(m), title: m.title, displayName: m.displayName, coverUrl: m.coverUrl, coverCredit: m.coverCredit, notionUrl: notionUrl(m.notionPageId),
       lessons: brickOrder(lessons).map((l, i) => ({ id: l.id, number: i + 1, title: l.title, format: l.format as "classique" | "experience", status: l.status, durationMin: l.durationMin, commentsEnabled: l.commentsEnabled })),
       formations: formations.filter((f) => f.moduleNotionIds.some((id) => notionKey(id) === notionKey(m.notionPageId))).map((f) => ({ id: f.id, title: f.title })),
       lastSync: sync ? { at: sync.finishedAt ?? sync.startedAt, status: sync.status } : null,

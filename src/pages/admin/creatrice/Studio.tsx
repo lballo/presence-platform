@@ -3,6 +3,8 @@ import { Link, Navigate, useNavigate, useParams, useSearchParams } from "react-r
 import { toast } from "sonner";
 import { GripVertical } from "lucide-react";
 import { ImagePicker } from "./ImagePicker";
+import { DeleteModule, RenameModule } from "../construire/ManageDialogs";
+import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { Caption } from "@/components/course/Blocks";
 import { trpc, type RouterOutputs } from "@/providers/trpc";
 import { useUpload } from "@/lib/upload";
@@ -507,12 +509,36 @@ function Structure({ m, current, canWrite, dirty, onPick }: { m: Mod; current: n
   );
 }
 
+/** Supprimer une leçon ou une expérience : sa page part à la corbeille de Notion ; les réponses des membres restent dans leur journal. */
+function DeleteLesson({ lesson, open, onClose, onDone }: { lesson: Lesson; open: boolean; onClose: () => void; onDone: () => void }) {
+  const utils = trpc.useUtils();
+  const kind = lesson.format === "experience" ? "l’expérience" : "la leçon";
+  const remove = trpc.build.archiveLesson.useMutation({
+    onSuccess: async () => { await utils.studio.invalidate(); utils.build.invalidate(); onClose(); onDone(); toast.success(`${kind[0].toUpperCase()}${kind.slice(1)} est à la corbeille de Notion`); },
+    onError: (e) => toast.error(e.message, { duration: 8000 }),
+  });
+  return (
+    <Dialog open={open} onOpenChange={(o) => { if (!o) onClose(); }}>
+      <DialogContent className="pf sm:max-w-[500px]" aria-describedby={undefined}>
+        <DialogTitle style={{ fontFamily: "var(--pf-serif)", fontWeight: 400, fontSize: 30 }}>Supprimer {kind}</DialogTitle>
+        <p className="text-[14px] leading-relaxed">« {lesson.title} » part à la corbeille de Notion et disparaît du module pour les membres. Leurs réponses restent dans leur journal. On peut la restaurer depuis la corbeille de Notion.</p>
+        <div className="flex justify-end gap-2 pt-1">
+          <button type="button" className="pf-btn pf-btn-line pf-btn-sm" onClick={onClose}>Annuler</button>
+          <button type="button" className="pf-btn pf-btn-red pf-btn-sm" disabled={remove.isPending} onClick={() => remove.mutate({ id: lesson.id })}>{remove.isPending ? "Suppression…" : `Supprimer ${kind}`}</button>
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 /** La colonne de droite : la leçon (commentaires, durée), la couverture, la vente, le pilier, Notion. */
 function Side({ m, lesson, durationMin, onDuration, canWrite }: { m: Mod; lesson: Lesson | undefined; durationMin: number | null; onDuration: (n: number | null) => void; canWrite: boolean }) {
   const utils = trpc.useUtils();
   const navigate = useNavigate();
   const { upload, progress } = useUpload("courseImage");
   const [picking, setPicking] = useState(false);
+  const [manage, setManage] = useState<"" | "lecon" | "renommer" | "supprimer">("");
+  const modRef = { id: m.id, title: m.title, name: m.name, displayName: m.displayName, lessonCount: m.lessons.length, formations: m.formations };
   const comments = trpc.studio.setComments.useMutation({ onSuccess: () => utils.studio.invalidate(), onError: (e) => toast.error(e.message) });
   const cover = trpc.studio.setCover.useMutation({ onSuccess: () => { utils.studio.invalidate(); toast.success("Couverture enregistrée dans Notion"); }, onError: (e) => toast.error(e.message) });
   const pillar = trpc.studio.setPillar.useMutation({ onSuccess: () => { utils.studio.invalidate(); utils.build.invalidate(); toast.success("Pilier enregistré dans Notion"); }, onError: (e) => toast.error(e.message) });
@@ -573,6 +599,17 @@ function Side({ m, lesson, durationMin, onDuration, canWrite }: { m: Mod; lesson
           {PILLARS.map((p) => <option key={p} value={p}>{p}</option>)}
         </select>
       </section>
+
+      {/* Renommer, supprimer : le module, ou la leçon ouverte (Laura, 1er déc. 2026). Tout part à la corbeille de Notion. */}
+      <section className="flex flex-col items-start gap-2 text-[13px]">
+        <h2 className="pf-label pf-muted mb-1.5" style={{ fontFamily: "var(--pf-sans)", fontSize: 10, fontWeight: 500 }}>Gérer</h2>
+        <button type="button" className="pf-link" disabled={!canWrite} onClick={() => setManage("renommer")}>Renommer le module</button>
+        <button type="button" className="pf-link" style={{ color: "var(--pf-red)" }} disabled={!canWrite} onClick={() => setManage("supprimer")}>Supprimer le module</button>
+        {lesson && <button type="button" className="pf-link" style={{ color: "var(--pf-red)" }} disabled={!canWrite} onClick={() => setManage("lecon")}>Supprimer cette {lesson.format === "experience" ? "expérience" : "leçon"}</button>}
+      </section>
+      <RenameModule m={modRef} open={manage === "renommer"} onClose={() => { setManage(""); utils.studio.invalidate(); }} />
+      <DeleteModule m={modRef} open={manage === "supprimer"} onClose={() => setManage("")} home />
+      {lesson && <DeleteLesson lesson={lesson} open={manage === "lecon"} onClose={() => setManage("")} onDone={() => navigate(`/admin/createur/modules/${m.id}`, { replace: true })} />}
 
       <section className="text-[12px] font-light leading-[1.7] pf-muted">
         <h2 className="pf-label pf-muted mb-1.5" style={{ fontFamily: "var(--pf-sans)", fontSize: 10, fontWeight: 500 }}>Notion</h2>
