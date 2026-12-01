@@ -1117,6 +1117,7 @@ export const methodModules = pgTable("method_modules", {
   problems: jsonb("problems").$type<string[]>().notNull().default([]), // « Problématiques »
   coverUrl: text("cover_url").notNull().default(""), // « Couverture » (4/3), recopiée dans notre stockage
   coverKey: text("cover_key").notNull().default(""), // le fichier Notion déjà recopié
+  coverCredit: text("cover_credit").notNull().default(""), // « Photo : X sur Unsplash (@pseudo) » : le nom du fichier dans Notion
   notionEditedAt: timestamp("notion_edited_at", { withTimezone: true }),
   archivedAt: timestamp("archived_at", { withTimezone: true }),
   updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),

@@ -84,7 +84,8 @@ export type Rubrics = Partial<Record<RubricKey, CourseBlock[]>>;
  */
 export type PageSection = { key: RubricKey; heading: string; blocks: CourseBlock[] };
 /** Ce que le Studio écrit et déplace librement dans une leçon classique. */
-export const STUDIO_SECTIONS = ["contenu", "questions", "ressources"] as const satisfies readonly RubricKey[];
+// « Exercice » (1er déc. 2026) : une consigne et des questions en puces, que les membres remplissent
+export const STUDIO_SECTIONS = ["contenu", "questions", "ressources", "exercice"] as const satisfies readonly RubricKey[];
 export type StudioSectionKey = (typeof STUDIO_SECTIONS)[number];
 
 export type PageContent = {

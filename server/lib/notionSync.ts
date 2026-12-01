@@ -301,8 +301,10 @@ export async function syncModulePage(page: NotionPage): Promise<MethodModule> {
   else if (key && storageReady()) {
     try { coverUrl = await copyFile("courseImage", key, source); } catch { coverUrl = ""; coverKey = ""; }
   } else if (key) { coverUrl = ""; coverKey = ""; }
+  // Une photo Unsplash (posée par le Studio) garde son crédit dans le nom du fichier Notion
+  const coverCredit = /^Photo : .+ sur Unsplash \(@[\w-]+\)$/.test(file?.name ?? "") ? file!.name! : "";
   const values = {
-    coverUrl, coverKey,
+    coverUrl, coverKey, coverCredit,
     code, axis: choice(page, "Axe").slice(0, 40), title: moduleTitle(text(page, "Module"), code).slice(0, 300) || "Sans titre", objective: text(page, "Objectif"),
     displayName: text(page, "Nom affiché").slice(0, 300), intention: text(page, "Intention"),
     // « Ce que vous allez vivre », « Vous repartez avec » et « Durée (min) » n'existent plus sur les modules (1er déc. 2026) : ils vivent dans les expériences

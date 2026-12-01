@@ -3,13 +3,14 @@ import { Link, Navigate, useNavigate, useParams, useSearchParams } from "react-r
 import { toast } from "sonner";
 import { GripVertical } from "lucide-react";
 import { ImagePicker } from "./ImagePicker";
+import { Caption } from "@/components/course/Blocks";
 import { trpc, type RouterOutputs } from "@/providers/trpc";
 import { useUpload } from "@/lib/upload";
 import { lessonUrl, PILLARS, pillarBg } from "@/lib/formation";
 import { since } from "@/lib/espace";
 import { BlockEditor, DocProvider, DocToolbar, HashtagPicker, SectionToolbar, sendableBlocks } from "../construire/BlockEditor";
 import { useLeaveWarning } from "../construire/EditorParts";
-import { isKeyQuestion, plainOf, type CourseBlock } from "../../../../server/lib/courseBlocks";
+import { isKeyQuestion, isQuestion, plainOf, type CourseBlock } from "../../../../server/lib/courseBlocks";
 
 type Mod = RouterOutputs["studio"]["module"];
 type Lesson = RouterOutputs["studio"]["lesson"];
@@ -20,6 +21,7 @@ type Form = { format: "classique" | "experience"; title: string; status: "brouil
 const ADDABLE: { key: SectionKey; title: string; hint: string }[] = [
   { key: "contenu", title: "Contenu", hint: "Texte, citation, image, vidéo, audio" },
   { key: "questions", title: "Questions clés", hint: "Les membres y répondent, dans Mes réponses" },
+  { key: "exercice", title: "Exercice", hint: "Une consigne et des questions : les membres y répondent" },
   { key: "ressources", title: "Ressources", hint: "Fichier, audio, lien : à droite de la leçon" },
 ];
 const STATUS_LABEL = { brouillon: "Brouillon", relecture: "En relecture", publie: "Publié" } as const;
@@ -109,7 +111,7 @@ function StudioPage({ m, lessonId, onPick }: { m: Mod; lessonId: number; onPick:
   const renderSection = (sec: Section, note?: string) => (
     <section key={sec.uid} className="px-6 py-[22px]" style={{ border: "1px solid var(--pf-line)", opacity: dragUid === sec.uid ? 0.45 : 1 }} onDragOver={(e) => e.preventDefault()} onDrop={() => dropOn(sec.uid)}>
       <div className="flex justify-between pf-label pf-muted" style={{ fontSize: 10 }}>
-        <span>{sec.key === "questions" ? "Questions clés · les membres y répondent" : sec.title}{note ? ` · ${note}` : ""}</span>
+        <span>{sec.key === "questions" ? "Questions clés · les membres y répondent" : sec.key === "exercice" ? "Exercice · une consigne, puis les questions" : sec.title}{note ? ` · ${note}` : ""}</span>
         <span className="flex gap-1.5 items-center">
           <span draggable onDragStart={() => setDragUid(sec.uid)} onDragEnd={() => setDragUid(null)} title="Glisser pour déplacer" aria-label="Glisser pour déplacer" className="cursor-grab select-none inline-flex"><GripVertical size={13} /></span> ·
           {sec.editable ? <button type="button" className="pf-label pf-muted border-0 bg-transparent p-0 cursor-pointer" style={{ fontSize: 10 }} onClick={() => removeSection(sec)}>Supprimer</button> : <span>Ancienne rubrique</span>}
@@ -118,6 +120,7 @@ function StudioPage({ m, lessonId, onPick }: { m: Mod; lessonId: number; onPick:
       {!sec.editable
         ? <p className={`mt-3.5 ${small} pf-light`}>Rubrique d’une version précédente ({sec.blocks.length} bloc{sec.blocks.length > 1 ? "s" : ""}) : elle se déplace ici, et se modifie dans Notion.</p>
         : sec.key === "questions" ? <QuestionsEditor blocks={sec.blocks} onChange={(blocks) => setSection(sec.uid, { blocks })} />
+        : sec.key === "exercice" ? <ExerciseEditor blocks={sec.blocks} onChange={(blocks) => setSection(sec.uid, { blocks })} onImage={() => setPickingFor(sec.uid)} />
         : sec.key === "ressources" ? <ResourcesEditor blocks={sec.blocks} onChange={(blocks) => setSection(sec.uid, { blocks })} tests={lq.data?.tests ?? []} testId={form!.testId} onTest={(testId) => set({ testId })} />
         : (
           <>
@@ -291,6 +294,32 @@ function QuestionsEditor({ blocks, onChange }: { blocks: CourseBlock[]; onChange
       ))}
       <button type="button" className="self-start py-1.5 border-0 bg-transparent cursor-pointer text-[12px]" style={{ color: "var(--pf-red)" }} onClick={() => onChange([...blocks, { id: `tmp-q-${uid()}`, type: "bullet", html: "" } as CourseBlock])}>+ Ajouter une question</button>
     </div>
+  );
+}
+
+/**
+ * Exercice : la consigne (texte libre, avec la barre de mise en forme), puis les questions, une par ligne. Côté membre,
+ * chaque question reçoit une réponse, gardée dans Mes réponses. Dans la page Notion, les questions sont des puces.
+ */
+function ExerciseEditor({ blocks, onChange, onImage }: { blocks: CourseBlock[]; onChange: (b: CourseBlock[]) => void; onImage: () => void }) {
+  const intro = blocks.filter((b) => !isQuestion(b));
+  const questions = blocks.filter(isQuestion);
+  const setQ = (b: CourseBlock, text: string) => onChange([...intro, ...questions.map((x) => (x === b ? { ...x, html: escapeHtml(text) } as CourseBlock : x))]);
+  return (
+    <>
+      <div className="mt-3.5 pb-2.5" style={{ borderBottom: "1px solid var(--pf-line)" }}><SectionToolbar onInsert={(b) => onChange([...intro, b, ...questions])} onImage={onImage} /></div>
+      <div className="pt-4"><BlockEditor label="Consigne de l’exercice" bare placeholder="La consigne : ce que le membre va faire…" blocks={intro} onChange={(b) => onChange([...b, ...questions])} /></div>
+      <span className="block mt-5 pf-label pf-muted" style={{ fontSize: 10 }}>Questions</span>
+      <div className="flex flex-col gap-2.5 mt-2.5">
+        {questions.map((b, i) => (
+          <div key={b.id} className="flex gap-2 items-center">
+            <input type="text" aria-label={`Question ${i + 1} de l’exercice`} className="flex-1 px-3 py-2.5 text-[13px]" style={field} value={"html" in b ? plainOf(b.html) : ""} onChange={(e) => setQ(b, e.target.value)} placeholder="Une question…" />
+            <button type="button" aria-label={`Retirer la question ${i + 1}`} className="border-0 bg-transparent cursor-pointer text-[12px] pf-muted" onClick={() => onChange([...intro, ...questions.filter((x) => x !== b)])}>Retirer</button>
+          </div>
+        ))}
+        <button type="button" className="self-start py-1.5 border-0 bg-transparent cursor-pointer text-[12px]" style={{ color: "var(--pf-red)" }} onClick={() => onChange([...blocks, { id: `tmp-q-${uid()}`, type: "bullet", html: "" } as CourseBlock])}>+ Ajouter une question</button>
+      </div>
+    </>
   );
 }
 
@@ -482,8 +511,8 @@ function Structure({ m, current, canWrite, dirty, onPick }: { m: Mod; current: n
 function Side({ m, lesson, durationMin, onDuration, canWrite }: { m: Mod; lesson: Lesson | undefined; durationMin: number | null; onDuration: (n: number | null) => void; canWrite: boolean }) {
   const utils = trpc.useUtils();
   const navigate = useNavigate();
-  const fileRef = useRef<HTMLInputElement>(null);
   const { upload, progress } = useUpload("courseImage");
+  const [picking, setPicking] = useState(false);
   const comments = trpc.studio.setComments.useMutation({ onSuccess: () => utils.studio.invalidate(), onError: (e) => toast.error(e.message) });
   const cover = trpc.studio.setCover.useMutation({ onSuccess: () => { utils.studio.invalidate(); toast.success("Couverture enregistrée dans Notion"); }, onError: (e) => toast.error(e.message) });
   const pillar = trpc.studio.setPillar.useMutation({ onSuccess: () => { utils.studio.invalidate(); utils.build.invalidate(); toast.success("Pilier enregistré dans Notion"); }, onError: (e) => toast.error(e.message) });
@@ -518,9 +547,11 @@ function Side({ m, lesson, durationMin, onDuration, canWrite }: { m: Mod; lesson
           {m.coverUrl ? <img src={m.coverUrl} alt="" className="absolute inset-0 w-full h-full object-cover" /> : <><span>Glissez une photo ici</span><span className="text-[11px]">JPG ou PNG · 1600 × 1200 px conseillé</span></>}
           {progress !== null && <span className="absolute inset-x-0 bottom-0 h-1" style={{ background: "var(--pf-red)", width: `${progress}%` }} />}
         </div>
-        <input ref={fileRef} type="file" accept="image/jpeg,image/png,image/webp" className="hidden" onChange={(e) => { void pickFile(e.target.files?.[0]); e.target.value = ""; }} />
+        {m.coverCredit && <p className="mt-1.5 text-[11px] pf-muted"><Caption text={m.coverCredit} /></p>}
+        {/* Ordinateur, banque Unsplash ou adresse : la même fenêtre que pour les images des sections */}
+        <ImagePicker open={picking} onClose={() => setPicking(false)} onPick={(img) => cover.mutate({ moduleId: m.id, url: img.url, credit: img.caption })} />
         <div className="flex gap-3 mt-2.5">
-          <button type="button" className="pf-btn pf-btn-line pf-btn-sm flex-1" disabled={!canWrite || cover.isPending || progress !== null} onClick={() => fileRef.current?.click()}>{m.coverUrl ? "Changer la photo" : "Choisir une photo"}</button>
+          <button type="button" className="pf-btn pf-btn-line pf-btn-sm flex-1" disabled={!canWrite || cover.isPending || progress !== null} onClick={() => setPicking(true)}>{m.coverUrl ? "Changer la photo" : "Choisir une photo"}</button>
           {m.coverUrl && <button type="button" className="pf-link text-[12px]" disabled={!canWrite || cover.isPending} onClick={() => cover.mutate({ moduleId: m.id, url: "" })}>Retirer</button>}
         </div>
       </section>

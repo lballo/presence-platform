@@ -90,7 +90,7 @@ export function BlockList({ blocks, nested, question }: { blocks: CourseBlock[];
 }
 
 /** « Photo : Nom sur Unsplash (@profil) » : le crédit demandé par Unsplash, avec ses liens ; toute autre légende reste du texte. */
-function Caption({ text }: { text: string }) {
+export function Caption({ text }: { text: string }) {
   const m = text.match(/^Photo : (.+) sur Unsplash \(@([\w-]+)\)$/);
   if (!m) return <>{text}</>;
   const utm = "utm_source=presence&utm_medium=referral";

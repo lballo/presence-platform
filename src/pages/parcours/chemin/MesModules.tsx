@@ -5,6 +5,7 @@ import { trpc, type RouterOutputs } from "@/providers/trpc";
 import { membershipUrl } from "@/lib/supabase";
 import { ConsentDialog } from "@/components/course/ConsentDialog";
 import { PfPage } from "@/components/formation/ui";
+import { Caption } from "@/components/course/Blocks";
 import { formatLabel, lessonUrl, minutes, PILLARS, pillarBg, pillarDark, plural } from "@/lib/formation";
 
 type Path = RouterOutputs["courses"]["paths"]["paths"][number];
@@ -114,7 +115,7 @@ function PhotoSpot({ label, dark }: { label: string; dark?: boolean }) {
 }
 
 /** Le module en cours, en grand (maquette) : la photo plein cadre sous un voile sombre ; à droite, « Ensuite ». */
-function Hero({ cover, eyebrow, title, line, children, side }: { axis?: string | null; cover?: string | null; eyebrow: string; title: string; line: string; children: React.ReactNode; side?: React.ReactNode }) {
+function Hero({ cover, credit, eyebrow, title, line, children, side }: { axis?: string | null; cover?: string | null; credit?: string; eyebrow: string; title: string; line: string; children: React.ReactNode; side?: React.ReactNode }) {
   return (
     <section className="relative overflow-hidden" style={{ background: "#5A524B", color: "#F4EFE9" }} aria-label={eyebrow}>
       {cover && <img src={cover} alt="" className="absolute inset-0 w-full h-full object-cover" />}
@@ -134,6 +135,8 @@ function Hero({ cover, eyebrow, title, line, children, side }: { axis?: string |
         </div>
         {side && <div className="flex-[1_1_320px] px-8 py-12 sm:px-12 sm:py-14" style={{ borderLeft: "1px solid rgba(244,239,233,.2)" }}>{side}</div>}
       </div>
+      {/* Une photo Unsplash : son photographe est crédité, comme Unsplash le demande */}
+      {cover && credit && <p className="pf-credit absolute right-4 bottom-3 m-0 text-[11px]" style={{ color: "#D9CEC3" }}><Caption text={credit} /></p>}
     </section>
   );
 }
@@ -160,7 +163,7 @@ function Current({ b }: { b: Brick }) {
   const total = b.lessons.length;
   const pct = total ? Math.round((b.doneLessons / total) * 100) : 0;
   return (
-    <Hero axis={b.module?.axis} cover={b.module?.coverUrl} eyebrow={`En cours${b.module?.axis ? ` · ${b.module.axis}` : ""}`} title={b.name}
+    <Hero axis={b.module?.axis} cover={b.module?.coverUrl} credit={b.module?.coverCredit} eyebrow={`En cours${b.module?.axis ? ` · ${b.module.axis}` : ""}`} title={b.name}
       line={resume ? [`Leçon ${at + 1} sur ${total}`, resume.title, minutes(resume.minutes)].filter(Boolean).join(" · ") : ""}
       side={after.length > 0 && (
         <>
@@ -203,6 +206,8 @@ function Card({ b }: { b: Brick }) {
         {b.module?.coverUrl
           ? <img src={b.module.coverUrl} alt="" loading="lazy" className="absolute inset-0 w-full h-full object-cover" />
           : <span className="absolute inset-0 flex"><span className="m-auto"><PhotoSpot label="[Photo de couverture]" dark={dark} /></span></span>}
+        {/* La carte est un lien : le crédit Unsplash y est en texte simple (les liens sont dans le bandeau et la leçon) */}
+        {b.module?.coverUrl && b.module.coverCredit && <span className="absolute left-2.5 bottom-2 text-[10px] px-1.5 py-0.5" style={{ background: "rgba(33,30,28,.55)", color: "#F4EFE9" }}>{b.module.coverCredit.replace(/^Photo : (.+) sur Unsplash \(@[\w-]+\)$/, "Photo : $1 · Unsplash")}</span>}
         {b.module?.axis && <span className="pf-label absolute right-3.5 top-3.5 px-2.5 py-1.5" style={{ fontSize: 10, background: "var(--pf-black)", color: "#F4EFE9" }}>{b.module.axis}</span>}
       </span>
       <span className="flex flex-col gap-2 flex-auto px-[18px] pt-5 pb-[22px]">

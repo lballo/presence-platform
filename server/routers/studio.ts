@@ -15,7 +15,7 @@ import { bullet, heading2 } from "../lib/notionBlocks";
 import { lastSync, linkLessonTests, refreshLesson, refreshModule, syncLessonPage } from "../lib/notionSync";
 import { asTrpcError, assertNotionReady, assertUnchanged, createLessonPage, lessonProperties, writeSections, type WantedSection } from "../lib/notionWrite";
 import { downloadBuffer, isOurImage } from "../lib/storage";
-import { copyImageFromUrl, unsplashChosen, unsplashReady, unsplashSearch } from "../lib/imageSources";
+import { copyImageFromUrl, isUnsplashPhoto, unsplashChosen, unsplashReady, unsplashSearch } from "../lib/imageSources";
 import { badRequest, blockList, cleanList, refreshAfterFailure, requireLesson, requireModule, statusSchema, tagNames } from "./build";
 
 /**
@@ -51,7 +51,7 @@ export const studioRouter = createRouter({
       lastSync(),
     ]);
     return {
-      id: m.id, code: m.code, axis: m.axis, name: brickName(m), title: m.title, coverUrl: m.coverUrl, notionUrl: notionUrl(m.notionPageId),
+      id: m.id, code: m.code, axis: m.axis, name: brickName(m), title: m.title, coverUrl: m.coverUrl, coverCredit: m.coverCredit, notionUrl: notionUrl(m.notionPageId),
       lessons: brickOrder(lessons).map((l, i) => ({ id: l.id, number: i + 1, title: l.title, format: l.format as "classique" | "experience", status: l.status, durationMin: l.durationMin, commentsEnabled: l.commentsEnabled })),
       formations: formations.filter((f) => f.moduleNotionIds.some((id) => notionKey(id) === notionKey(m.notionPageId))).map((f) => ({ id: f.id, title: f.title })),
       lastSync: sync ? { at: sync.finishedAt ?? sync.startedAt, status: sync.status } : null,
@@ -211,12 +211,15 @@ export const studioRouter = createRouter({
   }),
 
   /** La couverture du module : la photo envoyée à notre stockage, écrite dans « Couverture » de Notion. Vide : retirée. */
-  setCover: proc.input(z.object({ moduleId: z.number().int(), url: z.string().trim().max(1000) })).mutation(async ({ ctx, input }) => {
+  setCover: proc.input(z.object({ moduleId: z.number().int(), url: z.string().trim().max(1000), credit: z.string().trim().max(200).default("") })).mutation(async ({ ctx, input }) => {
     assertNotionReady();
     const m = await requireModule(input.moduleId);
-    if (input.url && !isOurImage("courseImage", input.url)) throw badRequest("Importez la photo depuis le Studio.");
+    // Notre stockage (ordinateur, adresse), ou une photo Unsplash affichée depuis Unsplash avec son crédit, comme ses règles le demandent
+    const unsplash = isUnsplashPhoto(input.url);
+    if (input.url && !isOurImage("courseImage", input.url) && !unsplash) throw badRequest("Importez la photo depuis le Studio.");
+    const name = unsplash && /^Photo : .+ sur Unsplash \(@[\w-]+\)$/.test(input.credit) ? input.credit : "Couverture";
     try {
-      await updatePage(m.notionPageId, { properties: { Couverture: { files: input.url ? [{ name: "Couverture", type: "external", external: { url: input.url } }] : [] } } });
+      await updatePage(m.notionPageId, { properties: { Couverture: { files: input.url ? [{ name, type: "external", external: { url: input.url } }] : [] } } });
       await refreshModule(m);
     } catch (e) { throw asTrpcError(e); }
     await logAdmin(ctx.member, { action: input.url ? "Couverture du module changée" : "Couverture du module retirée", targetType: "module", targetId: m.id, label: m.title });

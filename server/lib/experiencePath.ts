@@ -146,7 +146,7 @@ function brickView(st: StepInfo, i: number, state: StateOf, l: Loaded, extra: { 
     moduleNotionId: st.id,
     moduleId: m?.id ?? null,
     // Les codes des modules (E1, X2…) restent entre Laura et Présence : la personne voit l'axe et le nom
-    module: m ? { axis: m.axis, title: m.title, coverUrl: m.coverUrl } : null,
+    module: m ? { axis: m.axis, title: m.title, coverUrl: m.coverUrl, coverCredit: m.coverCredit } : null,
     added: !!extra.added,
     name: m ? brickName(m) : "Expérience",
     intention: m?.intention ?? "",

@@ -33,6 +33,11 @@ export async function unsplashSearch(query: string, page: number): Promise<{ pho
   };
 }
 
+/** Une photo servie par Unsplash (images.unsplash.com), telle que la recherche la renvoie. */
+export function isUnsplashPhoto(url: string): boolean {
+  try { const u = new URL(url); return u.protocol === "https:" && u.hostname === "images.unsplash.com"; } catch { return false; }
+}
+
 /** Une photo choisie : Unsplash en est prévenu, comme ses règles le demandent. */
 export async function unsplashChosen(downloadLocation: string): Promise<void> {
   const u = new URL(downloadLocation);

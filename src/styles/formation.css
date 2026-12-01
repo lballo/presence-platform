@@ -108,3 +108,6 @@ html.creator-mode .pf .pf-label { font-family: var(--pf-sans); }
 
 /* Studio : la barre de la section et « Insérer » suffisent, le « + » de la marge ne fait pas doublon (la poignée reste) */
 .cr-bare [data-insert-plus] { display: none; }
+
+/* Crédit d’une photo Unsplash sur un bandeau sombre : les liens gardent la couleur du texte */
+.pf .pf-credit a { color: inherit; text-decoration: underline; }
